@@ -169,6 +169,7 @@ export interface AgentAnswer {
   delegations?: Delegation[];
   iterations: number;
   stopped_early: boolean;
+  masked_prompt?: string;
 }
 
 export interface Application {
@@ -354,9 +355,10 @@ export const api = {
   // ---- agents ----
   listAgents: () =>
     request<Record<string, { description: string; tools: string[] }>>("/agents"),
-  ask: (message: string, agent?: string, mode: "auto" | "orchestrate" = "auto") =>
+  ask: (message: string, agent?: string, mode: "auto" | "orchestrate" = "auto", mask_pii: boolean = false) =>
     request<AgentAnswer>("/agents/ask", {
       method: "POST",
-      body: JSON.stringify({ message, agent: agent || null, mode }),
+      body: JSON.stringify({ message, agent: agent || null, mode, mask_pii }),
     }),
 };
+

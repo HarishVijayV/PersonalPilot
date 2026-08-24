@@ -161,6 +161,10 @@ services:
     restart: unless-stopped
     build: ../services/agent-service
     env_file: .env
+    environment:
+      PERSONAL_INFO_MASKER_URL: "http://host.docker.internal:8080"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     ports:
       - "${AGENT_SERVICE_PORT:-8002}:8000"
     depends_on:

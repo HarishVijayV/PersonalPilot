@@ -40,3 +40,9 @@ Thumbs.db
 
 # Logs
 *.log
+  
+# Personal Info Masker sidecar — entire folder excluded (2.7 GB GGUF, not for git)
+personal-info-masker/
+
+# OS / PowerShell cache
+Microsoft/

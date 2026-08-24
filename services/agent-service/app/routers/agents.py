@@ -4,6 +4,7 @@ from pydantic import BaseModel
 from app.agents.definitions import AGENTS
 from app.agents.orchestrator import orchestrate, route_explicit, route_with_llm
 from app.langgraph_impl.graph import run_job_match_graph
+from app.services.personal_info_masker import mask_pii as _mask_pii
 
 router = APIRouter(tags=["agents"])
 
@@ -27,6 +28,9 @@ class AskRequest(BaseModel):
     # "auto"        -> a planner picks ONE specialist (cheap, predictable)
     # "orchestrate" -> the orchestrator may call SEVERAL and synthesise (costlier, richer)
     mode: str = "auto"
+    # When True the prompt is run through the Personal Info Masker before being sent
+    # to any cloud LLM. Defaults to False so the default code path is unchanged.
+    mask_pii: bool = False
 
 
 @router.post("/agents/ask")
@@ -36,13 +40,22 @@ def ask(request: AskRequest, x_user_id: str | None = Header(default=None)):
     # The user id comes from the gateway's verified header, never from the request body —
     # otherwise anyone could ask for someone else's profile by typing their id.
     message = request.message
+    masked_prompt: str | None = None
+
+    # PII masking happens BEFORE the user-id prefix is added — the prefix is
+    # internal routing metadata, not user content, so it must never be masked.
+    if request.mask_pii:
+        masked = _mask_pii(message)
+        masked_prompt = masked
+        message = masked if masked else message
+
     if x_user_id:
         message = f"[user_id: {x_user_id}]\n{message}"
 
     try:
         if request.agent:
             run = route_explicit(request.agent, message)
-            return {
+            result = {
                 "mode": "explicit",
                 "agent": request.agent,
                 "answer": run.final_answer,
@@ -50,9 +63,15 @@ def ask(request: AskRequest, x_user_id: str | None = Header(default=None)):
                 "iterations": run.iterations,
                 "stopped_early": run.stopped_early,
             }
-        if request.mode == "orchestrate":
-            return orchestrate(message)
-        return route_with_llm(message)
+        elif request.mode == "orchestrate":
+            result = orchestrate(message)
+        else:
+            result = route_with_llm(message)
+
+        # Attach the masked prompt so the UI can show what was actually sent.
+        if masked_prompt is not None:
+            result["masked_prompt"] = masked_prompt
+        return result
     except KeyError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     except Exception as exc:  # noqa: BLE001
@@ -63,6 +82,7 @@ def ask(request: AskRequest, x_user_id: str | None = Header(default=None)):
             detail=f"Agent call failed ({type(exc).__name__}): {exc}. "
             "Check LLM_PROVIDER and the matching API key in infra/.env.",
         )
+
 
 
 class JobMatchRequest(BaseModel):

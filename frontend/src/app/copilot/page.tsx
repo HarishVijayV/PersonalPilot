@@ -29,6 +29,7 @@ const AGENT_EXAMPLES: Record<string, string> = {
 interface Turn {
   role: "user" | "assistant";
   text: string;
+  masked_text?: string;
   answer?: AgentAnswer; // assistant turns carry the full trace
   error?: boolean;
 }
@@ -130,33 +131,100 @@ export default function AssistantPage() {
   // default because each delegation is a full nested LLM loop — richer, but multiple
   // times the cost of routing to one agent.
   const [teamMode, setTeamMode] = useState(false);
+  // Privacy mode: run the Personal Info Masker on the prompt before it reaches
+  // any cloud LLM. Off by default — most queries have no PII and the masker adds
+  // ~0.8s latency.
+  const [maskPii, setMaskPii] = useState(false);
+  // True for the first ~3 s after sending with Privacy Mode on, so the user
+  // sees a distinct "Masking..." phase before the regular "Thinking…" bubble.
+  const [maskingPhase, setMaskingPhase] = useState(false);
   const [expandedTools, setExpandedTools] = useState<number | null>(null);
 
+  const chatContainerRef = useRef<HTMLDivElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     api.listAgents().then(setAgents).catch(() => {});
   }, []);
 
-  // Keep the newest turn in view as the conversation grows.
+  const scrollToLatest = useCallback((smooth = true) => {
+    const el = chatContainerRef.current;
+    if (el) {
+      el.scrollTo({
+        top: el.scrollHeight,
+        behavior: smooth ? "smooth" : "auto",
+      });
+    } else {
+      endRef.current?.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "end" });
+    }
+  }, []);
+
+  // When returning to this tab or restoring from sessionStorage, immediately scroll to the bottom.
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [turns, loading]);
+    if (!restored) return;
+    scrollToLatest(false);
+    const raf = requestAnimationFrame(() => scrollToLatest(false));
+    const timer = setTimeout(() => scrollToLatest(false), 50);
+    const timer2 = setTimeout(() => scrollToLatest(false), 200);
+    return () => {
+      cancelAnimationFrame(raf);
+      clearTimeout(timer);
+      clearTimeout(timer2);
+    };
+  }, [restored, scrollToLatest]);
+
+  // Keep the newest turn in view as the conversation grows or while loading/masking.
+  useEffect(() => {
+    if (turns.length > 0 || loading) {
+      scrollToLatest(true);
+      const timer = setTimeout(() => scrollToLatest(false), 100);
+      return () => clearTimeout(timer);
+    }
+  }, [turns, loading, maskingPhase, scrollToLatest]);
+
+  // Scroll to latest when window/tab regains focus
+  useEffect(() => {
+    const handleFocus = () => {
+      if (turns.length > 0) scrollToLatest(false);
+    };
+    window.addEventListener("focus", handleFocus);
+    document.addEventListener("visibilitychange", handleFocus);
+    return () => {
+      window.removeEventListener("focus", handleFocus);
+      document.removeEventListener("visibilitychange", handleFocus);
+    };
+  }, [turns.length, scrollToLatest]);
 
   /** Append whatever a request produced — used by submit() and by the reconnect effect,
    *  so an answer lands in identical state whether you stayed on the page or not. */
   const settle = useCallback((result: AgentAnswer | Error) => {
-    setTurns((t) => [
-      ...t,
-      result instanceof Error
-        ? {
+    setTurns((t) => {
+      if (result instanceof Error) {
+        return [
+          ...t,
+          {
             role: "assistant" as const,
             text: result instanceof ApiError ? result.message : "The assistant call failed.",
             error: true,
+          },
+        ];
+      }
+      const updated = [...t];
+      if (result.masked_prompt && updated.length > 0) {
+        for (let i = updated.length - 1; i >= 0; i--) {
+          if (updated[i].role === "user") {
+            updated[i] = { ...updated[i], masked_text: result.masked_prompt };
+            break;
           }
-        : { role: "assistant" as const, text: result.answer, answer: result },
-    ]);
+        }
+      }
+      return [
+        ...updated,
+        { role: "assistant" as const, text: result.answer, answer: result },
+      ];
+    });
     setLoading(false);
+    setMaskingPhase(false);
   }, []);
 
   /* ONE subscription, driven by `loading`, and submit() deliberately does not await.
@@ -190,8 +258,13 @@ export default function AssistantPage() {
     setMessage("");
     setLoading(true);   // this triggers the effect above, which subscribes
 
+    // Give visual feedback that the masker is running before the reply arrives.
+    if (maskPii) {
+      setMaskingPhase(true);
+    }
+
     startRequest("assistant", text, () =>
-      api.ask(text, agent || undefined, teamMode ? "orchestrate" : "auto")
+      api.ask(text, agent || undefined, teamMode ? "orchestrate" : "auto", maskPii)
     );
   }
 
@@ -230,7 +303,7 @@ export default function AssistantPage() {
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
         {/* ---------------- conversation ---------------- */}
         <div className="flex h-[calc(100vh-250px)] min-h-[540px] flex-col rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)]">
-          <div className="flex-1 space-y-4 overflow-y-auto p-6">
+          <div ref={chatContainerRef} className="flex-1 space-y-4 overflow-y-auto p-6">
             {turns.length === 0 && (
               <div className="py-12 text-center">
                 <p className="text-lg font-medium">What would you like to know?</p>
@@ -253,10 +326,20 @@ export default function AssistantPage() {
 
             {turns.map((turn, i) =>
               turn.role === "user" ? (
-                <div key={i} className="flex justify-end">
+                <div key={i} className="flex flex-col items-end space-y-1.5">
                   <div className="max-w-[80%] rounded-2xl rounded-br-sm bg-zinc-900 px-4 py-3 text-base text-white dark:bg-[var(--surface-card)] dark:text-[var(--text-primary)]">
                     {turn.text}
                   </div>
+                  {turn.masked_text && (
+                    <div className="flex max-w-[80%] flex-col rounded-xl border border-purple-200 bg-purple-50/90 px-3.5 py-2 text-xs text-purple-900 shadow-sm dark:border-purple-900/60 dark:bg-purple-950/40 dark:text-purple-300">
+                      <div className="flex items-center gap-1.5 font-medium text-purple-900 dark:text-purple-200">
+                        <span>🛡️ Masked prompt (via fine-tuned model):</span>
+                      </div>
+                      <div className="mt-1 font-mono text-[11px] leading-relaxed text-purple-950 dark:text-purple-200">
+                        {turn.masked_text}
+                      </div>
+                    </div>
+                  )}
                 </div>
               ) : (
                 <div key={i} className="flex justify-start">
@@ -438,9 +521,16 @@ export default function AssistantPage() {
 
             {loading && (
               <div className="flex justify-start">
-                <div className="rounded-2xl rounded-bl-sm border border-[var(--border-subtle)] bg-[var(--surface-page)] px-4 py-3 text-base text-[var(--text-muted)]/50">
-                  Thinking…
-                </div>
+                {maskingPhase ? (
+                  <div className="flex items-center gap-2 rounded-2xl rounded-bl-sm border border-purple-200 bg-purple-50 px-4 py-3 text-sm font-medium text-purple-800 shadow-sm dark:border-purple-900 dark:bg-purple-950/40 dark:text-purple-300">
+                    <span className="inline-block h-2 w-2 rounded-full bg-purple-600 animate-ping" />
+                    🛡️ Masking personal information with our fine-tuned model <span className="animate-pulse">…</span>
+                  </div>
+                ) : (
+                  <div className="rounded-2xl rounded-bl-sm border border-[var(--border-subtle)] bg-[var(--surface-page)] px-4 py-3 text-base text-[var(--text-muted)]/50">
+                    Thinking…
+                  </div>
+                )}
               </div>
             )}
 
@@ -476,6 +566,21 @@ export default function AssistantPage() {
                 />
                 <span title="The orchestrator delegates to several specialists and combines their answers. Slower and costlier, but handles questions one agent can't.">
                   Use the whole team <span className="text-[var(--text-muted)]">(multi-agent)</span>
+                </span>
+              </label>
+
+              <label
+                className="flex cursor-pointer items-center gap-1.5"
+                title="Your prompt is anonymised by our fine-tuned model on our server before reaching any cloud LLM — names, emails, IPs and addresses become [TAG_N] placeholders. Uncheck to send as-is."
+              >
+                <input
+                  type="checkbox"
+                  checked={maskPii}
+                  onChange={(e) => setMaskPii(e.target.checked)}
+                />
+                <span>
+                  🛡️ Privacy Mode{" "}
+                  <span className="text-[var(--text-muted)]">(mask PII)</span>
                 </span>
               </label>
 

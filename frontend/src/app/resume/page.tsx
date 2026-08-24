@@ -72,6 +72,56 @@ export default function ResumePage() {
   const fileInput = useRef<HTMLInputElement>(null);
   // Which version the current PDF blob belongs to, so a reload is only forced on a change.
   const activeIdRef = useRef<string | null>(null);
+  const chatContainerRef = useRef<HTMLDivElement>(null);
+  const chatEndRef = useRef<HTMLDivElement>(null);
+
+  const scrollToLatest = useCallback((smooth = true) => {
+    const el = chatContainerRef.current;
+    if (el) {
+      el.scrollTo({
+        top: el.scrollHeight,
+        behavior: smooth ? "smooth" : "auto",
+      });
+    } else {
+      chatEndRef.current?.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "end" });
+    }
+  }, []);
+
+  // When returning to this tab or restoring from sessionStorage, immediately scroll to the bottom.
+  useEffect(() => {
+    if (!chatRestored) return;
+    scrollToLatest(false);
+    const raf = requestAnimationFrame(() => scrollToLatest(false));
+    const timer = setTimeout(() => scrollToLatest(false), 50);
+    const timer2 = setTimeout(() => scrollToLatest(false), 200);
+    return () => {
+      cancelAnimationFrame(raf);
+      clearTimeout(timer);
+      clearTimeout(timer2);
+    };
+  }, [chatRestored, scrollToLatest]);
+
+  // Keep the newest message in view as conversation grows or when thinking
+  useEffect(() => {
+    if (chat.length > 0 || thinking) {
+      scrollToLatest(true);
+      const timer = setTimeout(() => scrollToLatest(false), 100);
+      return () => clearTimeout(timer);
+    }
+  }, [chat, thinking, scrollToLatest]);
+
+  // Scroll to latest when window/tab regains focus
+  useEffect(() => {
+    const handleFocus = () => {
+      if (chat.length > 0) scrollToLatest(false);
+    };
+    window.addEventListener("focus", handleFocus);
+    document.addEventListener("visibilitychange", handleFocus);
+    return () => {
+      window.removeEventListener("focus", handleFocus);
+      document.removeEventListener("visibilitychange", handleFocus);
+    };
+  }, [chat.length, scrollToLatest]);
 
   const hasLatex = Boolean(draftLatex);
   // A document view is possible either from stored LaTeX (compiled) or from an original
@@ -461,7 +511,7 @@ export default function ResumePage() {
                 Resume assistant
               </h2>
 
-              <div className="flex-1 space-y-2 overflow-y-auto p-3">
+              <div ref={chatContainerRef} className="flex-1 space-y-2 overflow-y-auto p-3">
                 {!chat.length && (
                   <div className="space-y-1.5">
                     {QUICK_ASKS.map((q) => (
@@ -507,6 +557,7 @@ export default function ResumePage() {
                 ))}
 
                 {thinking && <p className="text-xs text-[var(--text-muted)]">Working…</p>}
+                <div ref={chatEndRef} />
               </div>
 
               <form
