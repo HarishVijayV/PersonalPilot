@@ -241,7 +241,7 @@ export default function ResumePage() {
         ]);
         // The agent saved a new version; reload so the preview and version list show what
         // was actually persisted.
-        await load().catch(() => {});
+        await load().catch(() => { });
       }
       setThinking(false);
     },
@@ -303,11 +303,15 @@ export default function ResumePage() {
   }
 
   const tabs: { id: Tab; label: string; disabled: boolean; hint?: string }[] = [
-    { id: "document", label: "Document", disabled: !canShowDocument,
-      hint: canShowDocument ? undefined : "Upload a PDF/.tex, or ask the assistant to convert to LaTeX" },
+    {
+      id: "document", label: "Document", disabled: !canShowDocument,
+      hint: canShowDocument ? undefined : "Upload a PDF/.tex, or ask the assistant to convert to LaTeX"
+    },
     { id: "text", label: "Text", disabled: false },
-    { id: "latex", label: "LaTeX", disabled: !hasLatex,
-      hint: hasLatex ? undefined : "No LaTeX yet — ask the assistant to convert it" },
+    {
+      id: "latex", label: "LaTeX", disabled: !hasLatex,
+      hint: hasLatex ? undefined : "No LaTeX yet — ask the assistant to convert it"
+    },
   ];
 
   return (
@@ -405,11 +409,10 @@ export default function ResumePage() {
                     onClick={() => setTab(t.id)}
                     disabled={t.disabled}
                     title={t.hint}
-                    className={`rounded px-3 py-1.5 text-xs transition disabled:opacity-40 ${
-                      tab === t.id
+                    className={`rounded px-3 py-1.5 text-xs transition disabled:opacity-40 ${tab === t.id
                         ? "bg-zinc-900 text-white dark:bg-[var(--surface-card)] dark:text-[var(--text-primary)]"
                         : "text-[var(--text-secondary)] hover:bg-[var(--surface-sunken)] dark:hover:bg-zinc-800"
-                    }`}
+                      }`}
                   >
                     {t.label}
                   </button>
@@ -529,11 +532,10 @@ export default function ResumePage() {
                 {chat.map((turn, i) => (
                   <div
                     key={i}
-                    className={`rounded p-2 text-xs ${
-                      turn.role === "user"
+                    className={`rounded p-2 text-xs ${turn.role === "user"
                         ? "bg-[var(--surface-sunken)]"
                         : "border border-[var(--border-subtle)]"
-                    }`}
+                      }`}
                   >
                     <div className="mb-1 font-medium text-[var(--text-muted)]">
                       {turn.role === "user" ? "You" : "Assistant"}
@@ -590,11 +592,10 @@ export default function ResumePage() {
                 {versions.map((v) => (
                   <li
                     key={v.id}
-                    className={`group flex items-start gap-1 rounded border px-2 py-1.5 ${
-                      v.is_active
+                    className={`group flex items-start gap-1 rounded border px-2 py-1.5 ${v.is_active
                         ? "border-zinc-900 dark:border-white"
                         : "border-[var(--border-subtle)] hover:bg-[var(--surface-page)] dark:hover:bg-zinc-800"
-                    }`}
+                      }`}
                   >
                     <button
                       onClick={() =>
