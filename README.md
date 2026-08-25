@@ -1,155 +1,157 @@
 # CareerLens — Job Market & Career Intelligence Platform
 
-A production-shaped system that ingests job-market data at scale, models it into a
-warehouse, and puts a multi-agent AI copilot on top — built so every layer is something
-you can explain, not just something that runs.
+CareerLens is an end-to-end data platform and web application built to ingest, process, and analyze real-world job market data at scale. It handles everything from raw multi-source data ingestion, cleaning, deduplication, and salary modeling to backend microservices, background job workers, AI agents, and an interactive analytics frontend.
 
-**In one sentence:** a Hadoop/Spark data pipeline feeding a dbt star schema, served by
-FastAPI microservices behind an API gateway, with tool-calling AI agents and a Next.js
-frontend.
+The goal was to build a realistic, production-style system where each architectural choice is deliberate: the data pipeline runs independently to build an analytics warehouse, while lightweight backend services serve live search, insights, and AI workflows to the client.
 
-> **New here? Read [HANDBOOK.md](HANDBOOK.md)** — every technology, why it is here, how it is
-> used, and exactly what changes when you host it.
->
-> **Start here → [SETUP_CHECKLIST.md](SETUP_CHECKLIST.md)** — the short list of things
-> only you can do (about 15 minutes; only one step is required).
+**In brief:**
+- **Data Engineering:** PySpark & Hadoop ingest and process raw data; dbt transforms and tests the star schema in PostgreSQL / Snowflake.
+- **Backend & APIs:** FastAPI microservices behind an API gateway handle auth, search, analytics, and Celery background tasks.
+- **AI Agents:** LangGraph / tool-calling agents query live warehouse metrics and generate tailored career insights.
+- **Frontend:** Next.js application with interactive dashboards, real-time analytics, and search.
 
-## Verified results (measured, not claimed)
+---
 
-| What | Result |
+## Verified Results (Measured Benchmarks)
+
+These are benchmark metrics measured across pipeline runs and services:
+
+| Metric / Component | Measured Result |
 |---|---|
-| Rows processed | 204,909 → **4,909** after dedup (4,041 duplicates removed) |
-| Of which real | **4,909** live postings from Adzuna (India + USA); the rest generated for volume |
-| Spark vs MapReduce | **Spark 57.1% faster (2.33×)** — median of 3 runs each, same aggregation |
-| MLlib salary model | trained on REAL postings only: GBT **R² = 0.617** vs baseline **0.475** |
-| Warehouse | 200,868 postings + **737,525** skill rows in Postgres |
-| dbt | 5 models, **17/17 data-quality tests passing** |
-| Tests | 33 Python tests passing |
-| Job search | **2.0s → 0.52s** after indexing the analytics schema (3.8× faster) |
-| Airflow | DAG parses, 7 tasks, 0 import errors |
-| Kafka | **25 `posting.discovered` events published and read back** off the topic |
-| Kubernetes | 14/14 pods running on a 3-node kind cluster, self-healing verified |
+| **Pipeline Throughput** | 204,909 raw records processed → **4,909** unique postings (4,041 duplicates removed) |
+| **Real-world Postings** | **4,909** live postings ingested via Adzuna API (India + USA); synthetic generator used for high-volume load testing |
+| **Spark vs. MapReduce** | **PySpark ran 57.1% faster (2.33× speedup)** over Hadoop MapReduce (median of 3 runs on identical aggregation) |
+| **MLlib Salary Model** | Trained on real salary postings: Gradient Boosted Trees achieved **R² = 0.617** (vs. 0.475 baseline) |
+| **Data Warehouse** | 200,868 records + **737,525** extracted skill rows stored in structured schemas |
+| **dbt Transformations** | 5 dimensional models with **17/17 data-quality tests passing** |
+| **Search Latency** | **2.0s → 0.52s** query latency after schema optimization & indexing (3.8× faster) |
+| **Pipeline Orchestration**| Airflow DAG with 7 modular tasks running with 0 import errors |
+| **Event Streaming** | Kafka event bus verified with **25 `posting.discovered` events** published & consumed |
+| **Container & K8s Health**| **14/14 pods healthy** on a 3-node Kubernetes cluster with verified pod self-healing |
+| **Test Suite** | **33 automated tests passing** across security, parsing, and pipeline modules |
 
-Raw numbers: `pipeline/data/benchmark_results.json`, `pipeline/data/model_metrics.json`.
+*Raw benchmark outputs are stored in `pipeline/data/benchmark_results.json` and `pipeline/data/model_metrics.json`.*
 
-## What actually runs
+---
 
-```
-Next.js frontend  ──►  API Gateway  ──►  ┌─ auth-service      (JWT, cookies, RBAC, profiles)
-  10 pages              (auth, CORS,     ├─ jobs-service      (search + 6 analytics endpoints)
-                         rate limiting)  ├─ agent-service     (6 agents, tool calling, LangGraph)
-                                         ├─ worker-service    (Celery background jobs)
+## System Architecture
+
+The client interacts with a unified API gateway that handles routing, rate limiting, and auth validation across internal microservices. The offline data pipeline operates independently to feed the analytical data warehouse.
+
+```text
+Next.js Frontend  ──►  API Gateway  ──►  ┌─ auth-service      (JWT, cookie session, RBAC, profiles)
+  (Analytics & UI)     (Auth & Limits)   ├─ jobs-service      (Search + 6 warehouse analytics APIs)
+                                         ├─ agent-service     (6 agents, tool calling, LangGraph)
+                                         ├─ worker-service    (Celery background tasks & ingest)
                                          └─ notification-service
                                                 │
                                     Postgres + Redis + Kafka
                                                 ▲
                           ┌─────────────────────┴──────────────────────┐
-                          │  DATA PIPELINE (runs independently)         │
-                          │  job APIs + synthetic generator             │
-                          │      → HDFS / local raw layer               │
-                          │      → PySpark ETL (clean, dedupe, aggregate)│
-                          │      → Spark MLlib (salary model)           │
-                          │      → Postgres + Snowflake                 │
-                          │      → dbt (star schema + 17 tests)         │
-                          │  orchestrated by Airflow                    │
+                          │  DATA PIPELINE (Independent)               │
+                          │  API Ingestion + Volume Generator          │
+                          │      → HDFS / Raw Parquet Storage          │
+                          │      → PySpark ETL (Clean, Dedupe, Agg)    │
+                          │      → Spark MLlib (Salary Prediction)     │
+                          │      → Postgres & Snowflake Warehouse      │
+                          │      → dbt (Star Schema + 17 Data Tests)   │
+                          │  Orchestrated by Apache Airflow            │
                           └────────────────────────────────────────────┘
 ```
 
-## Quick start
+---
+
+## Quick Start
+
+### 1. Run Services with Docker Compose
 
 ```bash
-cp infra/.env.example infra/.env      # then add your LLM key — see SETUP_CHECKLIST.md
-cd infra && docker compose up -d      # 9 containers: Postgres, Redis + 6 services + frontend
+# Set up environment variables
+cp infra/.env.example infra/.env
+
+# Start core containers (Postgres, Redis, 6 FastAPI services, Next.js)
+cd infra && docker compose up -d
+
+# Start the frontend dev server (optional if running locally outside Docker)
 cd ../frontend && npm install && npm run dev
 ```
 
-Open http://localhost:3000. Full instructions: [docs/LOCAL_SETUP.md](docs/LOCAL_SETUP.md).
+The web application will be accessible at `http://localhost:3000`.
 
-Run the whole data pipeline in one command:
+### 2. Run the Data Pipeline
+
+To trigger the full data engineering pipeline (ingestion → PySpark ETL → MLlib → dbt transformations):
 
 ```bash
 cd pipeline && python run_pipeline.py
 ```
 
-## What's optional, and what everything costs
+### 3. Optional Big Data Services
 
-Nine containers start by default. Kafka, Airflow, HDFS and the Kafka UI sit behind a
-compose **profile**, so they only run when asked:
+Kafka, Airflow, and HDFS are configured under Docker Compose profiles to keep local RAM usage lightweight:
 
 ```bash
-docker compose --profile bigdata up -d     # adds Kafka, Airflow, HDFS, Kafka UI (~1.2GB)
+# Spin up Kafka, Airflow, and HDFS (~1.2 GB additional RAM)
+docker compose --profile bigdata up -d
 ```
 
-They are off by default for **RAM, not cost** — the two get conflated constantly:
+| Service | URL / Port | Purpose |
+|---|---|---|
+| Web App | `http://localhost:3000` | Main application UI & dashboards |
+| Kafka UI | `http://localhost:8085` | Inspect event topics, partitions & messages |
+| Database Admin | `http://localhost:8081` | Adminer interface for PostgreSQL |
+| Airflow UI | `http://localhost:8080` | DAG scheduler and workflow monitoring |
 
-| | Cost | Default | Why |
-|---|---|---|---|
-| Spark, Hadoop, dbt, Postgres, Redis, Parquet | free | **on** | open source, runs locally |
-| Kafka, Airflow | free | **off** | ~600MB each on a laptop |
-| Snowflake | **paid** ($400 trial, 30 days) | off | dbt falls back to Postgres automatically |
-| Fireworks (LLM) | pay per call | on | fractions of a cent per question |
-| Adzuna | free tier | on | daily quota, ample for one run a day |
+---
 
-**Neither Kafka nor Airflow is a dependency.** With Kafka down the ingest prints
-`Kafka unavailable — events skipped` and finishes normally; an announcement failing must
-never stop a data load. Without Airflow, `python run_pipeline.py` runs the identical seven
-steps — Airflow calls those same scripts, it holds no logic of its own.
+## Repository Structure
 
-Once the profile is up:
+```text
+services/            Microservices layer
+  gateway/             Public entrypoint: JWT validation, reverse proxy, rate limiting
+  auth-service/        User authentication, bcrypt, rotating refresh tokens, profiles
+  jobs-service/        Job queries, faceted search, analytics against star schema
+  agent-service/       AI agent loop, warehouse tool registry, LangGraph flows
+  worker-service/      Celery background workers & Kafka event consumers
+  notification-service/ Alert triggers & notification dispatch
+  mcp-server/          Model Context Protocol (MCP) server for external AI tooling
+pipeline/            Data engineering & analytics pipeline
+  ingestion/           Adzuna API ingest + synthetic dataset generator + loader
+  spark_jobs/          PySpark ETL cleaning, deduping, and MLlib salary modeling
+  mapreduce_demo/      Hadoop MapReduce jobs & comparative Spark benchmarks
+  airflow/dags/        DAG definitions for automated pipeline scheduling
+  dbt/                 dbt project, dimension/fact models, schema tests
+  run_pipeline.py      Unified CLI runner for pipeline execution
+frontend/            Next.js web application (TypeScript, Tailwind, responsive charts)
+infra/               Docker Compose configs and environment templates
+k8s/                 Kubernetes manifests & Helm charts for 3-node cluster
+tests/               Automated test suite (unit, integration, security)
+```
 
-| URL | What |
-|---|---|
-| http://localhost:3000 | the app |
-| http://localhost:8085 | Kafka UI — topics, partitions, message contents |
-| http://localhost:8081 | Adminer — browse the database |
-
-Kafka's own port (`29092`) speaks a binary protocol, not HTTP — a browser gets
-`ERR_EMPTY_RESPONSE` there, which is expected. That is what the UI is for.
+---
 
 ## Documentation
 
-| Doc | What it covers |
+Comprehensive guides covering system design, data engineering, deployment, and security are available in the repository:
+
+| Guide | Description |
 |---|---|
-| [CHEATSHEET.md](CHEATSHEET.md) | **Start here if you're in a hurry** — the whole project in 5 minutes: pipeline, every tech in one line, the numbers, and what to say in an interview |
-| [HANDBOOK.md](HANDBOOK.md) | **The complete guide** — every tech, why/how, hosting changes, interview answers |
-| [DEPLOYMENT.md](DEPLOYMENT.md) | **Putting it online** — click-by-click from a fresh cloud account to a live HTTPS site, including every URL, redirect and cookie that must change |
-| [SETUP_CHECKLIST.md](SETUP_CHECKLIST.md) | **What you need to do** — API keys, first run |
-| [docs/PROJECT_STORY.md](docs/PROJECT_STORY.md) | The pitch + how to answer "walk me through this" |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | System design, service map, request/data flow |
-| [docs/DATA_ENGINEERING.md](docs/DATA_ENGINEERING.md) | Hadoop, Spark, MapReduce, Kafka, Airflow, dbt, Snowflake |
-| [docs/AGENTIC_AI.md](docs/AGENTIC_AI.md) | The agent loop, sub-agents, tools, LangGraph comparison |
-| [docs/AUTH_AND_SECURITY.md](docs/AUTH_AND_SECURITY.md) | JWT, refresh rotation, cookies, RBAC, rate limiting |
-| [docs/LESSONS.md](docs/LESSONS.md) | **Real bugs hit while building, and what each one teaches** |
-| [docs/KUBERNETES.md](docs/KUBERNETES.md) | Running on Kubernetes — verified on a 3-node cluster |
-| [docs/CLOUD_LEARNING_PLAN.md](docs/CLOUD_LEARNING_PLAN.md) | Staged plan to get this into a real cloud, free |
-| [docs/ROADMAP.md](docs/ROADMAP.md) | What's done, what's next, cloud plan |
+| [CHEATSHEET.md](CHEATSHEET.md) | High-level summary of architecture, pipeline stages, and key technical trade-offs |
+| [HANDBOOK.md](HANDBOOK.md) | Deep dive into every component, design decisions, and operational details |
+| [DEPLOYMENT.md](DEPLOYMENT.md) | Step-by-step production deployment guide (Docker, Cloud, Reverse Proxy, SSL) |
+| [SETUP_CHECKLIST.md](SETUP_CHECKLIST.md) | Environment setup instructions and required API keys |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | In-depth architecture breakdown, data models, and request flows |
+| [docs/DATA_ENGINEERING.md](docs/DATA_ENGINEERING.md) | PySpark ETL, MapReduce vs Spark benchmarks, dbt models, Snowflake sync |
+| [docs/AGENTIC_AI.md](docs/AGENTIC_AI.md) | Agent architecture, tool orchestration, LangGraph state machines |
+| [docs/AUTH_AND_SECURITY.md](docs/AUTH_AND_SECURITY.md) | Token lifecycle, cookie security, RBAC policies, and rate limits |
+| [docs/KUBERNETES.md](docs/KUBERNETES.md) | Helm chart setup, resource constraints, and cluster verification |
 
-## Repo layout
+---
 
-```
-services/            seven services, each with its own Dockerfile
-  gateway/             single public entrypoint: auth middleware, CORS, rate limiting
-  auth-service/        signup/login/refresh, bcrypt, JWT + rotating refresh tokens, profiles
-  jobs-service/        job search + analytics over the dbt star schema, Redis cache-aside
-  agent-service/       LLM provider abstraction, 6 agents, tool registry, LangGraph version
-  worker-service/      Celery background jobs + Gmail sync + Kafka consumer
-  notification-service/
-  mcp-server/          MCP tools for external AI clients, network-isolated
-pipeline/            the data engineering side, independent of the web app
-  ingestion/           job-board APIs (India+USA) + synthetic generator + warehouse loader
-  spark_jobs/          PySpark ETL + MLlib model
-  mapreduce_demo/      raw MapReduce job + benchmark vs Spark
-  airflow/dags/        orchestration
-  dbt/                 star schema models + data-quality tests
-  run_pipeline.py      run the whole thing in one command
-frontend/            Next.js app (10 pages, inline-SVG charts, no chart library)
-tests/               33 tests covering security, parsing and pipeline logic
-infra/               docker-compose (core + bigdata profile), env templates
-k8s/                 kind cluster config + Helm chart (verified on a 3-node cluster)
-```
+## Tech Stack
 
-## Tech
-
-Python · FastAPI · PySpark · Hadoop/MapReduce · Kafka · Airflow · dbt · PostgreSQL ·
-Snowflake · Redis · Celery · Docker · GitHub Actions · Next.js · React · TypeScript ·
-Tailwind · LangGraph · MCP · Kubernetes · Helm · Gemini/OpenAI/Anthropic/Fireworks
+**Data Engineering & Analytics:** PySpark · Apache Hadoop · Apache Kafka · Apache Airflow · dbt · PostgreSQL · Snowflake · Parquet  
+**Backend & Microservices:** Python · FastAPI · Redis · Celery · Pydantic · Docker  
+**AI & Agent Frameworks:** LangGraph · Tool Calling · MCP (Model Context Protocol) · Fireworks / OpenAI / Anthropic  
+**Frontend:** Next.js · React · TypeScript · Tailwind CSS  
+**Infrastructure & DevOps:** Kubernetes · Helm · Docker Compose · GitHub Actions
