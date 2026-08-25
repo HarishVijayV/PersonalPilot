@@ -6,8 +6,6 @@ The goal wasn't just to stitch tools together, but to understand what problem ea
 
 **In short:** A PySpark/Hadoop data pipeline cleans and models job data into a dbt star schema, exposed via FastAPI microservices and an API Gateway, with LangGraph/tool-calling AI agents and a Next.js web client.
 
-> 💡 **New to the project?** Check out [HANDBOOK.md](HANDBOOK.md) for an in-depth breakdown of every technology and design choice, or [SETUP_CHECKLIST.md](SETUP_CHECKLIST.md) to get your environment up and running in minutes.
-
 ---
 
 ## Measured Benchmarks & Results
