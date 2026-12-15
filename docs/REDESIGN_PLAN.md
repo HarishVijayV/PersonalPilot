@@ -1,7 +1,7 @@
 # PersonalPilot redesign plan
 
-Updated 2026-12-15. This records agreed requirements and proposed implementation;
-it is not a claim that the new connectors or redesigned pages are deployed.
+Updated 2026-12-15. This is the agreed scope behind the current implementation.
+For actual test/deployment evidence and pending provider consent, read RELEASE_STATUS.md.
 
 Active source: `3)PersonalPilot`, GitHub `HarishVijayV/PersonalPilot`.
 Preserve the separate `electron-careerlens` folder and repository unchanged.
@@ -24,7 +24,7 @@ Preserve the separate `electron-careerlens` folder and repository unchanged.
 
 ## One account-level model choice
 
-- AI Models card opens a focused panel: provider, refresh/search live models,
+- AI Models card opens a focused panel: provider, refresh live models,
   choose, test and save. Available to every signed-in user.
 - Persist the preferred tested configuration against the user in PostgreSQL.
   Apply it to Assistant, Resume, Privacy Lab and other LLM-backed operations.
@@ -206,3 +206,12 @@ existing HTTP/MCP dependencies over heavy new services.
 - GitHub hosted MCP: https://github.com/github/github-mcp-server
 - LinkedIn access: https://learn.microsoft.com/en-us/linkedin/shared/authentication/getting-access
 - Free cron limits: https://vercel.com/docs/cron-jobs/usage-and-pricing
+
+
+## Final scope and verification
+
+- Keep only the active application, current docs, tests, model runtime/local fallback and new PersonalPilot desktop shell. The old Electron/data-engineering app remains unchanged in its separate folder/repository; obsolete history guides and unused starter assets were removed here.
+- Account menu/Profile opens Technology Map with logos and host/code explanations. No heavy 3D dependency.
+- Assistant and Lab have distinct collapsible histories. Account-scoped in-memory state preserves pending masking during route changes, not a full reload; logout/account changes clear it.
+- Masking proposals show real request time and source-alignment wording. A narrow missed-introduction guard supplements, and never replaces, human coverage review.
+- Windows preview uses the same backend and a proof-bound browser login. Build/protocol tests passed; native launch was policy-blocked. No automatic native updater, general vision chat, arbitrary coding sandbox or blanket Google authorization is promised.

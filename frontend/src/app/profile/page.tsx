@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import AppShell from "@/components/AppShell";
 import MemoryNotes from "@/components/MemoryNotes";
 import { button, input as sharedInput } from "@/components/WorkspaceUI";
@@ -154,6 +155,12 @@ export default function ProfilePage() {
     <AppShell>
       <div className="mb-6">
         <h1 className="text-2xl font-semibold">Your Profile</h1>
+        <Link
+          href="/technology"
+          className="mt-2 inline-block text-xs text-[var(--accent)] underline underline-offset-4"
+        >
+          Explore the technology map ↗
+        </Link>
         <p className="mt-1 text-base text-[var(--text-muted)]">
           Save your details here and reuse them across your workspace.
         </p>

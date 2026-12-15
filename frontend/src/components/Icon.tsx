@@ -1,6 +1,11 @@
 import type { ReactNode } from "react";
 
 const paths: Record<string, ReactNode> = {
+  download: (
+    <>
+      <path d="M12 3v12m-4-4 4 4 4-4M4 16v5h16v-5" />
+    </>
+  ),
   "thumb-up": (
     <path d="M7 10v11H3V10Zm0 0 5-7c2 0 3 2 2 4l-1 3h6a2 2 0 0 1 2 2l-2 7a2 2 0 0 1-2 2H7" />
   ),

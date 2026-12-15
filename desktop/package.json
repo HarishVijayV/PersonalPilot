@@ -1,0 +1,52 @@
+{
+  "name": "personalpilot-desktop",
+  "version": "1.0.0",
+  "description": "PersonalPilot desktop client for the hosted personal AI workspace",
+  "author": "Harish Vijay V",
+  "license": "MIT",
+  "private": true,
+  "main": "main.cjs",
+  "scripts": {
+    "start": "node launch.cjs",
+    "test": "node --test tests/*.test.cjs",
+    "dist": "electron-builder --win nsis --x64 --publish never"
+  },
+  "build": {
+    "appId": "com.harishvijayv.personalpilot",
+    "productName": "PersonalPilot",
+    "artifactName": "PersonalPilot-Setup.${ext}",
+    "files": [
+      "main.cjs",
+      "policy.cjs",
+      "preload.cjs",
+      "offline.html",
+      "offline.cjs",
+      "icon.ico",
+      "package.json"
+    ],
+    "asar": true,
+    "protocols": [
+      {
+        "name": "PersonalPilot sign-in",
+        "schemes": [
+          "personalpilot"
+        ]
+      }
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "icon.ico",
+      "signExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "deleteAppDataOnUninstall": false
+    }
+  },
+  "devDependencies": {
+    "electron": "43.4.0",
+    "electron-builder": "26.15.3"
+  }
+}

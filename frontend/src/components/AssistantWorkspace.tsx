@@ -1,5 +1,11 @@
 "use client";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import Link from "next/link";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -14,6 +20,12 @@ import {
   modelLabel,
 } from "@/components/WorkspaceUI";
 import { api, request, AgentAnswer } from "@/lib/api";
+import { useWorkspaceState } from "@/lib/useWorkspaceState";
+import {
+  getSessionSnapshot,
+  getServerSessionSnapshot,
+  subscribeSession,
+} from "@/lib/session";
 
 interface SavedAnswer {
   answer: string;
@@ -69,29 +81,64 @@ interface Preview {
   message: string;
   provider: string;
   user_corrected?: boolean;
+  elapsed_seconds?: number;
 }
 export default function AssistantWorkspace({
   protectedMode = false,
 }: {
   protectedMode?: boolean;
 }) {
-  const [message, setMessage] = useState(""),
-    [turns, setTurns] = useState<Turn[]>([]),
-    [busy, setBusy] = useState(false);
-  const [selected, setSelected] = useState<string[]>([]);
-  const [historyOpen, setHistoryOpen] = useState(false);
-  const [collections, setCollections] = useState<Collection[]>([]),
-    [selectedCollections, setSelectedCollections] = useState<string[]>([]);
-  const [preview, setPreview] = useState<Preview | null>(null),
-    [previewSource, setPreviewSource] = useState(""),
-    [reviewed, setReviewed] = useState(false),
-    [masking, setMasking] = useState(false);
+  const userId = useSyncExternalStore(
+    subscribeSession,
+    getSessionSnapshot,
+    getServerSessionSnapshot,
+  ).user?.id;
+  const workspaceMode = protectedMode ? "private" : "standard";
+  const [message, setMessage] = useWorkspaceState(workspaceMode, "message", ""),
+    [turns, setTurns] = useWorkspaceState<Turn[]>(workspaceMode, "turns", []),
+    [busy, setBusy] = useWorkspaceState(workspaceMode, "busy", false);
+  const [selected, setSelected] = useWorkspaceState<string[]>(
+    workspaceMode,
+    "documents",
+    [],
+  );
+  const [historyOpen, setHistoryOpen] = useWorkspaceState(
+    workspaceMode,
+    "historyOpen",
+    false,
+  );
+  const [collections, setCollections] = useWorkspaceState<Collection[]>(
+      workspaceMode,
+      "collections",
+      [],
+    ),
+    [selectedCollections, setSelectedCollections] = useWorkspaceState<string[]>(
+      workspaceMode,
+      "selectedCollections",
+      [],
+    );
+  const [preview, setPreview] = useWorkspaceState<Preview | null>(
+      workspaceMode,
+      "preview",
+      null,
+    ),
+    [previewSource, setPreviewSource] = useWorkspaceState(
+      workspaceMode,
+      "previewSource",
+      "",
+    ),
+    [reviewed, setReviewed] = useWorkspaceState(
+      workspaceMode,
+      "reviewed",
+      false,
+    ),
+    [masking, setMasking] = useWorkspaceState(workspaceMode, "masking", false);
   const [contacts, setContacts] = useState<{ name: string; email: string }[]>(
       [],
     ),
-    [recipients, setRecipients] = useState<{ name: string; email: string }[]>(
-      [],
-    );
+    [recipients, setRecipients] = useWorkspaceState<
+      { name: string; email: string }[]
+    >(workspaceMode, "recipients", []);
   const slash = message.match(/(?:^|\s)\/([^\n/]*)$/);
   const mention = message.match(/(?:^|\s)@([^@\n]*)$/);
   const collectionMatches = slash
@@ -116,10 +163,11 @@ export default function AssistantWorkspace({
     composerRef.current?.focus();
   }
   useEffect(() => {
+    if (!userId) return;
     void request<Collection[]>("/collections")
       .then(setCollections)
       .catch(() => {});
-  }, []);
+  }, [userId, setCollections]);
   const contactQuery = mention?.[1].trim() || "";
   useEffect(() => {
     if (!contactQuery || protectedMode) return;
@@ -138,6 +186,7 @@ export default function AssistantWorkspace({
     };
   }, [contactQuery, protectedMode]);
   useEffect(() => {
+    if (!userId) return;
     void Promise.resolve().then(() => {
       const query = new URLSearchParams(window.location.search),
         fileId = query.get("drive_file");
@@ -148,24 +197,34 @@ export default function AssistantWorkspace({
             : `Read Google document ${fileId} and summarize its main points.`,
         );
     });
-  }, []);
-  const [conversation, setConversation] = useState<string | undefined>(),
-    [recent, setRecent] = useState<Recent[]>([]);
-  const [notice, setNotice] = useState(""),
+  }, [userId, setMessage]);
+  const [conversation, setConversation] = useWorkspaceState<string | undefined>(
+      workspaceMode,
+      "conversation",
+      undefined,
+    ),
+    [recent, setRecent] = useWorkspaceState<Recent[]>(
+      workspaceMode,
+      "recent",
+      [],
+    );
+  const [notice, setNotice] = useWorkspaceState(workspaceMode, "notice", ""),
     [opening, setOpening] = useState(false);
   const composerRef = useRef<HTMLTextAreaElement>(null),
     scrollRef = useRef<HTMLDivElement>(null),
     latestTurnRef = useRef<HTMLElement>(null),
     followRef = useRef(true);
   useEffect(() => {
-    if (protectedMode) return;
-    void request<Recent[]>("/conversations?mask_pii=false&agent=assistant")
+    if (!userId) return;
+    void request<Recent[]>(
+      `/conversations?mask_pii=${protectedMode}&agent=assistant`,
+    )
       .then(setRecent)
       .catch(() => {});
     void Promise.resolve().then(() =>
       setHistoryOpen(window.innerWidth >= 1024),
     );
-  }, [protectedMode]);
+  }, [protectedMode, userId, setRecent, setHistoryOpen]);
   function newChat() {
     setTurns([]);
     setConversation(undefined);
@@ -331,10 +390,11 @@ export default function AssistantWorkspace({
         ...v.slice(0, -1),
         { question, result, journey: completedJourney },
       ]);
-      if (!protectedMode)
-        void request<Recent[]>("/conversations?mask_pii=false&agent=assistant")
-          .then(setRecent)
-          .catch(() => {});
+      void request<Recent[]>(
+        `/conversations?mask_pii=${protectedMode}&agent=assistant`,
+      )
+        .then(setRecent)
+        .catch(() => {});
     } catch (e) {
       setTurns((v) => [
         ...v.slice(0, -1),
@@ -387,9 +447,9 @@ export default function AssistantWorkspace({
   return (
     <AppShell>
       <div className="relative flex h-full min-h-0 gap-5">
-        {!protectedMode && historyOpen && (
+        {historyOpen && (
           <aside
-            aria-label="Chat history"
+            aria-label={protectedMode ? "Private run history" : "Chat history"}
             className="absolute inset-y-0 left-0 z-30 flex w-60 shrink-0 flex-col rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-sidebar)] p-3 shadow-lg md:relative md:w-52 md:shadow-none"
           >
             <div className="flex items-center justify-between gap-2">
@@ -410,7 +470,9 @@ export default function AssistantWorkspace({
               </button>
             </div>
             <p className="mb-2 mt-5 px-2 text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
-              Recent chats · 30 days
+              {protectedMode
+                ? "Private runs · 20 minutes"
+                : "Recent chats · 30 days"}
             </p>
             <div className="min-h-0 flex-1 space-y-1 overflow-y-auto">
               {!recent.length && (
@@ -448,7 +510,7 @@ export default function AssistantWorkspace({
         <div className="chat-workspace mx-auto flex h-full min-h-0 min-w-0 w-full max-w-4xl flex-col">
           <div className="flex shrink-0 flex-wrap items-start justify-between gap-3 border-b border-[var(--border-subtle)] pb-3">
             <div className="flex items-center gap-3">
-              {!protectedMode && !historyOpen && (
+              {!historyOpen && (
                 <button
                   aria-label="Open chat history"
                   title="Chat history"
@@ -461,7 +523,7 @@ export default function AssistantWorkspace({
               <h1 className="text-lg font-semibold tracking-tight">
                 {protectedMode ? "Privacy lab" : "Assistant"}
               </h1>
-              {(protectedMode || !historyOpen) && (
+              {!historyOpen && (
                 <button
                   className="rounded-lg border border-[var(--border-subtle)] p-1.5 text-[var(--text-secondary)] hover:bg-[var(--surface-sunken)]"
                   aria-label="New conversation"
@@ -500,7 +562,7 @@ export default function AssistantWorkspace({
             aria-label="Conversation"
             role="region"
             tabIndex={0}
-            aria-busy={busy || opening}
+            aria-busy={busy || opening || masking}
           >
             {!turns.length ? (
               <div className="chat-intro my-auto flex shrink-0 flex-col items-center px-1 py-6">
@@ -602,7 +664,7 @@ export default function AssistantWorkspace({
                                       htmlFor="mask-review"
                                     >
                                       {preview.valid
-                                        ? "Validated masked text"
+                                        ? "Source-aligned masking proposal"
                                         : "Correct the masking proposal"}
                                     </label>
                                     <textarea
@@ -639,6 +701,20 @@ export default function AssistantWorkspace({
                                       Keep ordinary text unchanged. Replace
                                       private spans with typed labels.
                                     </p>
+                                    <p className="mt-2 text-[10px] leading-5 text-[var(--text-muted)]">
+                                      {preview.elapsed_seconds !== undefined
+                                        ? `Masking request: ${preview.elapsed_seconds.toFixed(1)} s · ${preview.provider}. `
+                                        : ""}
+                                      Source alignment checks formatting, not
+                                      complete privacy coverage.
+                                    </p>
+                                    {!Object.keys(preview.mapping).length && (
+                                      <p className="mt-2 rounded-lg border border-amber-500/30 bg-amber-500/5 p-2 text-xs leading-5">
+                                        No alias pairs were found. If your text
+                                        contains private details, correct the
+                                        proposal before sending.
+                                      </p>
+                                    )}
                                     {preview.valid && (
                                       <details className="mt-3 text-xs">
                                         <summary className="cursor-pointer text-[var(--text-secondary)]">

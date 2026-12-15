@@ -9,7 +9,11 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.deps import get_current_claims
 from app.services import llm, masking
-from app.services.privacy import AliasRegistry, validate_masked_source
+from app.services.privacy import (
+    AliasRegistry,
+    validate_masked_source,
+    check_introduced_name,
+)
 from app.services.tools import known_names
 from app.workspace_models import AgentTrace, AppSetting, MaskingPreview
 from app.core.usage import reserve
@@ -51,6 +55,7 @@ async def preview(
     reserve(
         claims["sub"], "masking previews", 10 if claims["role"] == "superadmin" else 3
     )
+    began = time.monotonic()
     candidate, provider = await masking.mask_text(
         db, payload.text, force_local=payload.test_laptop
     )
@@ -64,12 +69,14 @@ async def preview(
             candidate,
             known_names(db, claims["sub"]) + payload.known_names,
         )
+        check_introduced_name(payload.text, safe)
     except ValueError as error:
         safe, mapping, valid = "", {"values": {}}, False
         message = (
             "Proposal blocked. Correct the masked text or try a shorter passage. "
             + str(error)
         )
+    elapsed = round(time.monotonic() - began, 2)
     now = datetime.now(timezone.utc)
     db.query(MaskingPreview).filter(MaskingPreview.expires_at < now).delete()
     row = MaskingPreview(
@@ -85,6 +92,7 @@ async def preview(
                     "provider": provider,
                     "valid": valid,
                     "known_names": payload.known_names,
+                    "elapsed_seconds": elapsed,
                 }
             )
         ),
@@ -101,6 +109,7 @@ async def preview(
         "masked_text": safe,
         "aliases": len(mapping["values"]),
         "message": message,
+        "elapsed_seconds": elapsed,
     }
 
 
@@ -136,6 +145,7 @@ def review_correction(
             payload.masked_text,
             known_names(db, claims["sub"]) + data.get("known_names", []),
         )
+        check_introduced_name(data["input"], safe)
     except ValueError as error:
         raise HTTPException(422, str(error)) from None
     data.update(
@@ -152,6 +162,7 @@ def review_correction(
         "mapping": mapping["values"],
         "user_corrected": True,
         "message": "Correction aligned. Review coverage before sending.",
+        "elapsed_seconds": data.get("elapsed_seconds"),
     }
 
 

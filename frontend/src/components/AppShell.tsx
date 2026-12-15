@@ -29,7 +29,10 @@ const TOOLS = [
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter(),
     pathname = usePathname();
-  const isChat = pathname === "/copilot" || pathname === "/privacy" || pathname === "/resume";
+  const isChat =
+    pathname === "/copilot" ||
+    pathname === "/privacy" ||
+    pathname === "/resume";
   const { user, expired } = useSyncExternalStore(
     subscribeSession,
     getSessionSnapshot,
@@ -133,9 +136,12 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     );
   if (!user) return null;
   const current =
-    [...NAV, ...TOOLS, { href: "/profile", label: "Profile" }].find(
-      (item) => item.href === pathname,
-    )?.label || "Workspace";
+    [
+      ...NAV,
+      ...TOOLS,
+      { href: "/profile", label: "Profile" },
+      { href: "/technology", label: "Technology map" },
+    ].find((item) => item.href === pathname)?.label || "Workspace";
   function navItem(item: { href: string; label: string; icon: string }) {
     const active = pathname === item.href;
     return (
@@ -280,6 +286,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                   </p>
                   {[
                     ["/profile", "Profile & preferences"],
+                    ["/technology", "Technology map"],
                     ["/settings", "Connections & settings"],
                     ["/logs", "Activity & feedback"],
                   ].map(([href, label]) => (

@@ -71,17 +71,35 @@ Both Gmail and Drive reuse the existing OAuth client ID. Localhost callbacks do 
 
 Drive uses delegated `drive.file` access, not unrestricted access to every file. Users select existing files in Picker or access files created through the app. Gmail uses a separate read-only grant. Each user connects their own account. Testing-mode OAuth can require reconnection after seven days; public Gmail distribution can require additional Google verification. No paid Google plan was configured, and real user consent must still be tested.
 
-## Free-tier expectations
+## Free-tier expectations (official plan pages checked 15 December 2026)
 
-As checked during this build, this no-card Modal account had $1 of monthly included compute credit; the T4 request was rejected without a payment method. CPU masking is metered while active, including cold start and the short idle window. A deployed, sleeping function is different from a continuously running container. Reaching the allowance can make it unavailable.
+| Service | Published limits relevant here | Actual account evidence / constraint |
+|---|---|---|
+| Supabase Free | 500 MB database/project, 1 GB file storage, 5 GB egress; may pause after one inactive week | Read-only SQL measured 15.85 MiB (about 16.6 MB) database usage before this release: roughly 3% used, about 483 MB nominal headroom. Database includes indexes/overhead, not just files. App data uses SQL; the separate Storage allowance is not extra database capacity. |
+| Vercel Hobby | 4 active CPU-hours, 360 GB-hours provisioned memory, 1,000,000 function invocations and 100 GB fast data transfer in the plan table | CLI billing check for this Hobby team (rolling 30 days) reported 0.195/4 CPU-hours (4.88%), 5.20/360 GB-hours memory (1.45%), 3,816/1,000,000 function calls and 0.047/100 GB transfer. These are account totals, not a per-project reservation. Frontend/proxy and backend both consume usage. The Python bundle is already close to 500 MB; avoid heavy dependencies. Functions are configured for at most 300 seconds. Personal/non-commercial plan rules and all other limits still apply. |
+| Modal | Published Starter plan advertises $30/month **compute** allowance; this does not establish this account's entitlement and does not cover every product | Earlier no-card account evidence showed $1 included credit and rejected a T4 without a payment method. Current remaining credit/renewal was not re-verified. CPU service is 2 cores/8 GiB with no minimum containers and a 2-second scale-down window; a small bridge is metered too. |
+| Fireworks/OpenAI | Provider-specific model/token pricing and any temporary credits | The app's dropdown does not make every model free. Test and reasoning calls consume provider usage. Credits, expiry and remaining balance need the provider dashboard. |
 
-Vercel Hobby currently supports Python functions with size, memory, duration and usage limits, and is for permitted personal/non-commercial use. Supabase Free has small database/storage quotas and may pause inactive projects. Google/provider policies can change too. No service guarantees three years free.
+Sources: [Supabase pricing](https://supabase.com/pricing), [Vercel Hobby](https://vercel.com/docs/plans/hobby), [Modal pricing](https://modal.com/pricing). Published plan figures are not a promise of account credits or three years of free service. Inspect each dashboard before an interview; do not infer remaining allowance from these limits.
+
+Earlier real masking requests took roughly 41–57 seconds including startup; this is a small sample, not a benchmark average. Lab shows measured request duration. CPU inference, model loading and cold-start queues affect latency. A sleeping zero-container deployment has no running-container compute charge; cold start, active work and the idle window are billable. Storage/transfer and separate Modal Model APIs can have their own charges, so scaling to zero is not a universal zero-bill guarantee. Do not promise credit rollover or replenishment without the account's terms.
+
+Application budgets additionally bound previews, reasoning, tests and OCR in SQL; document/upload/chunk limits prevent unbounded personal indexing. These app limits do not reserve provider capacity. Old traces/feedback and usage counters still need periodic retention review; there is no comprehensive scheduled cleanup worker.
 
 Keep an encrypted/private PostgreSQL export, the GGUF, source, tested dependency versions and encryption keys. On a provider change: restore PostgreSQL elsewhere, redeploy the portable FastAPI/Docker app, update the frontend backend URL and re-test OAuth. Moving Modal accounts also requires transferring the weight volume/credentials and updating the masker URL/token; credits do not transfer.
+
+## Windows desktop preview
+
+The login/signup download link points directly to a GitHub Release asset, not to the Vercel or Supabase bundle. Build from `desktop/` with `npm ci`, `npm test`, `npm run dist`; upload `dist/PersonalPilot-Setup.exe` to the `desktop-v1.0.0` release with a SHA-256 checksum. The app ID is distinct from the preserved old desktop project.
+
+The installed client uses the same hosted web UI and API. Google sign-in opens the system browser and uses the five-minute proof-bound `/auth/desktop/*` exchange. No new Google redirect URI is needed for the custom protocol: Google returns to the registered web callback; the website returns an opaque ticket to Electron. No access/refresh token appears in the URL. See [desktop details](desktop/README.md).
+
+The installer is unsigned and native launch was blocked by automatic approval review (“blocked by policy”). Packaging and protocol tests passed; installation and native GUI/login remain unverified. There is no auto-updater for native changes in this preview.
 
 ## Checks
 
 - Backend: `pytest backend/tests model-deployment-check/test_masking_runtime.py -q`.
-- Frontend: `npm run lint`, `npm run typecheck`, `npm run build` from `frontend`.
+- Frontend: `npm run lint`, `npm run typecheck`, `npm run test:session`, `npm run test:workspace`, `npm run build` from `frontend`.
+- Desktop boundaries: `npm test` from `desktop`; native GUI verification is a separate pending check.
 - Live smoke: `python scripts/smoke_web.py` creates or resumes only its own disposable synthetic owner. Do not run it against an established owner workspace; it refuses that case. Remove synthetic test records with the guarded cleanup procedure after testing.
 - Evidence: `deployment/web-smoke.json`, `deployment/hosted-laptop-result.json` and local model results record synthetic tests without credentials.

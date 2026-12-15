@@ -12,9 +12,5 @@
 **/*.private.json
 data
 backend/data
-pipeline
 desktop
-services
 Microsoft
-deployment/legacy
-docs/history

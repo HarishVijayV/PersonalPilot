@@ -35,7 +35,11 @@ def signin_status(db: Session = Depends(get_db)):
     return {"configured": bool(config["client_id"] and config["client_secret"])}
 
 
-def start_login(db, link_user_id=None, frontend=None):
+def start_login(db, link_user_id=None, frontend=None, desktop_ticket=""):
+    if desktop_ticket:
+        from app.routers.desktop import pending_request
+
+        pending_request(db, desktop_ticket)
     config = dict(google_config(db))
     frontend = trusted_frontend(saved=frontend)
     config["redirect_uri"] = frontend + "/api/drive/callback"
@@ -56,6 +60,7 @@ def start_login(db, link_user_id=None, frontend=None):
                         "nonce": nonce,
                         "link_user_id": link_user_id,
                         "frontend_url": frontend,
+                        "desktop_ticket": desktop_ticket,
                     }
                 )
             ),
@@ -93,7 +98,7 @@ def start_login(db, link_user_id=None, frontend=None):
 
 
 @router.get("/signin")
-def signin(request: Request, db: Session = Depends(get_db)):
+def signin(request: Request, desktop_ticket: str = "", db: Session = Depends(get_db)):
     # A verified existing session can link directly, avoiding a second trip to
     # Settings. Logged-out accounts still require their password once.
     link_user_id = None
@@ -104,14 +109,17 @@ def signin(request: Request, db: Session = Depends(get_db)):
             link_user_id = user.id
     except HTTPException:
         pass
-    return start_login(db, link_user_id, trusted_frontend(request))
+    return start_login(db, link_user_id, trusted_frontend(request), desktop_ticket)
 
 
 @router.post("/link")
 def link(
-    request: Request, claims=Depends(get_current_claims), db: Session = Depends(get_db)
+    request: Request,
+    desktop_ticket: str = "",
+    claims=Depends(get_current_claims),
+    db: Session = Depends(get_db),
 ):
-    response = start_login(db, claims["sub"], trusted_frontend(request))
+    response = start_login(db, claims["sub"], trusted_frontend(request), desktop_ticket)
     # JSON lets the signed-in UI initiate with a same-origin POST before navigating.
     from fastapi.responses import JSONResponse
 
@@ -165,10 +173,19 @@ async def verify_identity(encoded, audience, nonce):
 
 async def finish_login(db, row, request, code, error):
     frontend = trusted_frontend(request)
+    desktop_ticket = ""
 
     def failed(reason):
         response = RedirectResponse(
-            frontend + "/login?google=" + reason, status_code=303
+            frontend
+            + "/login?"
+            + urlencode(
+                {
+                    "google": reason,
+                    **({"desktop_ticket": desktop_ticket} if desktop_ticket else {}),
+                }
+            ),
+            status_code=303,
         )
         response.delete_cookie(LOGIN_COOKIE)
         return response
@@ -184,6 +201,7 @@ async def finish_login(db, row, request, code, error):
         else row.expires_at
     )
     payload = json.loads(decrypt(row.encrypted_payload))
+    desktop_ticket = payload.get("desktop_ticket", "")
     frontend = trusted_frontend(request, payload.get("frontend_url"))
     db.delete(row)
     db.commit()
@@ -260,7 +278,14 @@ async def finish_login(db, row, request, code, error):
         db.rollback()
         return failed("link_conflict")
     response = RedirectResponse(
-        frontend + ("/settings?google=linked" if link_id else "/dashboard"),
+        frontend
+        + (
+            "/desktop/connect?ticket=" + desktop_ticket
+            if desktop_ticket
+            else "/settings?google=linked"
+            if link_id
+            else "/dashboard"
+        ),
         status_code=303,
     )
     _issue_tokens(db, user, response)

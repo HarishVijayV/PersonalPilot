@@ -10,9 +10,11 @@ import AuthLayout, {
 } from "@/components/AuthLayout";
 import { api, ApiError, request } from "@/lib/api";
 import GoogleSignIn from "@/components/GoogleSignIn";
+import { useDesktopTicket } from "@/lib/desktop";
 
 export default function LoginPage() {
   const router = useRouter();
+  const desktopTicket = useDesktopTicket();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -29,13 +31,20 @@ export default function LoginPage() {
         "link_required"
       ) {
         const result = await request<{ authorization_url: string }>(
-          "/auth/google/link",
+          "/auth/google/link" +
+            (desktopTicket
+              ? `?desktop_ticket=${encodeURIComponent(desktopTicket)}`
+              : ""),
           { method: "POST" },
         );
         window.location.assign(result.authorization_url);
         return;
       }
-      router.push("/dashboard");
+      router.push(
+        desktopTicket
+          ? `/desktop/connect?ticket=${encodeURIComponent(desktopTicket)}`
+          : "/dashboard",
+      );
     } catch (err) {
       // The backend deliberately returns the SAME message for "no such user" and "wrong
       // password". Distinguishing them would let anyone
@@ -49,12 +58,17 @@ export default function LoginPage() {
   return (
     <AuthLayout
       title="Welcome back"
+      desktopDownload
       subtitle="Sign in to your PersonalPilot account."
       footer={
         <>
           Don&apos;t have an account?{" "}
           <Link
-            href="/signup"
+            href={
+              desktopTicket
+                ? `/signup?desktop_ticket=${encodeURIComponent(desktopTicket)}`
+                : "/signup"
+            }
             className="font-medium text-[var(--text-primary)] underline"
           >
             Sign up

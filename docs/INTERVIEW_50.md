@@ -17,7 +17,7 @@ Updated: 15 December 2026. These answers describe the implemented source, not gu
    No. It is one modular FastAPI application with routers and reusable services, plus a separate Qwen inference deployment. There is no Kafka/Airflow/Redis/Celery worker in the active web app.
 
 5. **How do frontend and backend communicate?**
-   Browser code calls same-origin `/api/...`; Next's catch-all route forwards to FastAPI using server-only `API_BACKEND_URL`. FastAPI uses approved frontend origins for browser checks and OAuth callbacks. They are two Vercel projects, not one process.
+   The browser and new Electron shell both use the hosted website; the Windows installer is a separate client, not another backend. Browser code calls same-origin `/api/...`; Next's catch-all route forwards to FastAPI using server-only `API_BACKEND_URL`. FastAPI uses approved frontend origins for browser checks and OAuth callbacks. They are two Vercel projects, not one process.
 
 6. **How would you trace a Send button?**
    `AssistantWorkspace.tsx` calls `api.ask()` in `lib/api.ts`. The Next proxy forwards `POST /api/agents/ask`; `routers/assistant.py:ask()` verifies identity/scope, runs the planner, calls the selected model/tools, stores the encrypted conversation/trace and returns the answer for React to render.
@@ -110,10 +110,10 @@ Updated: 15 December 2026. These answers describe the implemented source, not gu
 ## Masking, storage and model behavior
 
 34. **What is the fine-tuned model's job?**
-    The supplied Qwen3.5-4B model replaces private spans with typed aliases while preserving ordinary text. The application integrates its GGUF artifact; this repository alone does not establish a training dataset, training method or accuracy score. Exact source validation and coverage review guard its use.
+    The supplied Qwen3.5-4B model replaces private spans with typed aliases while preserving ordinary text. The application integrates its GGUF artifact; this repository alone does not establish a training dataset, training method or accuracy score. Exact source validation and coverage review guard its use. Alignment proves unchanged text/valid spans, not complete detection: Qwen missed “vikram” in a short introduction. A narrow self-introduction guard now blocks selected misses until correction; it is not a general detector or accuracy benchmark.
 
 35. **What is the difference between Hugging Face and Modal here?**
-    A private Hugging Face repository stores the approximately 2.71 GB Q4_K_M model weights. Authenticated Modal runs inference through llama.cpp. A model repository with no inference provider is not automatically a working endpoint. Laptop fallback is separately configured.
+    A private Hugging Face repository stores the approximately 2.71 GB Q4_K_M model weights. Authenticated Modal runs inference through llama.cpp on 2 CPU cores / 8 GiB, scaling to zero. Earlier real requests took roughly 41–57 seconds including startup; the UI measures each request, and this small sample is not a reliable average. A model repository with no inference provider is not automatically a working endpoint. Laptop fallback is separately configured.
 
 36. **Where is the alias map stored, and when?**
     `MaskingPreview.encrypted_payload` stores original/proposal/masked text and alias pairs after source validation, before reasoning. Python builds `AliasRegistry.values` in memory and saves `run_values` before each external reasoning call. The authenticated user may inspect it in Lab; the reasoning LLM never receives the map.
@@ -131,7 +131,7 @@ Updated: 15 December 2026. These answers describe the implemented source, not gu
     Reviewed task text, cited approved collections, contact syntax validation, cached jobs/application summary and permitted reviewed action proposals use the protected runner. Fresh Drive/GitHub/Contacts/Calendar reads and raw saved memory are withheld from reasoning. Resume reads live only in Resume. Provider-dependent writes require consent and controlled end-to-end validation.
 
 41. **What memory and cache systems exist?**
-    Explicit SQL `MemoryNote` records, bounded encrypted chat history, a browser-memory identity cache, one shared refresh promise, warm-process OCR/BGE caches and an hourly SQL job-feed cache. There is no Redis, knowledge graph, automatic lifelong memory or answer cache that crosses accounts.
+    Explicit SQL `MemoryNote` records, bounded encrypted chat history, account/mode-scoped in-flight UI state and a browser-memory identity cache, one shared refresh promise, warm-process OCR/BGE caches and an hourly SQL job-feed cache. There is no Redis, knowledge graph, automatic lifelong memory or answer cache that crosses accounts. Pending masking survives in-app navigation; reload loses that UI state. Logout/account changes clear it and reject stale completions. Lab/Assistant histories are separate, and maps still expire server-side.
 
 42. **Where do job postings and initial results come from?**
     Public Arbeitnow and Remotive APIs, cached in SQL with deterministic IDs. The default page shows cached posts ordered by fetch recency; optional profile preferences are not automatically applied. Refresh respects the hourly cache; it is not LinkedIn scraping or a continuously running scheduler.
@@ -151,7 +151,7 @@ Updated: 15 December 2026. These answers describe the implemented source, not gu
     HttpOnly/Secure production/SameSite cookies, signature/expiry checks, current active-user lookup, hashed refresh tokens with atomic rotation, SQL login/usage limits and ownership filters. Browser identity caching only improves navigation; it does not authorize backend calls. Logout revokes refresh; an already-issued access JWT can remain valid until its short expiry.
 
 47. **What security claims would you avoid?**
-    No perfect anonymization, zero trust in the database operator, implemented RLS, full WAF or independent audit is claimed. Fernet encrypts maps/tokens/proposals/chat payloads, while original document columns remain usable SQL text. Source alignment cannot detect every missed private entity, and an approved provider must receive real values to perform an action.
+    No perfect anonymization, zero trust in the database operator, per-user RLS policies, full WAF or independent audit is claimed. Schema setup enables table RLS, but the privileged SQL backend still requires ownership checks. Fernet encrypts maps/tokens/proposals/chat payloads, while original document columns remain usable SQL text. Source alignment cannot detect every missed private entity, and an approved provider must receive real values to perform an action.
 
 48. **What happens when Fireworks removes a selected model?**
     Integrations lists the live catalogue; selection requires chat/tool tests and is saved per user. During failure the runner tries up to three previously tested configurations: same-provider/same-key candidates and explicitly configured backups. A successful fallback becomes that user's choice and is labelled. No automatic switch to an arbitrary untested or supposedly free model is promised.
@@ -160,4 +160,4 @@ Updated: 15 December 2026. These answers describe the implemented source, not gu
     No. Ratings/comments are review data. For improved span masking, curated source/span/alias examples and supervised tuning are the first practical experiment; preference tuning needs real ranked examples, while reinforcement learning is unnecessary without a justified reward/task. Measure a held-out masking/task set before deployment and never assume this describes the supplied model's unverified training recipe.
 
 50. **What is tested, what is pending, and can it stay free?**
-    Automated checks cover auth, JWT/refresh, ownership, collections, alias boundaries, tools, approvals and session caching; hosted synthetic checks exercise real retrieval/reasoning/Qwen. Connector writes are provider-mocked until consent and controlled real tests. No free provider guarantees three years. Keep portable SQL/model backups and local startup; prioritize measured privacy/RAG quality over adding infrastructure or claiming unsupported integrations.
+    Automated checks cover auth, JWT/refresh, ownership, collections, alias boundaries, tools, approvals, session/workspace caching and the one-use desktop proof exchange; hosted synthetic checks exercise real retrieval/reasoning/Qwen. Connector writes are provider-mocked until consent and controlled real tests. No free provider guarantees three years. Keep portable SQL/model backups and local startup. Technology Map explains 40 components by host/purpose/code. The unsigned Windows preview built, but automatic approval review blocked native launch; do not claim actual desktop execution was tested. Prioritize measured privacy/RAG quality over adding infrastructure or claiming unsupported integrations.

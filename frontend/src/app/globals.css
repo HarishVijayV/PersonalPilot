@@ -105,9 +105,17 @@ table th {
 /* Focus ring: visible, and the same everywhere. Removing outlines is the single most
    common accessibility regression in a hand-styled app. */
 :focus-visible {
-  outline: 2px solid var(--chart-positive);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
-  border-radius: 3px;
+}
+
+/* Keep field focus inside scrolling panels, using the field's own corner radius. */
+input:not([type="checkbox"]):not([type="radio"]):not(
+    [type="file"]
+  ):focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline-offset: -2px;
 }
 
 ::selection {

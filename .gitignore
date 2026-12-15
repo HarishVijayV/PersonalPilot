@@ -1,5 +1,4 @@
-# Secrets â€” never commit real env files
-infra/.env
+# Secrets - never commit real env files
 **/.env
 **/.env.*
 **/.env*.local
@@ -28,18 +27,6 @@ frontend/.env*.local
 desktop/node_modules/
 desktop/dist/
 
-# Data pipeline artifacts (large, regenerable â€” never commit generated data)
-pipeline/data/
-pipeline/dbt/target/
-pipeline/dbt/dbt_packages/
-pipeline/dbt/logs/
-pipeline/dbt/profiles.yml
-
-# Spark / Hadoop local state
-**/spark-warehouse/
-**/metastore_db/
-**/derby.log
-
 # Docker / IDE / OS
 .DS_Store
 Thumbs.db
@@ -49,7 +36,7 @@ Thumbs.db
 # Logs
 *.log
   
-# Personal Info Masker sidecar â€” entire folder excluded (2.7 GB GGUF, not for git)
+# Personal Info Masker sidecar - entire folder excluded (2.7 GB GGUF, not for git)
 personal-info-masker/
 
 # OS / PowerShell cache
@@ -67,7 +54,6 @@ deployment/*.private.json
 deployment/*.private.txt
 
 deployment/local-tools/
-deployment/legacy/
 
 # Local development instructions
 **/AGENTS.md

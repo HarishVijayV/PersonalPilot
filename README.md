@@ -4,6 +4,8 @@ A privacy-aware personal AI workspace for turning your documents, preferences an
 
 [Live application](https://personalpilot-hv.vercel.app) · [FastAPI API docs](https://careerlens-api-hv.vercel.app/docs) · [Demo and code map](docs/DEMO_AND_WIRING.md)
 
+[Windows desktop preview](https://github.com/HarishVijayV/PersonalPilot/releases/tag/desktop-v1.0.0) uses the same hosted account and backend. The installer is unsigned; packaging and protocol tests passed, but native launch could not be verified because automatic approval review blocked it. See [desktop setup](desktop/README.md).
+
 ## What you can do
 
 - **Ask your collections:** group PDF, DOCX, text or images of printed English text into named collections. Type `/collection` in Assistant, attach collection chips and get cited answers. OCR and embeddings run in Python.
@@ -14,6 +16,7 @@ A privacy-aware personal AI workspace for turning your documents, preferences an
 - **Compare privacy modes:** Assistant and Resume use original context in Standard mode. Privacy Lab shares the task runner, adds reviewed Qwen masking, encrypted per-run alias storage, validated tool calls and a replay of the actual restored result. Fresh external reads require separate privacy review.
 - **Use tools and MCP:** one bounded planner calls schema-checked tools. Our MCP server exposes reviewed document/job search. An outbound client uses GitHub’s hosted MCP for repository reading and approved branch/draft-PR changes. Repository rename uses a validated GitHub API action.
 - **Review progress:** Dashboard expands to SQL-backed insights and CSV exports; Notifications shows reminders and pending actions. Profile holds explicit memory notes. Feedback is saved for review, not automatic retraining.
+- **Explore the implementation:** Account menu → Technology map shows 40 components with logos, their purpose, hosting and code location. Assistant and Privacy Lab have separate collapsible histories; pending work survives in-app navigation, not a full reload.
 
 ## How it fits together
 
@@ -43,6 +46,7 @@ Embeddings and OCR run inside the trusted Python backend, without sending docume
 | FastAPI, embeddings, OCR, tools and MCP | Vercel | Docker, port 8000 |
 | Persistent application data | Supabase PostgreSQL | SQLite in a Docker volume |
 | Fine-tuned GGUF masking model | Authenticated Modal service and private volume | Authenticated CPU/GPU bridge, port 8011 |
+| Windows Electron client | GitHub Releases installer | Uses the hosted website/backend; no extra cloud service |
 
 The GitHub repository contains both web services. Vercel projects use `frontend/` and `backend/` as their respective root directories, with `main` as the production branch. Once their Git connections are enabled, pushing `main` starts automatic builds. The backend build downloads checksum-verified public embedding/OCR artifacts and bundles lossless archives; model weights and credentials do not belong in Git.
 
@@ -71,8 +75,9 @@ Run the launcher without `-NoTunnel` to register the authenticated laptop maskin
 | `frontend/src/components/` | Shared navigation, chat controls and privacy animation |
 | `deployment/`, `scripts/` | Docker startup, deployment preparation and synthetic checks |
 | `model-deployment-check/` | Masking runtime, Modal deployment and synthetic model tests |
+| `desktop/` | New PersonalPilot Electron shell, proof-bound browser sign-in and installer configuration |
 
-Kafka, Airflow, Celery/Redis, Spark/Hadoop and Electron are outside the current runtime. Their previous source remains in Git history; this working copy also keeps an ignored local archive under `deployment/legacy/source/`.
+Kafka, Airflow, Celery/Redis and Spark/Hadoop are absent from the active source. The old desktop/data-engineering application is preserved separately in `electron-careerlens` and earlier Git history; obsolete guides and unused starter assets were removed from this working copy. The new `desktop/` is a small PersonalPilot client, not the old Electron application.
 
 ## Checks and documentation
 
@@ -81,7 +86,7 @@ python -m pip install -r backend/requirements-dev.txt
 python -m pytest backend/tests model-deployment-check/test_masking_runtime.py -q
 ```
 
-From `frontend/`, install dependencies with `npm ci`, then run `npm run lint`, `npm run typecheck`, `npm run test:session` and `npm run build`. GitHub Actions runs these checks for pushes and pull requests targeting `main`.
+From `frontend/`, install dependencies with `npm ci`, then run `npm run lint`, `npm run typecheck`, `npm run test:session`, `npm run test:workspace` and `npm run build`. From `desktop/`, `npm test` checks its URL, callback and cookie boundaries. GitHub Actions runs these checks for pushes and pull requests targeting `main`.
 
 - [Demo flow, endpoints and privacy mapping](docs/DEMO_AND_WIRING.md)
 - [Remaining provider authorizations](docs/CONNECTOR_SETUP.md)

@@ -156,6 +156,57 @@ def contact_preview(original, names=()):
     return text, {"values": registry.values, "spans": metadata}
 
 
+def check_introduced_name(original, masked):
+    """A narrow review guard, not a general person detector or model accuracy claim."""
+    ordinary = {
+        "a",
+        "an",
+        "the",
+        "from",
+        "at",
+        "in",
+        "on",
+        "not",
+        "working",
+        "looking",
+        "trying",
+        "using",
+        "here",
+        "ready",
+        "sorry",
+        "happy",
+        "done",
+        "interested",
+        "available",
+        "applying",
+        "going",
+        "doing",
+        "waiting",
+        "new",
+        "back",
+        "currently",
+        "sure",
+        "unable",
+        "seeking",
+        "writing",
+        "asking",
+        "learning",
+        "glad",
+    }
+    for match in re.finditer(
+        r"\b(?:i['’]m|i am|im|my name is|call me)\s+([^\W\d_][\w'-]{1,39})",
+        original,
+        re.I,
+    ):
+        name = match.group(1)
+        if name.lower() not in ordinary and re.search(
+            r"(?<!\w)" + re.escape(name) + r"(?!\w)", masked, re.I
+        ):
+            raise ValueError(
+                "A possible self-introduced name is still visible. Replace that private span with a typed label and validate the correction"
+            )
+
+
 def render_private_excerpt(original, mapping, start, end, registry):
     parts, cursor = [], start
     for span in mapping["spans"]:

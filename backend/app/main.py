@@ -32,6 +32,7 @@ from app.routers import (
     workspace,
     google_login,
     connectors,
+    desktop,
 )
 from app.mcp_server import mcp, mcp_asgi, router as mcp_keys_router
 
@@ -115,6 +116,7 @@ def health():
 
 for router in (
     auth.router,
+    desktop.router,
     google_login.router,
     workspace.router,
     profile.router,

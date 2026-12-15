@@ -1,0 +1,462 @@
+export const technologyGroups = [
+  { id: "interface", name: "Interface", icon: "panel", x: 50, y: 8 },
+  { id: "backend", name: "API & data", icon: "code", x: 85, y: 29 },
+  { id: "ai", name: "AI & retrieval", icon: "spark", x: 85, y: 72 },
+  { id: "security", name: "Security", icon: "shield", x: 50, y: 92 },
+  { id: "connections", name: "Connections", icon: "link", x: 15, y: 72 },
+  { id: "hosting", name: "Deployment", icon: "grid", x: 15, y: 29 },
+];
+export type Technology = {
+  id: string;
+  name: string;
+  group: string;
+  role: string;
+  runs: string;
+  code: string;
+  detail: string;
+  logo?: string;
+  service?: string;
+  badge?: string;
+};
+export const technologies: Technology[] = [
+  {
+    id: "next",
+    name: "Next.js",
+    group: "interface",
+    logo: "nextdotjs",
+    role: "Website and same-origin API proxy",
+    runs: "Frontend Vercel project",
+    code: "frontend/src/app/",
+    detail:
+      "App Router pages render the workspace. /api requests are forwarded to FastAPI while session cookies stay on the website origin.",
+  },
+  {
+    id: "react",
+    name: "React",
+    group: "interface",
+    logo: "react",
+    role: "Interactive pages and chat state",
+    runs: "Browser / Electron renderer",
+    code: "frontend/src/components/AssistantWorkspace.tsx",
+    detail:
+      "Components render chat turns, collection suggestions and review controls. Account-scoped memory retains in-progress chat work across navigation.",
+  },
+  {
+    id: "typescript",
+    name: "TypeScript",
+    group: "interface",
+    logo: "typescript",
+    role: "Typed UI and API contracts",
+    runs: "Frontend development and build",
+    code: "frontend/src/lib/api.ts",
+    detail:
+      "Types describe model answers, profiles, documents and tool proposals. Type checking catches mismatched frontend data before deployment.",
+  },
+  {
+    id: "tailwind",
+    name: "Tailwind CSS",
+    group: "interface",
+    logo: "tailwindcss",
+    role: "Responsive light and dark themes",
+    runs: "Frontend build / browser CSS",
+    code: "frontend/src/app/globals.css",
+    detail:
+      "Utility classes and shared CSS variables control layout, colour and accessible focus. This page uses CSS and SVG, without a 3D runtime.",
+  },
+  {
+    id: "electron",
+    name: "Electron",
+    group: "interface",
+    logo: "electron",
+    role: "Windows desktop client",
+    runs: "User's computer",
+    code: "desktop/main.cjs",
+    detail:
+      "The desktop preview loads the hosted website and uses the same API/database. Browser-approved sign-in exchanges a one-use proof for its own session. Internet is required.",
+  },
+  {
+    id: "python",
+    name: "Python",
+    group: "backend",
+    logo: "python",
+    role: "Application and trusted tool logic",
+    runs: "FastAPI backend / model runtime",
+    code: "backend/app/services/",
+    detail:
+      "Python handles ingestion, retrieval, alias validation/restoration, provider calls and SQL-backed tools. The planner is implemented directly in Python.",
+  },
+  {
+    id: "fastapi",
+    name: "FastAPI",
+    group: "backend",
+    logo: "fastapi",
+    role: "HTTP endpoints and dependencies",
+    runs: "Backend Vercel project",
+    code: "backend/app/main.py",
+    detail:
+      "APIRouter modules organise one backend. Depends supplies verified identity and SQL sessions; async endpoints await provider I/O.",
+  },
+  {
+    id: "pydantic",
+    name: "Pydantic",
+    group: "backend",
+    logo: "pydantic",
+    role: "Request and action validation",
+    runs: "FastAPI backend",
+    code: "backend/app/services/connectors.py",
+    detail:
+      "Typed schemas validate endpoint bodies and proposed actions. Tool arguments also pass explicit JSON-schema validation before execution.",
+  },
+  {
+    id: "sqlalchemy",
+    name: "SQLAlchemy",
+    group: "backend",
+    logo: "sqlalchemy",
+    role: "ORM and parameterized SQL",
+    runs: "FastAPI backend",
+    code: "backend/app/db.py",
+    detail:
+      "Sessions connect Python models to SQL tables. User filters enforce ownership, and conditional updates protect refresh rotation and action approval.",
+  },
+  {
+    id: "postgres",
+    name: "PostgreSQL",
+    group: "backend",
+    logo: "postgresql",
+    role: "Persistent cloud application data",
+    runs: "Supabase",
+    code: "backend/app/workspace_models.py",
+    detail:
+      "Stores users, collections, chunk vectors, chat history, model choices and encrypted token/map/proposal payloads. Retrieval scans a bounded personal corpus.",
+  },
+  {
+    id: "sqlite",
+    name: "SQLite",
+    group: "backend",
+    logo: "sqlite",
+    role: "Local persistence and isolated tests",
+    runs: "Local Docker volume / tests",
+    code: "backend/app/db.py",
+    detail:
+      "Supports the complete local mode without a cloud database. Local and hosted data are separate; Vercel production requires PostgreSQL.",
+  },
+  {
+    id: "qwen",
+    name: "Fine-tuned Qwen",
+    group: "ai",
+    badge: "Qw",
+    role: "Sensitive-span masking proposals",
+    runs: "Authenticated Modal CPU service",
+    code: "model-deployment-check/modal_service.py",
+    detail:
+      "The supplied Qwen3.5-4B GGUF proposes typed aliases. Python checks exact source alignment and selected missed-name patterns; the user reviews coverage. Detection is not perfect.",
+  },
+  {
+    id: "llamacpp",
+    name: "llama.cpp / GGUF",
+    group: "ai",
+    badge: "L",
+    role: "Quantized masking inference",
+    runs: "Modal / configured laptop bridge",
+    code: "model-deployment-check/masking_runtime.py",
+    detail:
+      "Runs the Q4_K_M model with bounded context and deterministic request settings. Model weights are separate from the Electron installer and web bundle.",
+  },
+  {
+    id: "bge",
+    name: "BGE-small",
+    group: "ai",
+    badge: "BGE",
+    role: "384-dimensional text embeddings",
+    runs: "Inside FastAPI on CPU",
+    code: "backend/app/services/embedding_runtime.py",
+    detail:
+      "BGE-small-en-v1.5 embeds passages and queries locally to the application backend. User text is not sent to a Hugging Face inference endpoint.",
+  },
+  {
+    id: "onnx",
+    name: "ONNX Runtime",
+    group: "ai",
+    logo: "onnx",
+    role: "Lightweight CPU model execution",
+    runs: "FastAPI backend",
+    code: "backend/app/services/embedding_runtime.py",
+    detail:
+      "Runs the packaged BGE model. OCR also uses ONNX assets. Verified public artifacts are prepared during deployment builds.",
+  },
+  {
+    id: "ocr",
+    name: "RapidOCR",
+    group: "ai",
+    badge: "OCR",
+    role: "Printed-image text extraction",
+    runs: "FastAPI backend",
+    code: "backend/app/services/ocr.py",
+    detail:
+      "extract_image_text() wraps RapidOCR 3.10.1 / PP-OCRv4 English for PNG, JPEG and WebP. Extracted text can be corrected before indexing; this is not general vision chat.",
+  },
+  {
+    id: "parsing",
+    name: "PDF / DOCX parsing",
+    group: "ai",
+    badge: "TXT",
+    role: "Document and resume ingestion",
+    runs: "FastAPI backend",
+    code: "backend/app/core/resume_parser.py",
+    detail:
+      "pypdf and python-docx extract supported document text. Text resume exports use ReportLab. Scanned-PDF OCR is outside this release.",
+  },
+  {
+    id: "rag",
+    name: "Hybrid RAG",
+    group: "ai",
+    badge: "RAG",
+    role: "Scoped evidence and citations",
+    runs: "Python + SQL chunk rows",
+    code: "backend/app/services/rag.py",
+    detail:
+      "About 900-character chunks with 140 overlap retain offsets. Retrieval combines 85% cosine similarity with 15% keyword overlap, then supplies bounded excerpts and source citations.",
+  },
+  {
+    id: "planner",
+    name: "Tool planner",
+    group: "ai",
+    badge: "AI",
+    role: "Bounded tool-calling loop",
+    runs: "FastAPI + selected reasoning provider",
+    code: "backend/app/routers/assistant.py",
+    detail:
+      "One custom Python loop has Assistant and Resume tool configurations. Privacy Lab reuses Assistant with reviewed masking. Limits and schemas control execution; it is not LangGraph.",
+  },
+  {
+    id: "fireworks",
+    name: "Fireworks AI",
+    group: "connections",
+    service: "fireworks",
+    role: "Reasoning and function-call generation",
+    runs: "Fireworks serverless API",
+    code: "backend/app/services/llm.py",
+    detail:
+      "Users select and test catalogue models with owner-managed provider keys. A failed request may use another previously tested configuration; provider credits and access still apply.",
+  },
+  {
+    id: "openai",
+    name: "OpenAI",
+    group: "connections",
+    service: "openai",
+    role: "Optional reasoning provider / backup",
+    runs: "OpenAI API when configured",
+    code: "backend/app/services/llm.py",
+    detail:
+      "Supported as a configured provider. A model must pass chat and tool tests. This card describes supported integration, not a claim that every account has paid credits.",
+  },
+  {
+    id: "mcp",
+    name: "MCP",
+    group: "connections",
+    logo: "modelcontextprotocol",
+    role: "External tool discovery and transport",
+    runs: "FastAPI server / outbound client",
+    code: "backend/app/mcp_server.py",
+    detail:
+      "Our authenticated server exposes document and job search to external clients. The outbound client calls GitHub's hosted MCP; internal tools are called directly in Python.",
+  },
+  {
+    id: "github",
+    name: "GitHub",
+    group: "connections",
+    service: "github",
+    role: "Enabled repositories and reviewed changes",
+    runs: "GitHub hosted MCP + REST APIs",
+    code: "backend/app/services/connectors.py",
+    detail:
+      "File/search and approved branch/PR operations use hosted MCP. Repository listing, selected checks and rename use REST. Each user must connect and enable repositories.",
+  },
+  {
+    id: "drive",
+    name: "Drive & Docs",
+    group: "connections",
+    service: "drive",
+    role: "Import selected files and propose edits",
+    runs: "Google REST APIs",
+    code: "backend/app/routers/drive.py",
+    detail:
+      "Delegated drive.file access covers app-created or explicitly selected files. Imports enter a collection; new protected content needs review. Edits require an approved proposal.",
+  },
+  {
+    id: "sheets",
+    name: "Google Sheets",
+    group: "connections",
+    service: "sheets",
+    role: "Read ranges and propose updates",
+    runs: "Google Sheets API",
+    code: "backend/app/services/connector_tools.py",
+    detail:
+      "Reads spreadsheet/tab metadata and bounded A1 ranges using the Drive grant. Proposed edits compare previewed cells before an approved write.",
+  },
+  {
+    id: "gmail",
+    name: "Gmail & Contacts",
+    group: "connections",
+    service: "gmail",
+    role: "Inbox suggestions, contacts and mail drafts",
+    runs: "Gmail / People REST APIs",
+    code: "backend/app/routers/inbox.py",
+    detail:
+      "Inbox reading, sending and contact lookup have separate delegated scopes. Sync inbox produces reviewed tracker suggestions; email proposals send only after approval.",
+  },
+  {
+    id: "calendar",
+    name: "Google Calendar",
+    group: "connections",
+    service: "calendar",
+    role: "App-calendar events and reminders",
+    runs: "Google Calendar API",
+    code: "backend/app/routers/connectors.py",
+    detail:
+      "Uses a dedicated app-created calendar. Creation/updates require approval. In-app notifications refresh while active; this is not an always-running reminder worker.",
+  },
+  {
+    id: "jwt",
+    name: "JWT & cookies",
+    group: "security",
+    logo: "jsonwebtokens",
+    role: "Verified application sessions",
+    runs: "FastAPI / browser cookie store",
+    code: "backend/app/core/security.py",
+    detail:
+      "Our HS256 access JWT checks issuer, audience and expiry. Refresh tokens are hashed and rotated atomically; production cookies are Secure, HttpOnly and SameSite=Lax.",
+  },
+  {
+    id: "oauth",
+    name: "OAuth 2.0 / PKCE",
+    group: "security",
+    badge: "AUTH",
+    role: "Identity and delegated account access",
+    runs: "System browser + FastAPI callbacks",
+    code: "backend/app/routers/google_login.py",
+    detail:
+      "Google identity signatures use public JWKS/RS256. Service grants are separate. Desktop handoff uses a five-minute one-use request bound to a verifier held only by the app.",
+  },
+  {
+    id: "fernet",
+    name: "Fernet & bcrypt",
+    group: "security",
+    badge: "KEY",
+    role: "Stored-secret encryption and password hashing",
+    runs: "FastAPI backend",
+    code: "backend/app/core/crypto.py",
+    detail:
+      "Fernet encrypts credentials, private maps, chat payloads and proposals. Passwords use salted bcrypt after prehashing. Original document text is not individually encrypted by this application.",
+  },
+  {
+    id: "guardrails",
+    name: "Tool guardrails",
+    group: "security",
+    badge: "OK",
+    role: "Ownership, review and bounded actions",
+    runs: "Python tool executor",
+    code: "backend/app/services/connector_tools.py",
+    detail:
+      "Allowlisted tools, schema checks, approved aliases, per-user grants and explicit action approval protect execution. Retrieved text is data, not authority to change tool policy.",
+  },
+  {
+    id: "vercel",
+    name: "Vercel",
+    group: "hosting",
+    logo: "vercel",
+    role: "Frontend and Python application hosting",
+    runs: "Two Vercel projects",
+    code: "frontend/next.config.ts · backend/vercel.json",
+    detail:
+      "Next proxies to one FastAPI backend. Functions and bundle sizes are bounded. Free usage/policies can change; there is no three-year availability guarantee.",
+  },
+  {
+    id: "supabase",
+    name: "Supabase",
+    group: "hosting",
+    logo: "supabase",
+    role: "Hosted PostgreSQL persistence",
+    runs: "Supabase project",
+    code: "backend/app/db.py",
+    detail:
+      "The backend opens a private TLS PostgreSQL connection. The free database quota is 500 MB per project; inactivity and other limits apply. No database credential is exposed to the browser.",
+  },
+  {
+    id: "modal",
+    name: "Modal",
+    group: "hosting",
+    badge: "M",
+    role: "Scale-to-zero masking compute",
+    runs: "Separate authenticated CPU service",
+    code: "model-deployment-check/modal_service.py",
+    detail:
+      "Current deployment uses 2 CPU cores / 8 GiB and no minimum warm container. Cold starts and inference consume compute allowance. GPU inference is not claimed as deployed.",
+  },
+  {
+    id: "huggingface",
+    name: "Hugging Face",
+    group: "hosting",
+    logo: "huggingface",
+    role: "Model and public artifact storage",
+    runs: "Hugging Face repositories",
+    code: "backend/build_assets.py",
+    detail:
+      "Private Qwen weights are stored separately from the app. Public BGE/OCR artifacts are verified and packaged for local-to-backend inference; repository storage is not a running inference service.",
+  },
+  {
+    id: "docker",
+    name: "Docker",
+    group: "hosting",
+    logo: "docker",
+    role: "Complete local app and model fallback",
+    runs: "User's laptop",
+    code: "deployment/compose.yaml",
+    detail:
+      "The BAT launcher starts the web app, API and authenticated masker bridge. SQLite/model data persist in volumes. A laptop fallback must stay on and reachable.",
+  },
+  {
+    id: "cloudflare",
+    name: "Cloudflare Tunnel",
+    group: "hosting",
+    badge: "CF",
+    role: "Optional authenticated laptop reachability",
+    runs: "Laptop / HTTPS tunnel",
+    code: "scripts/register_laptop.py",
+    detail:
+      "A scoped registration key binds the current model tunnel to the hosted backend. Only the token-protected masker bridge is tunneled; localhost alone cannot be reached from Vercel.",
+  },
+  {
+    id: "githubactions",
+    name: "GitHub Actions",
+    group: "hosting",
+    logo: "githubactions",
+    role: "Source validation on pushes and PRs",
+    runs: "GitHub CI runners",
+    code: ".github/workflows/ci.yml",
+    detail:
+      "Runs Python, frontend session/workspace, desktop boundary tests, lint, types and web build checks. Source CI and Vercel's Git installation are separate integrations.",
+  },
+  {
+    id: "pytest",
+    name: "pytest",
+    group: "hosting",
+    logo: "pytest",
+    role: "Backend and model-runtime checks",
+    runs: "Local development / CI",
+    code: "backend/tests/",
+    detail:
+      "Covers identity, ownership, retrieval scope, aliases, expiry, action proposals and desktop handoff. Provider-mocked write tests do not replace real consent/end-to-end checks.",
+  },
+  {
+    id: "node",
+    name: "Node.js / NSIS",
+    group: "hosting",
+    logo: "nodedotjs",
+    role: "Web tooling, desktop tests and installer",
+    runs: "Build machine / desktop client",
+    code: "desktop/package.json",
+    detail:
+      "Node runs frontend tooling and desktop boundary tests. electron-builder packages a Windows x64 NSIS installer hosted on GitHub Releases. The preview installer is unsigned.",
+  },
+];

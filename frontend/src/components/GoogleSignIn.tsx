@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { request } from "@/lib/api";
+import { useDesktopTicket } from "@/lib/desktop";
 
 export function GoogleMark() {
   return (
@@ -41,6 +42,7 @@ const messages: Record<string, string> = {
   cancelled: "Google sign-in was cancelled.",
 };
 export default function GoogleSignIn() {
+  const desktopTicket = useDesktopTicket();
   const [configured, setConfigured] = useState<boolean | null>(null),
     [message, setMessage] = useState("");
   useEffect(() => {
@@ -58,7 +60,28 @@ export default function GoogleSignIn() {
   }, []);
   return (
     <>
-      <form action="/api/auth/google/signin" method="get">
+      <form
+        action="/api/auth/google/signin"
+        method="get"
+        onSubmit={(event) => {
+          if (window.personalPilotDesktop) {
+            event.preventDefault();
+            void window.personalPilotDesktop
+              .signIn()
+              .then(() =>
+                setMessage(
+                  "Finish sign-in in your browser, then return to PersonalPilot.",
+                ),
+              )
+              .catch(() =>
+                setMessage("Could not open browser sign-in. Try again."),
+              );
+          }
+        }}
+      >
+        {desktopTicket && (
+          <input type="hidden" name="desktop_ticket" value={desktopTicket} />
+        )}
         <button
           type="submit"
           disabled={!configured}

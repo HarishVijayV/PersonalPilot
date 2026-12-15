@@ -11,3 +11,5 @@ Logos identify connected products; no endorsement is implied. Google product ico
 - `google-contacts.png`: https://www.gstatic.com/images/branding/product/2x/contacts_2022_48dp.png
 - `fireworks.svg`: https://fireworks.ai/icon.svg?26fd47f5c5eddcac
 - `openai.svg`: https://openai.com/favicon.svg
+
+Technology Map SVGs in `frontend/public/technology/` are vendored from the [Simple Icons repository](https://github.com/simple-icons/simple-icons/tree/develop/icons), distributed under [CC0](https://github.com/simple-icons/simple-icons/blob/develop/LICENSE.md). Trademark rules still apply. These cover Next.js, React, TypeScript, Tailwind CSS, Electron, Python, FastAPI, Pydantic, SQLAlchemy, PostgreSQL, SQLite, ONNX, Hugging Face, Docker, GitHub Actions, pytest, Node.js, Supabase, JWT, MCP and Vercel. Other concepts use labelled monograms rather than invented official logos. PersonalPilot's icon is an application mark, not a provider logo.

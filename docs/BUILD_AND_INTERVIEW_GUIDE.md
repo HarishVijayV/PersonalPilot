@@ -21,11 +21,13 @@ A useful example is answering a policy question and preparing a contact/email dr
 | Private model repository | Hugging Face | Stores weights; storing a model is not running an inference endpoint |
 | Reasoning model | Fireworks or configured OpenAI | Chooses tools and produces responses; one tested model choice per user |
 | Google / GitHub | Their services | APIs/MCP operate with that user's delegated permissions |
+| Electron Windows preview | Installed client; GitHub Releases distributes the EXE | Same hosted UI/account/backend; no extra API or bundled Qwen |
 
 This is **one modular FastAPI application**, plus a separate masking inference service. Routers are Python modules, not separate microservices. There is no LangChain, LangGraph, Kafka, Airflow, Redis, Celery or always-running worker in the active web application. CPU-heavy synchronous helpers use Starlette's thread pool; this is not a durable background job queue.
 
 ```mermaid
 flowchart LR
+  Desktop[Windows Electron client] --> U
   U[Browser / React page] -->|/api request + HttpOnly cookies| N[Next.js API proxy]
   N -->|API_BACKEND_URL| F[FastAPI]
   F --> P[(Supabase PostgreSQL)]
@@ -49,6 +51,9 @@ frontend/src/app/api/[...path]/route.ts  same-origin proxy
 frontend/src/components/         AppShell, AssistantWorkspace, ActionReview, PrivacyJourney
 frontend/src/lib/api.ts          typed HTTP requests and silent refresh
 frontend/src/lib/session.ts      in-memory verified identity cache
+frontend/src/lib/useWorkspaceState.ts account/mode-scoped in-flight UI state
+frontend/src/lib/technology.ts   Technology Map content
+desktop/                        Electron shell, proof-bound sign-in and installer
 backend/main.py                 Vercel entry point
 backend/app/main.py             FastAPI instance, middleware and router registration
 backend/app/routers/             HTTP endpoints
@@ -83,6 +88,8 @@ deployment/                     Docker/local fallback/configuration examples
 | `/profile` | Profile/preferences and explicitly saved memory notes | `routers/profile.py`, `documents.py` |
 | `/notifications`, `/logs` | Notifications, action status, traces and feedback | `routers/notifications.py`, `assistant.py`, `connectors.py` |
 | `/analytics` | Compatibility route for analytics; main experience is Dashboard → More insights | Redirects to `/dashboard?insights=1#insights`; `DashboardInsights.tsx` |
+| `/technology` | Account menu/Profile → logo/category explorer, actual purpose/host/code for 40 components | `lib/technology.ts`; no extra backend or 3D library |
+| `/desktop/connect` | System-browser approval of a proof-bound desktop login | `routers/desktop.py`; five-minute single-use `DesktopLogin` |
 
 Files are uploaded inside a collection in the UI. Earlier unfiled files are preserved and can be assigned from their menu. The API still accepts an omitted collection for older clients; this is compatibility, not an ownership bypass. Collections may contain the same file. Removing a collection keeps files.
 
@@ -170,7 +177,7 @@ sequenceDiagram
   U->>P: Original task
   P->>Q: Propose masked text
   Q-->>P: Typed labels in unchanged source text
-  P->>P: Validate exact source alignment
+  P->>P: Check source alignment and narrow missed-name guard
   P->>D: Encrypt preview / original / alias map
   P-->>U: Masked proposal + coverage review
   U->>P: Approve validated preview
@@ -190,6 +197,8 @@ The reasoning provider never receives the map. The authenticated user can inspec
 
 Restoration matches the exact typed labels and checks the approved registry; it does not guess names from the response. If the model never uses a label in its answer, there is nothing to restore. For a clear demo ask “Check Maya Patel's email format at maya@example.com and mention both name and email.” A greeting does not require a tool or repetition of private details.
 
+**Alignment is not detection accuracy.** For example, Qwen returned “hi im vikram call mt nam epls” unchanged. An empty map means no aliases were found, not that the text is safe. `check_introduced_name()` now blocks selected visible self-introductions until corrected. This narrow heuristic can miss other entities or overflag ordinary language; human coverage review remains required. Lab shows the measured request time and whether a correction was made. Prior real requests were roughly 41–57 seconds including startup, a small sample rather than a benchmark or promised average. The service runs on 2 CPU cores / 8 GiB and scales to zero.
+
 Qwen is the trusted masking processor and **does receive original input** on Modal. “The LLM never sees originals” means the external reasoning LLM, not the masker or trusted backend. Cold starts and the 4B model explain some latency. The UI displays real pending-request indicators; its finished animation is a replay, not streamed tool execution.
 
 Salary/arithmetic: hiding an amount removes the model's ability to calculate from it. Keep appropriate non-private quantities visible, or implement a specific authorized aggregate tool. There is no claim to support every hidden-value arithmetic task and no sandbox that runs arbitrary generated code.
@@ -198,7 +207,7 @@ Salary/arithmetic: hiding an amount removes the model's ability to calculate fro
 
 | ORM group | Stored information |
 |---|---|
-| `User`, `RefreshToken`, `UserProfile` | Account/password hash, hashed rotating refresh tokens, profile/preferences |
+| `User`, `RefreshToken`, `UserProfile`, `DesktopLogin` | Account/password hash, hashed rotating refresh tokens, profile/preferences and expiring desktop proof challenge |
 | `Document`, `DocumentChunk`, `Collection`, `CollectionDocument` | Text/hash/review status, chunk offsets/vectors and collection membership |
 | `ResumeVersion` | Version content, origin, label and active/inactive state |
 | `Application`, `ApplicationEvent`, `InboxCandidate`, `Notification` | Tracker/events, encrypted inbox suggestions and notifications |
@@ -208,9 +217,9 @@ Salary/arithmetic: hiding an amount removes the model's ability to calculate fro
 | `MaskingPreview`, `ActionProposal`, `MCPAccessKey` | Encrypted short-lived maps/proposals and hashed revocable MCP tokens |
 | `MemoryNote` | Notes explicitly saved by the user; not an automatic transcript memory/knowledge graph |
 
-SQLAlchemy uses parameterized queries, ownership filters and bounded pools through Supabase's PostgreSQL connection. SQLite supports local mode; ephemeral Vercel disk is not durable production storage. No Supabase public service key is put in the browser; database access is server-side. Application ownership checks are essential; do not claim unimplemented database RLS policies.
+SQLAlchemy uses parameterized queries, ownership filters and bounded pools through Supabase's PostgreSQL connection. SQLite supports local mode; ephemeral Vercel disk is not durable production storage. No Supabase public service key is put in the browser; database access is server-side. `schema.initialize_schema()` enables RLS on app tables to block ordinary public data-API access; there are no per-user RLS policies. The privileged SQL backend can bypass RLS, so application ownership checks remain essential. RLS being enabled is not a substitute for those checks.
 
-Caches: verified identity in browser memory; one in-flight silent refresh promise; loaded OCR/BGE runtime per warm Python process; an hourly job-feed cache in SQL. There is no Redis or guaranteed cross-instance RAM cache. SQL analytics computes application funnel, stage timing/activity and cached job summaries with role/location filters; charts/CSV describe this data, not the whole employment market.
+Caches: account/mode-scoped pending chat and masking state in browser memory (`WorkspaceCache`, cleared on logout/account changes and guarded against stale async completions); verified identity in browser memory; one in-flight silent refresh promise; loaded OCR/BGE runtime per warm Python process; an hourly job-feed cache in SQL. There is no Redis or guaranteed cross-instance RAM cache. In-app route changes preserve pending work and Lab review. Reloading/closing the tab loses in-flight UI state; saved conversations can still be reopened while valid. Standard and private histories stay separate. Protected runs have their own collapsible sidebar; saved answers reopen, while the detailed live trace is browser-memory state. SQL analytics computes application funnel, stage timing/activity and cached job summaries with role/location filters; charts/CSV describe this data, not the whole employment market.
 
 Default Job search displays cached postings ordered by fetch recency, not optional profile preferences. Refresh pulls public Arbeitnow and Remotive feeds without a job API key and reuses the hourly cache. It is not LinkedIn scraping or an automatic scheduler. Inbox sync reads at most 50 matching messages from 30 days, applies deterministic stage rules and requires user review before tracker updates; it does not run the LLM over the entire mailbox.
 
@@ -221,3 +230,24 @@ See [SECURITY.md](SECURITY.md) for the implemented controls and their exact limi
 Free-tier quotas/sleep/policy changes remain possible; no provider promises this app three free years. Public Google scopes may need verification, testing refresh tokens can expire, and actual connected writes still need user consent and real end-to-end tests. Retain the local Docker/BAT setup, laptop bridge, model backup and SQL export path. A deployed backend cannot reach your laptop's `localhost`: the configured authenticated tunnel/bridge must be running.
 
 Do not claim perfect masking, measured RAG accuracy without an evaluation set, arbitrary agent coding, verified delivery from a syntax check, automatic retraining from dislikes, or an always-on worker. Feedback is review data for a future measured improvement process. The project's strength is the explicit tested boundaries and clear wiring.
+
+
+## 12. Desktop client and browser sign-in
+
+The new Windows client loads the hosted website. Email/password uses the same cookies; Google uses the system browser. It is distinct from the unchanged old Electron project.
+
+```mermaid
+sequenceDiagram
+  participant E as Electron main process
+  participant P as FastAPI
+  participant B as System browser
+  E->>P: POST /auth/desktop/start (SHA-256 verifier challenge)
+  P-->>E: Opaque ticket, approval URL, 5-minute expiry
+  E->>B: Open /desktop/connect?ticket=...
+  B->>P: Login, then POST /auth/desktop/authorize
+  B-->>E: personalpilot://auth?ticket=... (no session tokens)
+  E->>P: POST /auth/desktop/exchange (ticket + verifier)
+  P-->>E: Consume once; independent HttpOnly session cookies
+```
+
+`desktop/main.cjs` owns the verifier, cookies and minimal IPC; the renderer is sandboxed with Node integration disabled. `policy.cjs` validates URLs, callback shape and cookie attributes. The installer is unsigned and distributed through GitHub Releases. Packaging and HTTP/protocol tests passed, but automatic approval review blocked native launch with “blocked by policy”; installation, actual window behavior and end-to-end native login remain pending. See [desktop details](../desktop/README.md).

@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; base-uri 'none'"
+    />
+    <title>PersonalPilot</title>
+    <style>
+      body {
+        margin: 0;
+        background: #faf9f7;
+        color: #1c1b19;
+        font: 16px/1.7 system-ui;
+        display: grid;
+        min-height: 100vh;
+        place-items: center;
+      }
+      main {
+        max-width: 440px;
+        padding: 36px;
+      }
+      h1 {
+        font-size: 28px;
+      }
+      p {
+        color: #55524d;
+      }
+      button {
+        border: 1px solid #d6d2cb;
+        border-radius: 12px;
+        padding: 12px 18px;
+        background: white;
+        font: inherit;
+        cursor: pointer;
+        margin: 6px 6px 6px 0;
+      }
+      button:first-of-type {
+        background: #0f766e;
+        color: white;
+        border-color: #0f766e;
+      }
+      button:focus-visible {
+        outline: 2px solid #0f766e;
+        outline-offset: 2px;
+      }
+      #status {
+        font-size: 13px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Your workspace is out of reach</h1>
+      <p>
+        PersonalPilot desktop uses your hosted workspace. Check your internet
+        connection and retry.
+      </p>
+      <button id="retry">Try again</button
+      ><button id="finish">Finish browser sign-in</button>
+      <p id="status" role="status"></p>
+    </main>
+    <script src="offline.cjs"></script>
+  </body>
+</html>

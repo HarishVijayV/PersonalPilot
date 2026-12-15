@@ -83,7 +83,7 @@ export function ModelBadge() {
   return (
     <Link
       href="/settings#ai-models"
-      className="max-w-64 truncate rounded-full border border-[var(--border-subtle)] px-3 py-1.5 text-xs text-[var(--text-secondary)]"
+      className="max-w-64 self-start truncate rounded-full border border-[var(--border-subtle)] px-3 py-1.5 text-xs text-[var(--text-secondary)]"
       title="Change model in Integrations"
     >
       {name} ↗

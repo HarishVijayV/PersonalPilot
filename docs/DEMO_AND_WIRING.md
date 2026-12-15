@@ -12,13 +12,15 @@ A personal assistant for documents, career tasks and connected accounts. Its mai
 4. **Privacy Lab:** type `/` to select the same reviewed collection, enter a task and click Mask & review. The task and Qwen spinner appear in the conversation. Inspect/correct/validate the masked proposal, review coverage, then click Send masked text → LLM in that turn. Inspect the masked output and restored answer; optionally replay the completed run. The animation makes no extra inference calls.
 5. **Connected action:** after account consent, ask for a document edit, event or email draft. Open the returned proposal, inspect account/target/content, tick review and approve. GitHub file changes produce a new branch and draft PR. Do not claim a preview/build succeeded until the provider reports it.
 6. **Dashboard → More insights:** show SQL metrics, role/location filters and CSV. Notifications holds pending actions, calendar reminders and results.
+7. **Account menu → Technology map:** select a category/logo to explain where each component runs and find its source. Login offers the Windows desktop preview; native launch verification is still pending.
 
-Use synthetic records during a public interview. An approved masking proposal can still miss entities.
+Use synthetic records during a public interview. An approved masking proposal can still miss entities. Lab calls it a source-aligned proposal, not a guarantee of privacy coverage. Qwen missed “vikram” in an informal introduction; a narrow guard now blocks selected unchanged self-introductions until corrected. Other entities still require review. Request timings are measured in the UI; earlier real samples took roughly 41–57 seconds including startup, not a measured average.
 
 ## Deployment wiring
 
 ```mermaid
 flowchart TD
+  Desktop[Electron Windows client] --> Web
   Browser[Browser] --> Web[Next.js on Vercel]
   Web -->|server-only API_BACKEND_URL| API[FastAPI on separate Vercel project]
   API --> DB[(Supabase PostgreSQL)]
@@ -46,7 +48,9 @@ All backend paths below start with `/api`.
 | Upload/import/index | `/documents/upload`, `/drive/import`, `/documents/{id}/index` | parse/OCR → original text + preview → chunk/embedding tables; own-user checks |
 | Review private fields | `POST /documents/{id}/approve` | exact source-span validation; encrypted mapping on `Document` |
 | Ask/continue/delete chat | `POST /agents/ask`, `GET /conversations`, `GET/DELETE /conversations/{id}` | `routers/assistant.py`; shared bounded planner; mode and document scope fixed per conversation |
-| Mask input | `POST /privacy/preview` | `routers/lab.py` → `services/masking.py` → Qwen → alignment validation → encrypted `MaskingPreview` |
+| Mask input | `POST /privacy/preview`, `POST /privacy/review` | `routers/lab.py` → `services/masking.py` → Qwen → alignment + narrow missed-name guard → encrypted `MaskingPreview`; correction repeats checks |
+| Browser-to-desktop sign-in | `/auth/desktop/start`, `/auth/desktop/request/{ticket}`, `/auth/desktop/authorize`, `/auth/desktop/exchange` | `routers/desktop.py`; five-minute challenge, explicit account approval, one-use proof exchange; no tokens in callback |
+| Technology map | `/technology` page | Static typed metadata in `lib/technology.ts`; no inference/API cost |
 | Connected-service status/grant | `/connectors/status`, `/connectors/google/{service}/connect` | `routers/connectors.py`, existing Google callback, encrypted delegated tokens |
 | Choose permitted Google file | `/drive/picker-token` then official Picker | `drive.file`; Docs/Sheets APIs operate only on app-accessible files |
 | Contact suggestions | `GET /contacts/search?q=...` | Google People API, actual authorized contacts; no invented directory |
@@ -96,7 +100,7 @@ sequenceDiagram
   U->>P: Original task
   P->>Q: Request masking proposal
   Q->>P: Typed aliases
-  P->>P: Validate exact source spans
+  P->>P: Validate exact source spans and narrow missed-name guard
   P->>DB: Encrypt original / masked / alias map (20 min)
   P->>U: Review masked coverage
   U->>P: Approve this preview
@@ -127,7 +131,7 @@ Masking a number removes the model’s ability to calculate with that value. Kee
 
 ## Tools, approvals and MCP
 
-Assistant history is filtered by privacy mode and task; Resume and protected chats do not appear in the ordinary Assistant sidebar. The last 12 exchanges are saved and the last 6 are used as model context.
+Assistant history is filtered by privacy mode and task; Resume and protected chats do not appear in the ordinary Assistant sidebar. Lab has its own collapsible history, with a 20-minute access window. Pending requests and review state persist in account/mode-scoped browser memory across in-app navigation, and clear on logout/account change or full reload. Saved answers can reopen while valid; a detailed live trace is not reconstructed from old history. The last 12 exchanges are saved and the last 6 are used as model context.
 
 The shared `validate_contact` tool provides an immediate alias-remapping demo without needing a Google grant: Python restores the approved email, checks syntax and returns only aliases/status to the protected model. It is also usable in Standard mode, and never sends email or verifies mailbox existence.
 
