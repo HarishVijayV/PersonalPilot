@@ -1,0 +1,25 @@
+fastapi==0.168.0
+uvicorn==0.57.0
+sqlalchemy==2.1.10
+psycopg[binary]==3.3.10
+pydantic[email]==2.14.4
+pydantic-settings==2.16.4
+bcrypt==5.1.0
+pyjwt==2.15.1
+cryptography==46.0.7
+httpx==0.29.0
+python-multipart==0.0.34
+pypdf==6.21.4
+python-docx==1.2.0
+reportlab==4.5.1
+tokenizers==0.23.3
+# Required by tokenizers; this lightweight release avoids unused Xet transfer binaries.
+huggingface-hub==0.27.1
+onnxruntime==1.21.1
+numpy==1.26.4
+mcp==1.30.0
+regex==2026.12.10
+certifi==2026.11.20
+rapidocr==3.10.1
+opencv-python-headless==4.11.0.86
+starlette==1.10.0

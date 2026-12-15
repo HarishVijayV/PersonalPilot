@@ -2,21 +2,29 @@
 
 import { useCallback, useEffect, useState } from "react";
 import AppShell from "@/components/AppShell";
+import InboxReview from "@/components/InboxReview";
+import FollowupDrafts from "@/components/FollowupDrafts";
+import { applicationStages } from "@/lib/applicationStages";
+import { button } from "@/components/WorkspaceUI";
 import { BarChart, ChartFrame, StatTile } from "@/components/Charts";
-import { api, Application, FunnelResponse, GmailStatus, ResumePerformance, ResumeVersion } from "@/lib/api";
+import {
+  api,
+  Application,
+  FunnelResponse,
+  GmailStatus,
+  ResumePerformance,
+  ResumeVersion,
+} from "@/lib/api";
 
-const STATUS_LABEL: Record<string, string> = {
-  applied: "Applied",
-  recruiter_outreach: "Recruiter reached out",
-  interview_invite: "Interview",
-  offer: "Offer",
-  rejected: "Rejected",
-};
+const STATUS_LABEL = applicationStages;
 
 const STATUS_STYLE: Record<string, string> = {
   applied: "bg-[var(--surface-sunken)] text-[var(--text-secondary)]",
+  assessment: "bg-amber-500/10 text-amber-700 dark:text-amber-300",
+  next_round: "bg-teal-500/10 text-teal-700 dark:text-teal-300",
   recruiter_outreach: "bg-[var(--surface-sunken)] text-[var(--text-secondary)]",
-  interview_invite: "bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300",
+  interview_invite:
+    "bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300",
   offer: "bg-green-100 text-green-800 dark:bg-green-950 dark:text-green-300",
   rejected: "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300",
 };
@@ -28,30 +36,48 @@ export default function ApplicationsPage() {
   const [gmail, setGmail] = useState<GmailStatus | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [reviewKey, setReviewKey] = useState(0);
 
   // Manual entry. The Gmail sync creates these automatically, but a manual path is
   // essential: inbox classification will never catch every application, and the page
   // previously TOLD the user to "add one manually" with no way to do it.
   const [adding, setAdding] = useState(false);
-  const [form, setForm] = useState({ company: "", role: "", status: "applied", resume_version: "" });
+  const [form, setForm] = useState({
+    company: "",
+    role: "",
+    status: "applied",
+    resume_version: "",
+  });
   // Real resume versions, so the A/B field is a CHOICE not free text. Typed labels split
   // the stats silently — "v1-spark" and "v1 spark" would look like two different resumes
   // and each would show half the true sample size.
   const [resumeVersions, setResumeVersions] = useState<ResumeVersion[]>([]);
 
   const load = useCallback(() => {
-    api.listApplications().then(setApplications).catch(() => {});
-    api.funnel().then(setFunnel).catch(() => {});
-    api.resumePerformance().then(setPerformance).catch(() => {});
-    api.gmailStatus().then(setGmail).catch(() => {});
-    api.listResumeVersions().then(setResumeVersions).catch(() => {});
+    api
+      .listApplications()
+      .then(setApplications)
+      .catch(() => {});
+    api
+      .funnel()
+      .then(setFunnel)
+      .catch(() => {});
+    api
+      .resumePerformance()
+      .then(setPerformance)
+      .catch(() => {});
+    api
+      .gmailStatus()
+      .then(setGmail)
+      .catch(() => {});
+    api
+      .listResumeVersions()
+      .then(setResumeVersions)
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
     load();
-    if (new URLSearchParams(window.location.search).get("gmail") === "connected") {
-      setMessage("Gmail connected. Run a sync to import your applications.");
-    }
   }, [load]);
 
   async function connectGmail() {
@@ -59,7 +85,9 @@ export default function ApplicationsPage() {
       const { authorization_url } = await api.gmailConnect();
       window.location.href = authorization_url;
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : "Could not start Google sign-in");
+      setMessage(
+        e instanceof Error ? e.message : "Could not start Google sign-in",
+      );
     }
   }
 
@@ -104,32 +132,10 @@ export default function ApplicationsPage() {
     setSyncing(true);
     setMessage(null);
     try {
-      const { task_id } = await api.syncInbox();
-      setMessage("Syncing your inbox… this takes ~30–60 seconds.");
-
-      // Poll every 3 seconds until the Celery task finishes, then refresh.
-      // The one-shot 6s timeout was too short — the sync takes ~10s+ with LLM calls.
-      await new Promise<void>((resolve) => {
-        const interval = setInterval(async () => {
-          try {
-            const result = await api.syncStatus(task_id);
-            if (result.status === "completed") {
-              clearInterval(interval);
-              const count = result.count ?? 0;
-              setMessage(count > 0 ? `Sync done — ${count} new application(s) added.` : "Sync done — no new job emails found in the last 30 days.");
-              load();
-              resolve();
-            } else if (result.status === "failed") {
-              clearInterval(interval);
-              setMessage(`Sync failed: ${result.error ?? "unknown error"}`);
-              resolve();
-            }
-            // status = "queued" or "running" → keep waiting
-          } catch {
-            // network blip — keep polling, don't abort
-          }
-        }, 3000);
-      });
+      const result = await api.syncInbox();
+      setMessage(result.message);
+      setReviewKey((v) => v + 1);
+      load();
     } catch (e) {
       setMessage(e instanceof Error ? e.message : "Sync failed");
     } finally {
@@ -137,15 +143,13 @@ export default function ApplicationsPage() {
     }
   }
 
-
   return (
     <AppShell>
       <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold">Applications</h1>
           <p className="mt-1 text-base text-[var(--text-muted)]">
-            Connect Gmail and an AI agent reads your inbox, classifies each message, and
-            builds this funnel automatically.
+            Track applications and review job updates from Gmail.
           </p>
         </div>
 
@@ -158,12 +162,10 @@ export default function ApplicationsPage() {
           </button>
           {gmail?.connected ? (
             <>
-              <span className="text-xs text-[var(--text-muted)]">{gmail.google_email}</span>
-              <button
-                onClick={runSync}
-                disabled={syncing}
-                className="rounded bg-zinc-900 px-4 py-1.5 text-sm text-white disabled:opacity-50 dark:bg-[var(--surface-card)] dark:text-[var(--text-primary)]"
-              >
+              <span className="text-xs text-[var(--text-muted)]">
+                {gmail.google_email}
+              </span>
+              <button onClick={runSync} disabled={syncing} className={button}>
                 {syncing ? "Syncing…" : "Sync inbox"}
               </button>
               <button
@@ -175,15 +177,13 @@ export default function ApplicationsPage() {
               </button>
             </>
           ) : gmail?.configured ? (
-            <button
-              onClick={connectGmail}
-              className="rounded bg-zinc-900 px-4 py-1.5 text-sm text-white dark:bg-[var(--surface-card)] dark:text-[var(--text-primary)]"
-            >
+            <button onClick={connectGmail} className={button}>
               Connect Gmail
             </button>
           ) : (
             <span className="max-w-xs text-right text-xs text-[var(--text-muted)]">
-              Gmail not configured — add Google OAuth credentials (see docs/CREDENTIALS.md)
+              Gmail is not connected yet. The workspace owner can finish Google
+              setup in Settings.
             </span>
           )}
         </div>
@@ -194,6 +194,9 @@ export default function ApplicationsPage() {
           {message}
         </div>
       )}
+
+      <InboxReview refreshKey={reviewKey} onChanged={load} />
+      <FollowupDrafts />
 
       {adding && (
         <form
@@ -227,30 +230,34 @@ export default function ApplicationsPage() {
               className="w-40 rounded border border-[var(--border-strong)] px-3 py-2 text-[15px]"
             >
               {Object.entries(STATUS_LABEL).map(([v, l]) => (
-                <option key={v} value={v}>{l}</option>
+                <option key={v} value={v}>
+                  {l}
+                </option>
               ))}
             </select>
           </label>
           <label className="flex flex-col gap-1 text-sm text-[var(--text-muted)]">
             Resume sent
-            <span className="text-[10px] text-[var(--text-muted)]">optional — lets you compare reply rates</span>
+            <span className="text-[10px] text-[var(--text-muted)]">
+              optional — lets you compare reply rates
+            </span>
             <select
               value={form.resume_version}
-              onChange={(e) => setForm({ ...form, resume_version: e.target.value })}
+              onChange={(e) =>
+                setForm({ ...form, resume_version: e.target.value })
+              }
               className="w-48 rounded border border-[var(--border-strong)] px-3 py-2 text-[15px]"
             >
               <option value="">Not tracked</option>
               {resumeVersions.map((v) => (
                 <option key={v.id} value={v.label}>
-                  {v.label}{v.is_active ? " (current)" : ""}
+                  {v.label}
+                  {v.is_active ? " (current)" : ""}
                 </option>
               ))}
             </select>
           </label>
-          <button
-            type="submit"
-            className="rounded bg-zinc-900 px-4 py-1.5 text-sm text-white dark:bg-[var(--surface-card)] dark:text-[var(--text-primary)]"
-          >
+          <button type="submit" className={button}>
             Add
           </button>
         </form>
@@ -258,15 +265,24 @@ export default function ApplicationsPage() {
 
       {funnel && (
         <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
-          <StatTile label="Applications" value={String(funnel.total_applications)} hint="total sent" />
+          <StatTile
+            label="Applications"
+            value={String(funnel.total_applications)}
+            hint="total sent"
+          />
           <StatTile
             label="Interviews reached"
-            value={String(funnel.stages.find((s) => s.stage === "interview_invite")?.count ?? 0)}
+            value={String(
+              funnel.stages.find((s) => s.stage === "interview_invite")
+                ?.count ?? 0,
+            )}
             hint="ever — includes later rejections"
           />
           <StatTile
             label="Offers reached"
-            value={String(funnel.stages.find((s) => s.stage === "offer")?.count ?? 0)}
+            value={String(
+              funnel.stages.find((s) => s.stage === "offer")?.count ?? 0,
+            )}
             hint="ever — includes ones you declined"
           />
           <StatTile
@@ -339,8 +355,12 @@ export default function ApplicationsPage() {
                 key={app.id}
                 className="border-b border-[var(--border-subtle)] last:border-0/60"
               >
-                <td className="px-4 py-2.5 font-medium text-[var(--text-primary)]">{app.company}</td>
-                <td className="px-4 py-2.5 text-[var(--text-secondary)]">{app.role ?? "—"}</td>
+                <td className="px-4 py-2.5 font-medium text-[var(--text-primary)]">
+                  {app.company}
+                </td>
+                <td className="px-4 py-2.5 text-[var(--text-secondary)]">
+                  {app.role ?? "—"}
+                </td>
                 <td className="px-4 py-2">
                   {/* Editable inline: moving an application forward is the single most
                       common action on this page, so it shouldn't need a detail view. */}
@@ -350,14 +370,18 @@ export default function ApplicationsPage() {
                     className={`cursor-pointer rounded border-0 px-2 py-0.5 text-xs ${STATUS_STYLE[app.status] ?? ""}`}
                   >
                     {Object.entries(STATUS_LABEL).map(([v, l]) => (
-                      <option key={v} value={v}>{l}</option>
+                      <option key={v} value={v}>
+                        {l}
+                      </option>
                     ))}
                   </select>
                 </td>
                 <td className="px-4 py-2.5 text-[var(--text-secondary)]">
                   {app.resume_version ?? "—"}
                 </td>
-                <td className="px-4 py-2.5 text-[var(--text-muted)]">{app.source}</td>
+                <td className="px-4 py-2.5 text-[var(--text-muted)]">
+                  {app.source}
+                </td>
                 <td className="px-4 py-2.5 text-[var(--text-muted)]">
                   {new Date(app.updated_at).toLocaleDateString()}
                 </td>
@@ -365,8 +389,12 @@ export default function ApplicationsPage() {
             ))}
             {!applications.length && (
               <tr>
-                <td colSpan={6} className="px-4 py-10 text-center text-sm text-[var(--text-muted)]">
-                  No applications yet. Connect Gmail and run a sync, or add one manually.
+                <td
+                  colSpan={6}
+                  className="px-4 py-10 text-center text-sm text-[var(--text-muted)]"
+                >
+                  No applications yet. Connect Gmail and run a sync, or add one
+                  manually.
                 </td>
               </tr>
             )}

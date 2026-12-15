@@ -1,0 +1,21 @@
+{
+  "image_ocr": {
+    "extracted_period": 45,
+    "source": "image_ocr",
+    "requires_review": true,
+    "seconds": 11.38
+  },
+  "image_rag": {
+    "retrieval_score": 0.7686,
+    "cited_answer": true,
+    "tool_names": [
+      "search_documents"
+    ]
+  },
+  "google": {
+    "configured": true,
+    "identity_only_redirect": true,
+    "actual_user_consent": "pending"
+  },
+  "synthetic_account_removed": true
+}

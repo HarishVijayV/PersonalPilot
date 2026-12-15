@@ -1,0 +1,11 @@
+{
+  "status": "blocked_before_gpu_execution",
+  "reason": "Please add a payment method to use T4 GPU functions.",
+  "app_id": "ap-uAnhwDnjjs0ZobL7ssr340",
+  "verified_app_state": "stopped",
+  "verified_tasks": 0,
+  "model_upload_verified": true,
+  "model_source": "workspace:personal-info-masker/pii-masking-Q4_K_M.gguf",
+  "model_sha256": "13f99dceb9939ca384c93b997fca9462baf2e4702dafae32fb424ea95edb626e",
+  "note": "Runtime image preparation succeeded. No T4 inference result exists. Billing can update after a delay."
+}

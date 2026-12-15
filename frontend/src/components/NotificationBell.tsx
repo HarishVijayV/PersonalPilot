@@ -3,22 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppNotification, api } from "@/lib/api";
 
-/**
- * The bell in the top bar — where Kafka's job matches actually surface.
- *
- * In-app rather than email, and that is a design decision worth defending. The match
- * consumer fires once per matching posting, so a night where the pipeline finds 200
- * relevant jobs would send 200 emails: the same information delivered in the most
- * annoying possible way, and a fast route to being marked as spam. A badge reading "12"
- * is the same content at a glance, needs no SMTP provider or deliverability setup, and
- * lives inside the product rather than in an inbox nobody opens.
- *
- * Polling, not websockets. New matches arrive when the pipeline runs — roughly daily —
- * so a socket would hold a connection open all day to deliver one burst. A 60-second poll
- * of an endpoint that returns a single integer is the cheaper, simpler answer, and the
- * right one until the data actually changes by the second.
- */
-const POLL_MS = 60_000;
+/** Own-user inbox-review and draft-save alerts. Refresh on focus/open, without an idle polling timer. */
 
 export default function NotificationBell() {
   const [open, setOpen] = useState(false);
@@ -38,9 +23,9 @@ export default function NotificationBell() {
   }, []);
 
   useEffect(() => {
-    refreshCount();
-    const timer = setInterval(refreshCount, POLL_MS);
-    return () => clearInterval(timer);
+    Promise.resolve().then(refreshCount);
+    window.addEventListener("focus", refreshCount);
+    return () => window.removeEventListener("focus", refreshCount);
   }, [refreshCount]);
 
   // Close on an outside click or Escape — expected of any dropdown, and conspicuous when
@@ -48,7 +33,8 @@ export default function NotificationBell() {
   useEffect(() => {
     if (!open) return;
     function onClick(e: MouseEvent) {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+      if (ref.current && !ref.current.contains(e.target as Node))
+        setOpen(false);
     }
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") setOpen(false);
@@ -67,6 +53,7 @@ export default function NotificationBell() {
     // Fetch the list only when the panel opens. The badge needs a number; the rows are
     // payload nobody has asked to see yet.
     if (next) {
+      refreshCount();
       setLoading(true);
       try {
         setItems(await api.listNotifications());
@@ -94,7 +81,9 @@ export default function NotificationBell() {
   async function openItem(n: AppNotification) {
     if (!n.read) {
       setUnread((u) => Math.max(0, u - 1));
-      setItems((prev) => prev.map((x) => (x.id === n.id ? { ...x, read: true } : x)));
+      setItems((prev) =>
+        prev.map((x) => (x.id === n.id ? { ...x, read: true } : x)),
+      );
       api.markRead(n.id).catch(() => refreshCount());
     }
     if (n.link) window.open(n.link, "_blank", "noopener,noreferrer");
@@ -110,7 +99,16 @@ export default function NotificationBell() {
         className="relative flex h-9 w-9 items-center justify-center rounded-full text-[var(--text-secondary)] transition hover:bg-[var(--surface-sunken)] dark:hover:bg-zinc-800"
       >
         {/* Inline SVG, consistent with the charts — no icon library for one glyph. */}
-        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <svg
+          width="19"
+          height="19"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
           <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
           <path d="M13.73 21a2 2 0 0 1-3.46 0" />
         </svg>
@@ -136,13 +134,17 @@ export default function NotificationBell() {
           </div>
 
           <div className="max-h-96 overflow-y-auto">
-            {loading && <p className="px-4 py-6 text-center text-xs text-[var(--text-muted)]">Loading…</p>}
+            {loading && (
+              <p className="px-4 py-6 text-center text-xs text-[var(--text-muted)]">
+                Loading…
+              </p>
+            )}
 
             {!loading && items.length === 0 && (
               <div className="px-4 py-8 text-center">
                 <p className="text-sm text-[var(--text-muted)]">Nothing yet.</p>
                 <p className="mt-1 text-xs text-[var(--text-muted)]">
-                  New job matches appear here after the pipeline runs.
+                  Your application notifications appear here.
                 </p>
               </div>
             )}
@@ -164,11 +166,13 @@ export default function NotificationBell() {
                       {n.title}
                     </p>
                     {n.body && (
-                      <p className="mt-0.5 text-xs leading-relaxed text-[var(--text-muted)]">{n.body}</p>
+                      <p className="mt-0.5 text-xs leading-relaxed text-[var(--text-muted)]">
+                        {n.body}
+                      </p>
                     )}
                     <p className="mt-1 text-[11px] text-[var(--text-muted)]">
                       {new Date(n.created_at).toLocaleString()}
-                      {n.link && " · opens the posting"}
+                      {n.link && " · opens details"}
                     </p>
                   </div>
                 </div>

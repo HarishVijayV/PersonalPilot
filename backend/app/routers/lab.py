@@ -1,0 +1,426 @@
+import json
+import time
+from datetime import datetime, timedelta, timezone
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+
+from app.db import get_db
+from app.deps import get_current_claims
+from app.services import llm, masking
+from app.services.privacy import AliasRegistry, validate_masked_source
+from app.services.tools import known_names
+from app.workspace_models import AgentTrace, AppSetting, MaskingPreview
+from app.core.usage import reserve
+from app.core.crypto import encrypt, decrypt
+from app.models import Application, ApplicationEvent, Notification
+from app.workspace_models import FollowupProposal
+from sqlalchemy import update
+
+router = APIRouter(prefix="/privacy", tags=["privacy-lab"])
+
+
+@router.get("/status")
+def status(_=Depends(get_current_claims), db: Session = Depends(get_db)):
+    row = db.get(AppSetting, "masker_status")
+    return (
+        row.payload
+        if row
+        else {
+            "state": "untested",
+            "message": "Run a short preview to test the deployed masker",
+        }
+    )
+
+
+class Preview(BaseModel):
+    text: str = Field(min_length=1, max_length=1800)
+    known_names: list[str] = Field(default_factory=list, max_length=10)
+    test_laptop: bool = False
+
+
+@router.post("/preview")
+async def preview(
+    payload: Preview, claims=Depends(get_current_claims), db: Session = Depends(get_db)
+):
+    if payload.test_laptop and claims["role"] != "superadmin":
+        raise HTTPException(
+            403, "Only the owner can test the laptop connection directly"
+        )
+    reserve(
+        claims["sub"], "masking previews", 10 if claims["role"] == "superadmin" else 3
+    )
+    candidate, provider = await masking.mask_text(
+        db, payload.text, force_local=payload.test_laptop
+    )
+    try:
+        safe, mapping = validate_masked_source(
+            payload.text,
+            candidate,
+            known_names(db, claims["sub"]) + payload.known_names,
+        )
+    except ValueError as error:
+        return {
+            "provider": provider,
+            "candidate": candidate,
+            "valid": False,
+            "message": "Proposal blocked: it could not map exactly to your original text. Try a shorter passage with corrected spelling. "
+            + str(error),
+            "masked_text": "",
+        }
+    now = datetime.now(timezone.utc)
+    db.query(MaskingPreview).filter(MaskingPreview.expires_at < now).delete()
+    row = MaskingPreview(
+        user_id=claims["sub"],
+        expires_at=now + timedelta(minutes=20),
+        encrypted_payload=encrypt(
+            json.dumps(
+                {
+                    "input": payload.text,
+                    "candidate": candidate,
+                    "masked_text": safe,
+                    "mapping": mapping["values"],
+                    "provider": provider,
+                }
+            )
+        ),
+    )
+    db.add(row)
+    db.commit()
+    return {
+        "preview_id": row.id,
+        "mapping": mapping["values"],
+        "expires_at": row.expires_at.isoformat(),
+        "provider": provider,
+        "candidate": candidate,
+        "valid": True,
+        "masked_text": safe,
+        "aliases": len(mapping["values"]),
+        "message": "Alignment checked. Review coverage: the model can miss sensitive fields.",
+    }
+
+
+class WorkflowRequest(BaseModel):
+    preview_id: str
+    reviewed: bool = False
+    model_id: str | None = None
+
+
+@router.post("/workflow")
+async def workflow(
+    payload: WorkflowRequest,
+    claims=Depends(get_current_claims),
+    db: Session = Depends(get_db),
+):
+    from app.services.privacy_workflow import run_reviewed_workflow
+
+    if not payload.reviewed:
+        raise HTTPException(
+            400, "Review the masked text before sharing it with the LLM"
+        )
+    row = (
+        db.query(MaskingPreview)
+        .filter(
+            MaskingPreview.id == payload.preview_id,
+            MaskingPreview.user_id == claims["sub"],
+        )
+        .first()
+    )
+    if not row:
+        raise HTTPException(404, "Masking preview not found")
+    expires = (
+        row.expires_at.replace(tzinfo=timezone.utc)
+        if row.expires_at.tzinfo is None
+        else row.expires_at
+    )
+    if expires <= datetime.now(timezone.utc):
+        raise HTTPException(410, "This private mapping expired. Run masking again")
+    reserve(
+        claims["sub"],
+        "protected lab requests",
+        15 if claims["role"] == "superadmin" else 5,
+    )
+    return await run_reviewed_workflow(
+        db,
+        claims["sub"],
+        json.loads(decrypt(row.encrypted_payload)),
+        payload.model_id,
+    )
+
+
+class ContactDemo(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    email: str = Field(min_length=1, max_length=200)
+    phone: str = Field(default="", max_length=40)
+    company: str = Field(default="", max_length=120)
+    question: str = Field(
+        default="Prepare a contact card for this person.", min_length=1, max_length=700
+    )
+    model_id: str | None = None
+    application_id: str | None = None
+
+
+@router.post("/contact-demo")
+async def contact_demo(
+    payload: ContactDemo,
+    claims=Depends(get_current_claims),
+    db: Session = Depends(get_db),
+):
+    reserve(claims["sub"], "contact demos", 15 if claims["role"] == "superadmin" else 5)
+    began, registry = time.monotonic(), AliasRegistry()
+    application = None
+    if payload.application_id:
+        application = (
+            db.query(Application)
+            .filter(
+                Application.id == payload.application_id,
+                Application.user_id == claims["sub"],
+            )
+            .first()
+        )
+        if not application:
+            raise HTTPException(404, "Application not found")
+    # Explicit fields define the complete demo record; no inferred entity mapping.
+    record = {
+        "name": payload.name,
+        "email": payload.email,
+        "phone": payload.phone,
+        "company": application.company if application else payload.company,
+    }
+    masked = {
+        key: registry.alias(
+            {
+                "name": "PERSON_NAME",
+                "email": "EMAIL",
+                "phone": "PHONE",
+                "company": "COMPANY",
+            }[key],
+            value,
+        )
+        if value
+        else ""
+        for key, value in record.items()
+    }
+    question = registry.mask_known(payload.question, [payload.name])
+    contact_ref = registry.alias("CONTACT", "current-demo-record")
+    application_ref = registry.alias(
+        "APPLICATION", application.id if application else "sample-application"
+    )
+    application_context = {
+        "reference": application_ref,
+        "company": masked["company"],
+        "role": registry.mask_known(application.role or "", [payload.name])
+        if application
+        else "Data Analyst",
+        "status": application.status if application else "applied",
+    }
+    tool = {
+        "type": "function",
+        "function": {
+            "name": "prepare_application_followup",
+            "description": "Prepare a follow-up draft for the approved application and contact; never send a message",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "contact_ref": {"type": "string", "enum": [contact_ref]},
+                    "application_ref": {"type": "string", "enum": [application_ref]},
+                },
+                "required": ["contact_ref", "application_ref"],
+                "additionalProperties": False,
+            },
+        },
+    }
+    messages = [
+        {
+            "role": "system",
+            "content": "Prepare a short, polite job-application follow-up email draft. First call the approved application tool. Keep every masked alias exactly unchanged. Never guess identities, dates, promises or outcomes. Nothing is sent or saved until the user approves. After the tool result, return only the email draft with a subject line.",
+        },
+        {
+            "role": "user",
+            "content": json.dumps(
+                {
+                    "question": question,
+                    "contact_ref": contact_ref,
+                    "record": masked,
+                    "application": application_context,
+                }
+            ),
+        },
+    ]
+    message, config = await llm.chat(
+        db, messages, [tool], payload.model_id, claims["role"]
+    )
+    calls = message.get("tool_calls", [])
+    try:
+        if (
+            len(calls) != 1
+            or calls[0]["function"]["name"] != "prepare_application_followup"
+        ):
+            raise ValueError()
+        args = json.loads(calls[0]["function"]["arguments"])
+        if (
+            set(args) != {"contact_ref", "application_ref"}
+            or registry.resolve(args["contact_ref"], "CONTACT") != "current-demo-record"
+            or registry.resolve(args["application_ref"], "APPLICATION")
+            != (application.id if application else "sample-application")
+        ):
+            raise ValueError()
+    except (ValueError, KeyError, TypeError):
+        raise HTTPException(
+            422,
+            "The model did not return the approved contact alias. No action was performed.",
+        ) from None
+    # Trusted Python resolves the contact, validates it belongs to this request, and
+    # prepares a card. The external LLM sees only the re-masked tool result.
+    prepared = dict(record)
+    tool_result = {
+        "status": "validated_for_draft",
+        "contact": masked,
+        "application": application_context,
+        "action": "draft_only",
+    }
+    messages.extend(
+        [
+            message,
+            {
+                "role": "tool",
+                "tool_call_id": calls[0]["id"],
+                "content": json.dumps(tool_result),
+            },
+        ]
+    )
+    final, config = await llm.chat(db, messages, config_id=config.id, role="superadmin")
+    try:
+        restored = registry.restore(final.get("content") or "")
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from None
+    if not restored.strip():
+        raise HTTPException(422, "The model did not return a usable draft")
+    proposal = None
+    if application:
+        proposal = FollowupProposal(
+            user_id=claims["sub"],
+            application_id=application.id,
+            encrypted_payload=encrypt(
+                json.dumps({"recipient": payload.email, "text": restored})
+            ),
+        )
+        db.add(proposal)
+    trace = AgentTrace(
+        user_id=claims["sub"],
+        agent="privacy-demo",
+        question=question,
+        answer=final.get("content") or "",
+        model=config.model,
+        tools=[{"tool": "prepare_application_followup", "arguments": args}],
+        sources=[],
+        status="completed",
+        elapsed_ms=int((time.monotonic() - began) * 1000),
+    )
+    db.add(trace)
+    db.commit()
+    return {
+        "application_summary": {
+            "company": record["company"],
+            "role": (application.role or "") if application else "Data Analyst",
+            "status": application.status if application else "applied",
+            "is_sample": application is None,
+        },
+        "masked_record": masked,
+        "masked_question": question,
+        "tool_arguments": args,
+        "tool_result": tool_result,
+        "masked_answer": final.get("content"),
+        "answer": restored,
+        "prepared_card": prepared,
+        "trace_id": trace.id,
+        "proposal_id": proposal.id if proposal else None,
+        "steps": [
+            "Explicit fields masked by Python",
+            "LLM selected an alias-only tool call",
+            "Python resolved the contact and checked the application belongs to you",
+            "Tool result re-masked",
+            "Known aliases restored for you",
+        ],
+        "scope": "Reviewed follow-up draft for your own application. Explicit contact fields are deterministically aliased; free-text model masking is tested separately. No email is sent.",
+    }
+
+
+@router.get("/proposals")
+def proposals(claims=Depends(get_current_claims), db: Session = Depends(get_db)):
+    rows = (
+        db.query(FollowupProposal, Application)
+        .join(Application, Application.id == FollowupProposal.application_id)
+        .filter(
+            FollowupProposal.user_id == claims["sub"],
+            Application.user_id == claims["sub"],
+        )
+        .order_by(FollowupProposal.created_at.desc())
+        .limit(30)
+        .all()
+    )
+    return [
+        {
+            "id": row.id,
+            "company": app.company,
+            "role": app.role,
+            "committed": row.committed,
+            **json.loads(decrypt(row.encrypted_payload)),
+            "created_at": row.created_at.isoformat(),
+        }
+        for row, app in rows
+    ]
+
+
+@router.post("/proposals/{proposal_id}/commit")
+def commit_proposal(
+    proposal_id: str, claims=Depends(get_current_claims), db: Session = Depends(get_db)
+):
+    row = (
+        db.query(FollowupProposal)
+        .filter(
+            FollowupProposal.id == proposal_id,
+            FollowupProposal.user_id == claims["sub"],
+        )
+        .first()
+    )
+    if not row:
+        raise HTTPException(404, "Draft not found")
+    application = (
+        db.query(Application)
+        .filter(
+            Application.id == row.application_id, Application.user_id == claims["sub"]
+        )
+        .first()
+    )
+    if not application:
+        raise HTTPException(404, "Application not found")
+    changed = db.execute(
+        update(FollowupProposal)
+        .where(FollowupProposal.id == row.id, FollowupProposal.committed.is_(False))
+        .values(committed=True)
+    )
+    if changed.rowcount:
+        value = json.loads(decrypt(row.encrypted_payload))
+        db.add(
+            ApplicationEvent(
+                application_id=application.id,
+                status=application.status,
+                detail="Follow-up draft saved by user (not sent). Recipient: "
+                + value["recipient"]
+                + "\n"
+                + value["text"],
+            )
+        )
+        db.add(
+            Notification(
+                user_id=claims["sub"],
+                kind="draft_saved",
+                title="Follow-up draft saved",
+                body="Your reviewed draft is in the tracker. No email was sent.",
+                link="/applications",
+            )
+        )
+    db.commit()
+    return {"saved": True, "sent": False, "already_saved": not bool(changed.rowcount)}

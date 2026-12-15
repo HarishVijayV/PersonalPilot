@@ -1,0 +1,33 @@
+{
+  "scope": "one synthetic execution check; not an accuracy benchmark",
+  "model_bytes": 2783446240,
+  "gpu_layers_requested": 0,
+  "cpu_threads": 4,
+  "peak_child_memory_mib_linux": 4711.6,
+  "runtime_version": "version: 1.1.1-dev (build 13258, commit 0f8f3d7b9)\nbuilt with GNU 15.2.0 for Linux x86_64",
+  "gpu_status_while_model_loaded": "unavailable",
+  "gpu_runtime_messages": [],
+  "model_ready_seconds": 2.555,
+  "generation_seconds": 29.17,
+  "wall_seconds_including_model_load": 31.998,
+  "runtime_stopped": true,
+  "input": "Maya Patel (maya.patel@example.com) uses internal host ops-db-01.internal at 10.20.30.40. Contact Maya Patel about the handover. Use HTTPS and follow the public OWASP guidance.",
+  "output": "Maya Patel ([EMAIL_1]) uses internal host [HOSTNAME_1] at [INTERNAL_IP_1]. Contact [PERSON_NAME_1] about the handover. Use HTTPS and follow the public OWASP guidance.",
+  "known_sensitive_categories_left_visible": [
+    "person"
+  ],
+  "checks": {
+    "nonempty_output": true,
+    "generation_completed": true,
+    "no_known_sensitive_values": false,
+    "public_sentence_preserved": true,
+    "repeated_person_uses_one_alias": false
+  },
+  "all_checks_passed": false,
+  "model_source": "workspace:personal-info-masker/pii-masking-Q4_K_M.gguf",
+  "model_sha256": "13f99dceb9939ca384c93b997fca9462baf2e4702dafae32fb424ea95edb626e",
+  "function_seconds_including_integrity_check": 36.049,
+  "execution_location": "Modal CPU",
+  "runtime_image": "ghcr.io/ggml-org/llama.cpp:server",
+  "modal_app_id": "ap-ufnCL4iPhO7QYVQkPjZogO"
+}

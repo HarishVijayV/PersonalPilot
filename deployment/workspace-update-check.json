@@ -1,0 +1,22 @@
+{
+  "analytics": {
+    "postings": 312,
+    "companies": 188,
+    "skill_categories": 228,
+    "csv_rows": 312
+  },
+  "masking": {
+    "provider": "modal",
+    "aliases": 2,
+    "seconds": 43.73
+  },
+  "workflow": {
+    "model": "accounts/fireworks/models/inkling-2-mini",
+    "tool_names": [
+      "validate_contact"
+    ],
+    "has_answer": true,
+    "trace_excludes_synthetic_originals": true
+  },
+  "synthetic_account_removed": true
+}

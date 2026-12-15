@@ -1,0 +1,9 @@
+{
+  "model": "BAAI/bge-small-en-v1.5",
+  "passages_and_queries": 16,
+  "dimensions": 384,
+  "max_absolute_difference": 0.0,
+  "minimum_cosine": 0.9999998211860657,
+  "same_weight_file": true,
+  "lossless_archive_checked": true
+}

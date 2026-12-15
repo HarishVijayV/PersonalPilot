@@ -1,12 +1,20 @@
-# Secrets — never commit real env files
+# Secrets â€” never commit real env files
 infra/.env
 **/.env
+**/.env.*
+**/.env*.local
 !**/.env.example
+.mcp.json
+**/*.gguf
+**/*.safetensors
+**/*.private.json
+**/*.private.txt
 
 # Python
 __pycache__/
 *.pyc
 .venv/
+.venv312/
 venv/
 *.egg-info/
 
@@ -20,7 +28,7 @@ frontend/.env*.local
 desktop/node_modules/
 desktop/dist/
 
-# Data pipeline artifacts (large, regenerable — never commit generated data)
+# Data pipeline artifacts (large, regenerable â€” never commit generated data)
 pipeline/data/
 pipeline/dbt/target/
 pipeline/dbt/dbt_packages/
@@ -41,8 +49,22 @@ Thumbs.db
 # Logs
 *.log
   
-# Personal Info Masker sidecar — entire folder excluded (2.7 GB GGUF, not for git)
+# Personal Info Masker sidecar â€” entire folder excluded (2.7 GB GGUF, not for git)
 personal-info-masker/
 
 # OS / PowerShell cache
 Microsoft/
+data/
+backend/data/
+backend/embedding_assets/
+backend/ocr_assets/
+.pytest_cache/
+.ruff_cache/
+backend/.pytest_cache/
+.vercel/
+frontend/.vercel/
+deployment/*.private.json
+deployment/*.private.txt
+
+deployment/local-tools/
+deployment/legacy/

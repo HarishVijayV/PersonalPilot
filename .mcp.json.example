@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "careerlens": {
+      "type": "http",
+      "url": "https://careerlens-workspace-hv.vercel.app/api/mcp",
+      "headers": { "Authorization": "Bearer ${CAREERLENS_MCP_TOKEN}" }
+    }
+  }
+}

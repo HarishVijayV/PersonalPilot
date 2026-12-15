@@ -1,0 +1,10 @@
+{
+  "app_name": "private-masker",
+  "function_name": "mask_text",
+  "function_id": "fu-GQIepidNV0sq8q1lfWZd82",
+  "containers": 0,
+  "running_inputs": 0,
+  "backlog": 0,
+  "scale_to_zero_verified": true,
+  "inference_invoked_by_this_check": false
+}

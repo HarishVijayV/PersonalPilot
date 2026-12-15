@@ -43,11 +43,15 @@ export function ChartFrame({
   const [showTable, setShowTable] = useState(false);
 
   return (
-    <section className="viz-root rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] p-5">
+    <section className="viz-root rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-5">
       <header className="mb-4 flex items-start justify-between gap-4">
         <div>
-          <h3 className="text-base font-semibold text-[var(--text-primary)]">{title}</h3>
-          {subtitle && <p className="mt-1 text-sm text-[var(--text-muted)]">{subtitle}</p>}
+          <h3 className="text-base font-semibold text-[var(--text-primary)]">
+            {title}
+          </h3>
+          {subtitle && (
+            <p className="mt-1 text-sm text-[var(--text-muted)]">{subtitle}</p>
+          )}
         </div>
         {rows && columns && (
           <button
@@ -65,7 +69,10 @@ export function ChartFrame({
             <thead>
               <tr className="border-b border-[var(--border-subtle)]">
                 {columns.map((c) => (
-                  <th key={c} className="py-2 pr-4 font-medium text-[var(--text-muted)]">
+                  <th
+                    key={c}
+                    className="py-2 pr-4 font-medium text-[var(--text-muted)]"
+                  >
                     {c}
                   </th>
                 ))}
@@ -73,9 +80,15 @@ export function ChartFrame({
             </thead>
             <tbody>
               {rows.map((r, i) => (
-                <tr key={i} className="border-b border-[var(--border-subtle)] last:border-0/60">
+                <tr
+                  key={i}
+                  className="border-b border-[var(--border-subtle)] last:border-0/60"
+                >
                   {r.map((cell, j) => (
-                    <td key={j} className="py-2 pr-4 text-[var(--text-secondary)]">
+                    <td
+                      key={j}
+                      className="py-2 pr-4 text-[var(--text-secondary)]"
+                    >
                       {cell ?? "—"}
                     </td>
                   ))}
@@ -111,13 +124,18 @@ export function BarChart({
   const [hover, setHover] = useState<number | null>(null);
 
   if (!data.length) {
-    return <p className="py-12 text-center text-xs text-[var(--text-muted)]">No data yet.</p>;
+    return (
+      <p className="py-12 text-center text-xs text-[var(--text-muted)]">
+        No data yet.
+      </p>
+    );
   }
 
   // The `1` floor keeps this safe when every value is 0 — dividing by a zero max would
   // make every bar width NaN.
   const max = Math.max(...data.map((d) => d.value), 1);
-  const labelWidth = 108;
+  const longLabels = data.some((row) => row.label.length > 16);
+  const labelWidth = longLabels ? 188 : 108;
   const chartWidth = 460;
   const gap = 8;
   const radius = 4;
@@ -151,6 +169,7 @@ export function BarChart({
               onMouseLeave={() => setHover(null)}
               style={{ cursor: "default" }}
             >
+              <title>{d.label}: {format(d.value)}</title>
               {/* invisible full-width hit target — bigger than the mark, so hovering
                   a short bar doesn't require pixel precision */}
               <rect
@@ -168,9 +187,13 @@ export function BarChart({
                 className="fill-zinc-600 dark:fill-zinc-400"
                 style={{ fontSize: 12.5 }}
               >
-                {d.label}
+                {d.label.length > 26 ? `${d.label.slice(0, 25)}…` : d.label}
               </text>
-              <path d={path} fill="var(--chart-neutral)" opacity={hover === null || hover === i ? 1 : 0.4} />
+              <path
+                d={path}
+                fill="var(--chart-neutral)"
+                opacity={hover === null || hover === i ? 1 : 0.4}
+              />
               <text
                 x={labelWidth + w + 8}
                 y={y + height / 2}
@@ -203,7 +226,11 @@ export function LineChart({
   // Charts render before their fetch resolves, so an empty array is a NORMAL state, not
   // an error — and it must be handled before any scale math runs.
   if (!data.length) {
-    return <p className="py-12 text-center text-xs text-[var(--text-muted)]">No data yet.</p>;
+    return (
+      <p className="py-12 text-center text-xs text-[var(--text-muted)]">
+        No data yet.
+      </p>
+    );
   }
 
   const width = 560;
@@ -226,11 +253,16 @@ export function LineChart({
   const domainMax = max + spread * 0.15;
   const domainMin = Math.max(0, min - spread * 0.15);
 
-  const x = (i: number) => padding.left + (i / Math.max(data.length - 1, 1)) * plotW;
+  const x = (i: number) =>
+    padding.left + (i / Math.max(data.length - 1, 1)) * plotW;
   const y = (v: number) =>
-    padding.top + plotH - ((v - domainMin) / Math.max(domainMax - domainMin, 1)) * plotH;
+    padding.top +
+    plotH -
+    ((v - domainMin) / Math.max(domainMax - domainMin, 1)) * plotH;
 
-  const linePath = data.map((d, i) => `${i === 0 ? "M" : "L"}${x(i)},${y(d.value)}`).join(" ");
+  const linePath = data
+    .map((d, i) => `${i === 0 ? "M" : "L"}${x(i)},${y(d.value)}`)
+    .join(" ");
   const ticks = [domainMin, (domainMin + domainMax) / 2, domainMax];
 
   return (
@@ -266,7 +298,14 @@ export function LineChart({
           </g>
         ))}
 
-        <path d={linePath} fill="none" stroke="var(--chart-positive)" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+        <path
+          d={linePath}
+          fill="none"
+          stroke="var(--chart-positive)"
+          strokeWidth={2}
+          strokeLinejoin="round"
+          strokeLinecap="round"
+        />
 
         {data.map((d, i) => (
           <g key={d.label}>
@@ -298,7 +337,14 @@ export function LineChart({
                   strokeWidth={1}
                 />
                 {/* 2px surface ring keeps the marker legible over the line it sits on */}
-                <circle cx={x(i)} cy={y(d.value)} r={5} fill="var(--chart-positive)" stroke="var(--surface-card)" strokeWidth={2} />
+                <circle
+                  cx={x(i)}
+                  cy={y(d.value)}
+                  r={5}
+                  fill="var(--chart-positive)"
+                  stroke="var(--surface-card)"
+                  strokeWidth={2}
+                />
               </>
             )}
           </g>
@@ -308,10 +354,16 @@ export function LineChart({
       {hover !== null && (
         <div
           className="pointer-events-none absolute rounded border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2 py-1 text-xs shadow-sm"
-          style={{ left: `${(x(hover) / width) * 100}%`, top: 0, transform: "translateX(-50%)" }}
+          style={{
+            left: `${(x(hover) / width) * 100}%`,
+            top: 0,
+            transform: "translateX(-50%)",
+          }}
           key={id}
         >
-          <div className="font-medium text-[var(--text-primary)]">{data[hover].label}</div>
+          <div className="font-medium text-[var(--text-primary)]">
+            {data[hover].label}
+          </div>
           <div className="tabular-nums text-[var(--text-secondary)]">
             {format(data[hover].value)}
           </div>
@@ -333,9 +385,15 @@ export function StatTile({
 }) {
   return (
     <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4">
-      <div className="text-sm font-medium text-[var(--text-muted)]">{label}</div>
-      <div className="mt-1 text-3xl font-semibold text-[var(--text-primary)]">{value}</div>
-      {hint && <div className="mt-1 text-xs text-[var(--text-muted)]">{hint}</div>}
+      <div className="text-sm font-medium text-[var(--text-muted)]">
+        {label}
+      </div>
+      <div className="mt-1 text-3xl font-semibold text-[var(--text-primary)]">
+        {value}
+      </div>
+      {hint && (
+        <div className="mt-1 text-xs text-[var(--text-muted)]">{hint}</div>
+      )}
     </div>
   );
 }
@@ -373,7 +431,11 @@ export function DivergingBar({
   const [hover, setHover] = useState<number | null>(null);
 
   if (!data.length) {
-    return <p className="py-12 text-center text-xs text-[var(--text-muted)]">No data yet.</p>;
+    return (
+      <p className="py-12 text-center text-xs text-[var(--text-muted)]">
+        No data yet.
+      </p>
+    );
   }
 
   const labelWidth = 92;
@@ -419,7 +481,13 @@ export function DivergingBar({
             >
               {/* Invisible full-width hit target — hovering a short bar must not require
                   pixel precision. */}
-              <rect x={0} y={y - gap / 2} width={labelWidth + plotWidth + 72} height={height + gap} fill="transparent" />
+              <rect
+                x={0}
+                y={y - gap / 2}
+                width={labelWidth + plotWidth + 72}
+                height={height + gap}
+                fill="transparent"
+              />
 
               <text
                 x={labelWidth - 10}
@@ -513,7 +581,11 @@ export function Lollipop({
   const [hover, setHover] = useState<number | null>(null);
 
   if (!data.length) {
-    return <p className="py-12 text-center text-xs text-[var(--text-muted)]">No data yet.</p>;
+    return (
+      <p className="py-12 text-center text-xs text-[var(--text-muted)]">
+        No data yet.
+      </p>
+    );
   }
 
   const labelWidth = 108;
@@ -571,7 +643,13 @@ export function Lollipop({
               onMouseLeave={() => setHover(null)}
               style={{ cursor: "default" }}
             >
-              <rect x={0} y={cy - rowHeight / 2} width={labelWidth + plotWidth + 90} height={rowHeight} fill="transparent" />
+              <rect
+                x={0}
+                y={cy - rowHeight / 2}
+                width={labelWidth + plotWidth + 90}
+                height={rowHeight}
+                fill="transparent"
+              />
 
               <text
                 x={labelWidth - 10}
@@ -604,8 +682,8 @@ export function Lollipop({
                   reference === undefined
                     ? "var(--chart-positive)"
                     : above
-                    ? "var(--chart-positive)"
-                    : "var(--chart-negative)"
+                      ? "var(--chart-positive)"
+                      : "var(--chart-negative)"
                 }
                 stroke="var(--surface-card)"
                 strokeWidth={2}
@@ -654,7 +732,11 @@ export function Histogram({
   const [hover, setHover] = useState<number | null>(null);
 
   if (!data.length) {
-    return <p className="py-12 text-center text-xs text-[var(--text-muted)]">No data yet.</p>;
+    return (
+      <p className="py-12 text-center text-xs text-[var(--text-muted)]">
+        No data yet.
+      </p>
+    );
   }
 
   const width = 560;
@@ -670,13 +752,32 @@ export function Histogram({
 
   return (
     <div className="relative">
-      <svg viewBox={`0 0 ${width} ${height}`} className="w-full" role="img" aria-label="salary distribution histogram">
+      <svg
+        viewBox={`0 0 ${width} ${height}`}
+        className="w-full"
+        role="img"
+        aria-label="salary distribution histogram"
+      >
         {ticks.map((t, i) => {
           const y = padding.top + plotH - (t / max) * plotH;
           return (
             <g key={i}>
-              <line x1={padding.left} x2={width - padding.right} y1={y} y2={y} stroke="var(--chart-grid)" strokeWidth={1} />
-              <text x={padding.left - 7} y={y} textAnchor="end" dominantBaseline="central" fill="var(--text-muted)" style={{ fontSize: 10 }}>
+              <line
+                x1={padding.left}
+                x2={width - padding.right}
+                y1={y}
+                y2={y}
+                stroke="var(--chart-grid)"
+                strokeWidth={1}
+              />
+              <text
+                x={padding.left - 7}
+                y={y}
+                textAnchor="end"
+                dominantBaseline="central"
+                fill="var(--text-muted)"
+                style={{ fontSize: 10 }}
+              >
                 {t.toLocaleString()}
               </text>
             </g>
@@ -690,8 +791,18 @@ export function Histogram({
           const active = hover === null || hover === i;
 
           return (
-            <g key={d.bucket} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}>
-              <rect x={x} y={padding.top} width={colWidth} height={plotH} fill="transparent" />
+            <g
+              key={d.bucket}
+              onMouseEnter={() => setHover(i)}
+              onMouseLeave={() => setHover(null)}
+            >
+              <rect
+                x={x}
+                y={padding.top}
+                width={colWidth}
+                height={plotH}
+                fill="transparent"
+              />
               <rect
                 x={x}
                 y={y}
@@ -721,10 +832,19 @@ export function Histogram({
       {hover !== null && (
         <div
           className="pointer-events-none absolute rounded border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2 py-1 text-xs shadow-sm"
-          style={{ left: `${((padding.left + hover * colWidth) / width) * 100}%`, top: 0, transform: "translateX(-50%)" }}
+          style={{
+            left: `${((padding.left + hover * colWidth) / width) * 100}%`,
+            top: 0,
+            transform: "translateX(-50%)",
+          }}
         >
           <div className="font-medium text-[var(--text-primary)]">
-            {formatBucket(data[hover].bucket)}–{formatBucket(data[hover].bucket + (data[1]?.bucket ?? 25000) - (data[0]?.bucket ?? 0))}
+            {formatBucket(data[hover].bucket)}–
+            {formatBucket(
+              data[hover].bucket +
+                (data[1]?.bucket ?? 25000) -
+                (data[0]?.bucket ?? 0),
+            )}
           </div>
           <div className="tabular-nums text-[var(--text-secondary)]">
             {data[hover].count.toLocaleString()} postings

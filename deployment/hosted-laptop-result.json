@@ -1,0 +1,7 @@
+{
+  "status": 200,
+  "seconds": 30.03,
+  "provider": "laptop",
+  "valid": true,
+  "masked_text": "[PERSON_NAME_1] uses [EMAIL_1]."
+}

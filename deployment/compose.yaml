@@ -1,0 +1,54 @@
+name: careerlens-local
+services:
+  backend:
+    build: ../backend
+    env_file: ../backend/.env
+    environment:
+      APP_ENV: development
+      DATABASE_URL: sqlite:////data/workspace.db
+      EMBEDDING_CACHE_DIR: /data/embeddings
+      FRONTEND_URL: http://localhost:3000
+      COOKIE_SECURE: "false"
+      MASKING_PROVIDER: local
+      LOCAL_MASKER_URL: http://mask-bridge:8011
+    ports: ["127.0.0.1:8000:8000"]
+    volumes: ["workspace-data:/data"]
+    restart: unless-stopped
+  frontend:
+    build:
+      context: ../frontend
+      args:
+        API_BACKEND_URL: http://backend:8000
+    ports: ["127.0.0.1:3000:3000"]
+    depends_on: [backend]
+    restart: unless-stopped
+  mask-bridge:
+    depends_on:
+      model-weights:
+        condition: service_completed_successfully
+    build:
+      context: ..
+      dockerfile: deployment/Masker.Dockerfile
+    environment:
+      MASKER_GPU_LAYERS: "0"
+      LOCAL_MASKER_TOKEN: ${LOCAL_MASKER_TOKEN:?Run scripts/configure_local.py first}
+    ports: ["127.0.0.1:8011:8011"]
+    volumes: ["masker-weights:/models:ro"]
+    restart: unless-stopped
+  model-weights:
+    image: alpine:3.21
+    volumes:
+      - ../personal-info-masker/pii-masking-Q4_K_M.gguf:/source/model.gguf:ro
+      - masker-weights:/models
+    command:
+      - /bin/sh
+      - -c
+      - >-
+        if echo '13f99dceb9939ca384c93b997fca9462baf2e4702dafae32fb424ea95edb626e  /models/pii-masking-Q4_K_M.gguf' | sha256sum -c - >/dev/null 2>&1; then exit 0; fi;
+        cp /source/model.gguf /models/model.tmp &&
+        echo '13f99dceb9939ca384c93b997fca9462baf2e4702dafae32fb424ea95edb626e  /models/model.tmp' | sha256sum -c - &&
+        mv /models/model.tmp /models/pii-masking-Q4_K_M.gguf
+    restart: "no"
+volumes:
+  workspace-data:
+  masker-weights:

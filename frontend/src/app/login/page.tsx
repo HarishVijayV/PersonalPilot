@@ -3,8 +3,13 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import AuthLayout, { buttonClass, fieldClass, labelClass } from "@/components/AuthLayout";
-import { api, ApiError } from "@/lib/api";
+import AuthLayout, {
+  buttonClass,
+  fieldClass,
+  labelClass,
+} from "@/components/AuthLayout";
+import { api, ApiError, request } from "@/lib/api";
+import GoogleSignIn from "@/components/GoogleSignIn";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -19,10 +24,21 @@ export default function LoginPage() {
     setLoading(true);
     try {
       await api.login(email, password);
+      if (
+        new URLSearchParams(window.location.search).get("google") ===
+        "link_required"
+      ) {
+        const result = await request<{ authorization_url: string }>(
+          "/auth/google/link",
+          { method: "POST" },
+        );
+        window.location.assign(result.authorization_url);
+        return;
+      }
       router.push("/dashboard");
     } catch (err) {
       // The backend deliberately returns the SAME message for "no such user" and "wrong
-      // password" — see docs/AUTH_AND_SECURITY.md. Distinguishing them would let anyone
+      // password". Distinguishing them would let anyone
       // enumerate which emails have accounts.
       setError(err instanceof ApiError ? err.message : "Something went wrong");
     } finally {
@@ -37,12 +53,16 @@ export default function LoginPage() {
       footer={
         <>
           Don&apos;t have an account?{" "}
-          <Link href="/signup" className="font-medium text-[var(--text-primary)] underline">
+          <Link
+            href="/signup"
+            className="font-medium text-[var(--text-primary)] underline"
+          >
             Sign up
           </Link>
         </>
       }
     >
+      <GoogleSignIn />
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
           <label htmlFor="email" className={labelClass}>

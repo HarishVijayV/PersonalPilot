@@ -1,0 +1,23 @@
+{
+  "scope": "one synthetic execution check; not an accuracy benchmark",
+  "model_bytes": 2783446240,
+  "gpu_layers_requested": 99,
+  "gpu_runtime_messages": [],
+  "model_ready_seconds": 4.63,
+  "generation_seconds": 1.143,
+  "wall_seconds_including_model_load": 6.131,
+  "runtime_stopped": true,
+  "input": "Maya Patel (maya.patel@example.com) uses internal host ops-db-01.internal at 10.20.30.40. Contact Maya Patel about the handover. Use HTTPS and follow the public OWASP guidance.",
+  "output": "Maya Patel ([EMAIL_1]) uses internal host [HOSTNAME_1] at [INTERNAL_IP_1]. Contact [PERSON_NAME_1] about the handover. Use HTTPS and follow the public OWASP guidance.",
+  "known_sensitive_categories_left_visible": [
+    "person"
+  ],
+  "checks": {
+    "nonempty_output": true,
+    "generation_completed": true,
+    "no_known_sensitive_values": false,
+    "public_sentence_preserved": true,
+    "repeated_person_uses_one_alias": false
+  },
+  "all_checks_passed": false
+}

@@ -1,186 +1,91 @@
-# CareerLens — Job Market & Career Intelligence Platform
+# CareerLens Workspace
 
-CareerLens is a full-stack project I built to work with job-market data end-to-end — from data ingestion and distributed processing all the way to backend services, analytics APIs, and an AI-assisted web application.
+A privacy-aware career assistant for turning private documents, resumes and application history into grounded answers and reviewed drafts.
 
-The goal wasn't just to stitch tools together, but to understand what problem each technology solves, how they communicate, and how real-world data flows through a production-style architecture. The data pipeline can run completely standalone to process raw postings and build warehouse models, while the application layer serves search, analytics, and career intelligence tools to the user.
+[Live application](https://careerlens-workspace-hv.vercel.app) · [FastAPI API docs](https://careerlens-api-hv.vercel.app/docs) · [Demo and code map](docs/DEMO_AND_WIRING.md)
 
-**In short:** A PySpark/Hadoop data pipeline cleans and models job data into a dbt star schema, exposed via FastAPI microservices and an API Gateway, with LangGraph/tool-calling AI agents and a Next.js web client.
+## What you can do
 
----
+- **Ask your documents:** upload PDF, DOCX, text or images of printed English text; review extracted text and masking, then retrieve answers with citations.
+- **Prepare a resume:** keep versions, compare your experience with a job, review AI proposals and export a PDF.
+- **Find and track jobs:** search public job feeds, filter by location, track application stages and explore SQL-backed analytics and CSV exports.
+- **Connect your Google account:** sign in with Google or email/password, import permitted Drive files and review read-only Gmail application-update suggestions. Gmail and Drive require separate consent.
+- **Choose a tested AI model:** every user can select an approved model; the workspace owner manages provider keys, live catalogues, connection tests and primary/backup configurations.
+- **Inspect the privacy flow:** run the fine-tuned Qwen masker in Privacy Lab, review aliases, watch the actual trace replay, validate an approved tool call in Python and restore the final answer.
+- **Use tools and MCP:** one bounded planner calls permission-checked Python functions. External MCP clients can use account-scoped, read-only document and job search.
+- **Review activity:** inspect masked traces, keep explicit memory notes and give feedback. Feedback is not automatic model retraining.
 
-## Measured Benchmarks & Results
+## How it fits together
 
-These are actual numbers measured while building and benchmarking the pipeline and services on realistic workloads:
+```mermaid
+flowchart LR
+    UI[Next.js website] --> Proxy[Same-origin API proxy]
+    Proxy --> API[FastAPI / Python]
+    API --> DB[(PostgreSQL)]
+    API --> RAG[Chunking / BGE embeddings / retrieval]
+    RAG --> DB
+    API --> Agent[Bounded LLM planner]
+    Agent --> Tools[Validated Python tools]
+    Tools --> RAG
+    Tools --> DB
+    API --> Masker[Authenticated Qwen masking service]
+    API --> Google[Google Drive / Gmail APIs]
+    MCP[External MCP client] --> API
+```
 
-| Metric | Result | Context / Details |
+Embeddings and OCR run inside the trusted Python backend, without sending document text or pixels to a hosted embedding/vision API. The reasoning provider receives reviewed, masked context. Trusted Python checks source spans, retains encrypted alias mappings, validates tool arguments and restores permitted values. Model output still needs review; complete sensitive-data detection is not guaranteed.
+
+## Deployment
+
+| Component | Current host | Local alternative |
 |---|---|---|
-| **Raw Ingestion & Dedup** | **204,909 → 4,909** | 4,041 duplicates removed across ingested sources |
-| **Real Postings** | **4,909 live postings** | Sourced via Adzuna API (India + USA); synthetic data used to test volume scaling |
-| **Spark vs MapReduce** | **Spark is 2.33× faster** | 57.1% faster execution time (median of 3 runs comparing identical aggregations) |
-| **MLlib Salary Model** | **GBT R² = 0.617** | Gradient Boosted Trees trained on real salary data vs baseline R² = 0.475 |
-| **Warehouse Scale** | **200,868 rows** | Postings + 737,525 skill association rows stored in PostgreSQL warehouse |
-| **dbt Analytics Models** | **17/17 tests passing** | 5 star-schema dimensional models with strict data-quality tests |
-| **Query Performance** | **2.0s → 0.52s (3.8× faster)** | Latency drop after indexing the analytics schema |
-| **Test Suite** | **33 tests passing** | Unit and integration tests covering security, parsing, and pipeline steps |
-| **Event Streaming** | **25 events** | `posting.discovered` events published and consumed via Kafka |
-| **Orchestration** | **7 Airflow tasks** | Clean DAG execution with zero import or parsing errors |
-| **Container Cluster** | **14/14 pods healthy** | Verified on a local 3-node `kind` Kubernetes cluster with self-healing |
+| Next.js website and API proxy | Vercel | Docker, port 3000 |
+| FastAPI, embeddings, OCR, tools and MCP | Vercel | Docker, port 8000 |
+| Persistent application data | Supabase PostgreSQL | SQLite in a Docker volume |
+| Fine-tuned GGUF masking model | Authenticated Modal service and private volume | Authenticated CPU/GPU bridge, port 8011 |
 
-*Benchmark data and raw outputs are stored in `pipeline/data/benchmark_results.json` and `pipeline/data/model_metrics.json`.*
+The GitHub repository contains both web services. Vercel projects use `frontend/` and `backend/` as their respective root directories, with `main` as the production branch. Once their Git connections are enabled, pushing `main` starts automatic builds. The backend build downloads checksum-verified public embedding/OCR artifacts and bundles lossless archives; model weights and credentials do not belong in Git.
 
----
+Free tiers have usage, storage and execution limits and can change or pause. Three years of free hosting is not guaranteed. See [deployment and recovery](DEPLOYMENT.md) for account setup, limits and migration options.
 
-## Architecture & How It Works
+## Run locally
 
-The system is separated into two distinct sides: the **Application Layer** (interactive web app and microservices) and the **Data Pipeline** (batch processing and warehouse modeling).
+On Windows, install Python 3.12 and Docker Desktop. The full local launcher also requires the private masking artifacts in `personal-info-masker/`; these are intentionally excluded from this repository.
 
-```text
-Next.js Frontend (App Router)
-       │ (REST / JSON)
-       ▼
-  API Gateway (FastAPI)  ──►  Auth, CORS, Rate Limiting, Route Forwarding
-       │
-       ├──► auth-service        (JWT + Refresh Token rotation, bcrypt, RBAC)
-       ├──► jobs-service        (Job search, skill analytics, Redis caching)
-       ├──► agent-service       (LangGraph & tool-calling AI agents)
-       ├──► worker-service      (Celery background jobs, Gmail sync, Kafka consumer)
-       └──► notification-service
-                 │
-      Postgres + Redis + Kafka
-                 ▲
-                 │ (reads curated warehouse tables)
-  ┌──────────────┴───────────────────────────────────────────────────────┐
-  │                           DATA PIPELINE                              │
-  │                                                                      │
-  │  1. Ingestion: Adzuna API + Synthetic generator → Raw layer (HDFS)   │
-  │  2. Processing: PySpark ETL (cleaning, deduplication, skill parsing)  │
-  │  3. Modeling: Spark MLlib salary predictor                           │
-  │  4. Warehousing: PostgreSQL + Snowflake load                         │
-  │  5. Transformation: dbt (star schema models + data quality tests)   │
-  │  6. Orchestration: Apache Airflow DAGs (or standalone Python runner) │
-  └──────────────────────────────────────────────────────────────────────┘
+```powershell
+.\start-careerlens.bat -NoTunnel
 ```
 
----
+Open `http://localhost:3000`. The first run prepares ignored configuration, builds containers and stores the owner setup instructions in `deployment/OWNER_SETUP.private.txt`. Use `/setup` once to create or upgrade the owner account; public signup always creates a normal user. Configure and test your reasoning provider in **Connections**.
 
-## Quick Start
+Run the launcher without `-NoTunnel` to register the authenticated laptop masking fallback for the hosted app. The laptop must stay online and awake. Use `-Cpu` to force CPU or `-Stop` to stop containers while keeping saved data.
 
-### 1. Prerequisites & Environment
-Copy the sample environment file and add your LLM API key (e.g. Gemini, OpenAI, Anthropic, or Fireworks):
-```bash
-cp infra/.env.example infra/.env
-```
+## Source map
 
-### 2. Launch Core Services
-Start the core database, cache, and backend microservices using Docker Compose:
-```bash
-cd infra
-docker compose up -d
-```
-
-### 3. Run the Frontend
-Install dependencies and run the Next.js development server:
-```bash
-cd ../frontend
-npm install
-npm run dev
-```
-Open [http://localhost:3000](http://localhost:3000) in your browser.
-
-### 4. Run the Data Pipeline (Standalone)
-You can run the entire 7-step data pipeline in one command without needing a running Hadoop/Airflow cluster:
-```bash
-cd pipeline
-python run_pipeline.py
-```
-
-For complete step-by-step guidance, see [docs/LOCAL_SETUP.md](docs/LOCAL_SETUP.md).
-
----
-
-## Resource Management & Design Decisions
-
-To keep the project lightweight and runnable on a typical developer laptop:
-
-- **Compose Profiles for Big Data Tools**: Kafka, Airflow, and HDFS require significant memory (~1.2 GB+). They are placed under a Docker Compose profile (`bigdata`) so you only launch them when you want to test distributed ingestion or scheduled workflows:
-  ```bash
-  docker compose --profile bigdata up -d
-  ```
-- **Graceful Fallbacks**:
-  - If Kafka is not running, the ingestion script automatically prints a notice (`Kafka unavailable — events skipped`) and completes the load normally.
-  - If Snowflake credentials are not supplied, dbt automatically falls back to PostgreSQL without breaking the data warehouse build.
-  - The pipeline runs via standard Python scripts (`python run_pipeline.py`) directly, meaning Airflow is optional for local development.
-
-### Helpful Local URLs
-
-| Service | Address | What it's for |
-|---|---|---|
-| **Web Application** | [http://localhost:3000](http://localhost:3000) | Next.js frontend UI |
-| **Database Browser** | [http://localhost:8081](http://localhost:8081) | Adminer UI for querying PostgreSQL |
-| **Kafka UI** | [http://localhost:8085](http://localhost:8085) | Monitor topics, partitions, and message offsets *(when bigdata profile is active)* |
-
----
-
-## Documentation
-
-I've documented every layer of this project in detail:
-
-| Document | Description |
+| Directory | Purpose |
 |---|---|
-| 📖 [HANDBOOK.md](HANDBOOK.md) | **Complete Reference** — Why each tool was chosen, how it works, hosting changes, and interview talking points |
-| ⚡ [CHEATSHEET.md](CHEATSHEET.md) | **5-Minute Overview** — High-level summary of all components, pipeline steps, and key metrics |
-| 🚀 [DEPLOYMENT.md](DEPLOYMENT.md) | Production deployment guide, cloud hosting, domain setup, and TLS configuration |
-| ✅ [SETUP_CHECKLIST.md](SETUP_CHECKLIST.md) | Initial setup checklist and API key configuration |
-| 🏗️ [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Service topologies, network boundaries, and data flow diagrams |
-| 📊 [docs/DATA_ENGINEERING.md](docs/DATA_ENGINEERING.md) | PySpark ETL logic, Hadoop/MapReduce benchmarks, dbt models, and Airflow DAGs |
-| 🤖 [docs/AGENTIC_AI.md](docs/AGENTIC_AI.md) | Agent design, LangGraph workflows, and tool definitions |
-| 🔐 [docs/AUTH_AND_SECURITY.md](docs/AUTH_AND_SECURITY.md) | JWT auth flow, refresh token rotation, RBAC, and rate limiting |
-| 💡 [docs/LESSONS.md](docs/LESSONS.md) | Real engineering issues encountered during development and how they were solved |
-| ☸️ [docs/KUBERNETES.md](docs/KUBERNETES.md) | Deploying to Kubernetes using Helm charts on a local `kind` cluster |
-| 🗺️ [docs/ROADMAP.md](docs/ROADMAP.md) | Project milestones, future enhancements, and cloud roadmap |
+| `backend/app/routers/` | FastAPI endpoints, authentication and request validation |
+| `backend/app/services/` | RAG, embeddings, OCR, privacy, LLM calls and shared tools |
+| `backend/app/mcp_server.py` | MCP transport for reviewed document and public job search |
+| `frontend/src/app/` | Pages and the same-origin API proxy |
+| `frontend/src/components/` | Shared navigation, chat controls and privacy animation |
+| `deployment/`, `scripts/` | Docker startup, deployment preparation and synthetic checks |
+| `model-deployment-check/` | Masking runtime, Modal deployment and synthetic model tests |
 
----
+Kafka, Airflow, Celery/Redis, Spark/Hadoop and Electron are outside the current runtime. Their previous source remains in Git history; this working copy also keeps an ignored local archive under `deployment/legacy/source/`.
 
-## Repository Layout
+## Checks and documentation
 
-```text
-services/              # Backend microservices (each with its own Dockerfile)
-  gateway/             # Public API gateway: CORS, rate limiting, auth routing
-  auth-service/        # Authentication, JWT rotation, bcrypt, user profiles
-  jobs-service/        # Job search, analytics queries over dbt schema, Redis caching
-  agent-service/       # Multi-agent AI system, tool registry, LangGraph workflows
-  worker-service/      # Celery async tasks, Gmail synchronization, Kafka consumer
-  notification-service/# Alerting and user notifications
-  mcp-server/          # Model Context Protocol tools for external AI clients
-pipeline/              # Data engineering pipeline (independent of web services)
-  ingestion/           # Job APIs (India + USA) + synthetic generator
-  spark_jobs/          # PySpark batch ETL + MLlib salary prediction model
-  mapreduce_demo/      # Hadoop MapReduce implementation & benchmark against Spark
-  airflow/dags/        # Airflow orchestration DAGs
-  dbt/                 # Star schema models, marts, and data quality tests
-  run_pipeline.py      # Standalone runner for the full 7-step pipeline
-frontend/              # Next.js 14 application (TypeScript, Tailwind, responsive UI)
-tests/                 # 33 unit and integration tests covering security and data pipelines
-infra/                 # Docker Compose configurations (core + bigdata profiles) and envs
-k8s/                   # Helm charts and Kind cluster manifests
-docs/                  # Detailed architectural and technical guides
+```powershell
+python -m pip install -r backend/requirements-dev.txt
+python -m pytest backend/tests model-deployment-check/test_masking_runtime.py -q
 ```
 
----
+From `frontend/`, install dependencies with `npm ci`, then run `npm run lint`, `npm run typecheck`, `npm run test:session` and `npm run build`. GitHub Actions runs these checks for pushes and pull requests targeting `main`.
 
-## Tech Stack
+- [Demo flow, endpoints and privacy mapping](docs/DEMO_AND_WIRING.md)
+- [Architecture and interview guide](docs/BUILD_AND_INTERVIEW_GUIDE.md)
+- [50 interview questions with answers](docs/INTERVIEW_50.md)
+- [Deployment, local startup and recovery](DEPLOYMENT.md)
 
-**Data Engineering & Big Data**  
-`PySpark` · `Apache Hadoop / MapReduce` · `Apache Kafka` · `Apache Airflow` · `dbt` · `PostgreSQL` · `Snowflake` · `Parquet`
-
-**Backend & Microservices**  
-`Python` · `FastAPI` · `Redis` · `Celery` · `SQLAlchemy` · `Docker` · `Pydantic` · `Model Context Protocol (MCP)`
-
-**AI & LLM Integration**  
-`LangGraph` · `Google Gemini` · `OpenAI` · `Anthropic` · `Fireworks AI` · `Tool Calling`
-
-**Frontend & Styling**  
-`Next.js 14` · `React` · `TypeScript` · `Tailwind CSS` · `Lucide Icons`
-
-**DevOps & Infrastructure**  
-`Kubernetes` · `Helm` · `Docker Compose` · `GitHub Actions` · `Kind`
+Known limits: the supplied masker has missed entities; Google consent and real Gmail sync still need account-level verification; OCR covers printed English text rather than general image understanding; PDF export uses a simple template. Use synthetic data for a public demo and review sensitive fields before AI use.

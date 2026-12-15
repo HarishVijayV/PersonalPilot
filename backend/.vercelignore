@@ -1,0 +1,13 @@
+.env
+.env.*
+.venv
+.venv312
+data
+tests
+__pycache__
+**/__pycache__
+.pytest_cache
+live_probe.py
+embedding_assets/model_optimized.onnx
+embedding_assets/tokenizer.json
+ocr_assets/*.onnx

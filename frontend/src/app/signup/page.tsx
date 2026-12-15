@@ -3,8 +3,13 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import AuthLayout, { buttonClass, fieldClass, labelClass } from "@/components/AuthLayout";
+import AuthLayout, {
+  buttonClass,
+  fieldClass,
+  labelClass,
+} from "@/components/AuthLayout";
 import { api, ApiError } from "@/lib/api";
+import GoogleSignIn from "@/components/GoogleSignIn";
 
 const MIN_PASSWORD_LENGTH = 8;
 
@@ -24,7 +29,7 @@ export default function SignupPage() {
     try {
       // Signup issues the same cookies as login, so there's no second step.
       await api.signup(email, password);
-      router.push("/profile");   // straight to profile: it's what drives everything else
+      router.push("/profile"); // straight to profile: it's what drives everything else
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Something went wrong");
     } finally {
@@ -35,16 +40,20 @@ export default function SignupPage() {
   return (
     <AuthLayout
       title="Create your account"
-      subtitle="Track applications, match your resume, and see what the job market actually pays."
+      subtitle="Keep your documents, resume and applications in one workspace."
       footer={
         <>
           Already have an account?{" "}
-          <Link href="/login" className="font-medium text-[var(--text-primary)] underline">
+          <Link
+            href="/login"
+            className="font-medium text-[var(--text-primary)] underline"
+          >
             Sign in
           </Link>
         </>
       }
     >
+      <GoogleSignIn />
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
           <label htmlFor="email" className={labelClass}>
@@ -88,7 +97,7 @@ export default function SignupPage() {
               ? `${MIN_PASSWORD_LENGTH - password.length} more character${
                   MIN_PASSWORD_LENGTH - password.length === 1 ? "" : "s"
                 } needed`
-              : "Minimum 8 characters. Stored hashed with bcrypt — never in plain text."}
+              : "Use at least 8 characters."}
           </p>
         </div>
 
@@ -101,7 +110,11 @@ export default function SignupPage() {
           </div>
         )}
 
-        <button type="submit" disabled={loading || tooShort} className={buttonClass}>
+        <button
+          type="submit"
+          disabled={loading || tooShort}
+          className={buttonClass}
+        >
           {loading ? "Creating account…" : "Create account"}
         </button>
       </form>

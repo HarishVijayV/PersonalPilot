@@ -1,0 +1,13 @@
+{
+  "app_name": "private-masker",
+  "function_name": "mask_text",
+  "authenticated_sdk_call_succeeded": true,
+  "wall_seconds_including_cold_start": 42.795,
+  "input": "Maya Patel (maya.patel@example.com) uses internal host ops-db-01.internal at 10.20.30.40. Contact Maya Patel about the handover. Use HTTPS and follow the public OWASP guidance.",
+  "output": "Maya Patel ([EMAIL_1]) uses internal host [HOSTNAME_1] at [INTERNAL_IP_1]. Contact [PERSON_NAME_1] about the handover. Use HTTPS and follow the public OWASP guidance.",
+  "public_sentence_preserved": true,
+  "known_sensitive_categories_left_visible": [
+    "person"
+  ],
+  "scope": "one synthetic call; model quality is not certified"
+}

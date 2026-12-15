@@ -1,13 +1,15 @@
 /**
- * Every request goes through the Gateway — never straight to auth-service or
- * jobs-service, which aren't meant to be reachable from a browser at all
- * (docs/ARCHITECTURE.md).
- *
- * `credentials: "include"` is the single line that makes cookie auth work: without it
- * the browser won't send the httpOnly access_token/refresh_token cookies cross-origin
- * (frontend on :3000, gateway on :8000).
+ * Browser requests use Next.js's same-origin /api proxy, which forwards to one FastAPI
+ * backend. HTTP-only session cookies are included; provider secrets stay server-side.
  */
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000/api";
+import {
+  clearSession,
+  currentUser,
+  getSessionRevision,
+  setSessionUser,
+} from "./session";
+
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api";
 
 export class ApiError extends Error {
   status: number;
@@ -20,7 +22,7 @@ export class ApiError extends Error {
 /**
  * Silent token refresh.
  *
- * Access tokens deliberately live only 15 minutes (see docs/AUTH_AND_SECURITY.md) — a
+ * Access tokens deliberately live only 15 minutes — a
  * stolen one expires fast. The cost is that every session breaks after 15 minutes unless
  * something renews it, which is what this does: on a 401, call /auth/refresh once and
  * replay the original request. The user never notices.
@@ -35,9 +37,9 @@ export class ApiError extends Error {
 // looked right and was wrong: it also excluded /auth/google/status and /auth/google/connect,
 // which are ordinary protected endpoints that should refresh like any other.
 const NO_REFRESH_RETRY = new Set([
-  "/auth/login",    // a bad password must surface as a bad password
+  "/auth/login", // a bad password must surface as a bad password
   "/auth/signup",
-  "/auth/refresh",  // retrying refresh on 401 would loop forever
+  "/auth/refresh", // retrying refresh on 401 would loop forever
   "/auth/logout",
 ]);
 
@@ -49,8 +51,22 @@ async function refreshSession(): Promise<boolean> {
       method: "POST",
       credentials: "include",
     })
-      .then((r) => r.ok)
-      .catch(() => false)
+      .then((r) => {
+        if (r.status >= 500 || r.status === 429) {
+          throw new ApiError(
+            503,
+            "Session refresh is temporarily unavailable. Try again shortly.",
+          );
+        }
+        return r.ok;
+      })
+      .catch((error) => {
+        if (error instanceof ApiError) throw error;
+        throw new ApiError(
+          503,
+          "Cannot reach the server to refresh your session. Try again shortly.",
+        );
+      })
       .finally(() => {
         refreshInFlight = null;
       });
@@ -61,14 +77,21 @@ async function refreshSession(): Promise<boolean> {
 /** For non-JSON endpoints (file upload, PDF download) that can't go through request(),
  *  but still need the same silent-refresh behaviour. */
 async function rawFetch(url: string, options: RequestInit): Promise<Response> {
+  const revision = getSessionRevision();
   let res = await fetch(url, options);
   if (res.status === 401 && (await refreshSession())) {
     res = await fetch(url, options);
   }
+  if (res.status === 401 && revision === getSessionRevision()) clearSession();
   return res;
 }
 
-async function request<T>(path: string, options: RequestInit = {}, retry = true): Promise<T> {
+export async function request<T>(
+  path: string,
+  options: RequestInit = {},
+  retry = true,
+): Promise<T> {
+  const revision = getSessionRevision();
   const res = await fetch(`${API_BASE_URL}${path}`, {
     ...options,
     credentials: "include",
@@ -82,13 +105,29 @@ async function request<T>(path: string, options: RequestInit = {}, retry = true)
   }
 
   if (!res.ok) {
+    if (
+      ((res.status === 401 && !NO_REFRESH_RETRY.has(path)) ||
+        (res.status === 403 && path === "/auth/me")) &&
+      revision === getSessionRevision()
+    ) {
+      clearSession();
+    }
     const body = await res.json().catch(() => ({ detail: res.statusText }));
     const detail =
-      typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail ?? body);
+      typeof body.detail === "string"
+        ? body.detail
+        : JSON.stringify(body.detail ?? body);
     throw new ApiError(res.status, detail);
   }
 
-  return res.status === 204 ? (undefined as T) : res.json();
+  const body = res.status === 204 ? undefined : await res.json();
+  if (
+    typeof window !== "undefined" &&
+    ["/auth/login", "/auth/signup", "/auth/bootstrap"].includes(path)
+  ) {
+    setSessionUser(body as User);
+  }
+  return body as T;
 }
 
 export interface User {
@@ -133,13 +172,11 @@ export interface Job {
   salary: number | null;
   posted_month: number | null;
   required_skills?: string[];
-  /** Spark MLlib output, joined in by dbt — what the model thinks this role should pay
-   *  and how far the advertised salary sits from that. */
+  /** Optional comparison fields; current public feeds may leave these empty. */
   predicted_salary?: number | null;
   salary_vs_market?: number | null;
   pay_band?: string | null;
-  /** Provenance. `true` = a live posting fetched from a job board (Adzuna/Remotive) with
-   *  a `url` you can apply through; `false` = generated by the synthetic pipeline. */
+  /** Provenance: true for a posting fetched from a public job feed. */
   is_real?: boolean;
   source?: string | null;
   url?: string | null;
@@ -159,6 +196,16 @@ export interface Delegation {
 }
 
 export interface AgentAnswer {
+  conversation_id?: string;
+  trace_id?: string;
+  model?: string;
+  sources?: {
+    citation: string;
+    document_id: string;
+    title: string;
+    score: number;
+    excerpt: string;
+  }[];
   /** explicit = you named the agent · routed = planner picked ONE ·
    *  orchestrated = orchestrator combined SEVERAL */
   mode?: string;
@@ -235,17 +282,28 @@ export interface ActiveResume {
 export const api = {
   // ---- auth ----
   signup: (email: string, password: string) =>
-    request<User>("/auth/signup", { method: "POST", body: JSON.stringify({ email, password }) }),
+    request<User>("/auth/signup", {
+      method: "POST",
+      body: JSON.stringify({ email, password }),
+    }),
   login: (email: string, password: string) =>
-    request<User>("/auth/login", { method: "POST", body: JSON.stringify({ email, password }) }),
-  logout: () => request<void>("/auth/logout", { method: "POST" }),
-  me: () => request<User>("/auth/me"),
+    request<User>("/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ email, password }),
+    }),
+  logout: () =>
+    request<void>("/auth/logout", { method: "POST" }).finally(clearSession),
+  me: (force = false) => currentUser(() => request<User>("/auth/me"), force),
 
   // ---- profile ----
   // ---- notifications (the bell) ----
-  listNotifications: () => request<AppNotification[]>("/notifications?limit=30"),
+  listNotifications: () =>
+    request<AppNotification[]>("/notifications?limit=30"),
   unreadCount: () => request<{ unread: number }>("/notifications/unread-count"),
-  markAllRead: () => request<{ marked_read: number }>("/notifications/read-all", { method: "POST" }),
+  markAllRead: () =>
+    request<{ marked_read: number }>("/notifications/read-all", {
+      method: "POST",
+    }),
   markRead: (id: string) =>
     request<AppNotification>(`/notifications/${id}/read`, { method: "POST" }),
 
@@ -258,17 +316,25 @@ export const api = {
       suggestion: Partial<Record<keyof Profile, string | null>>;
     }>("/profile/from-resume", { method: "POST" }),
   updateProfile: (patch: Partial<Profile>) =>
-    request<Profile>("/profile", { method: "PATCH", body: JSON.stringify(patch) }),
+    request<Profile>("/profile", {
+      method: "PATCH",
+      body: JSON.stringify(patch),
+    }),
 
   // ---- jobs ----
-  searchJobs: (params: Record<string, string | number | boolean | undefined>) => {
+  searchJobs: (
+    params: Record<string, string | number | boolean | undefined>,
+  ) => {
     const query = new URLSearchParams();
     Object.entries(params).forEach(([k, v]) => {
       if (v !== undefined && v !== "" && v !== false) query.set(k, String(v));
     });
-    return request<{ total: number; limit: number; offset: number; jobs: Job[] }>(
-      `/jobs/search?${query}`
-    );
+    return request<{
+      total: number;
+      limit: number;
+      offset: number;
+      jobs: Job[];
+    }>(`/jobs/search?${query}`);
   },
   getJob: (postingId: string) => request<Job>(`/jobs/${postingId}`),
   jobFilters: () =>
@@ -286,33 +352,67 @@ export const api = {
   // ---- applications & Gmail ----
   listApplications: () => request<Application[]>("/applications"),
   createApplication: (body: {
-    company: string; role?: string; status?: string; resume_version?: string; posting_id?: string;
-  }) => request<Application>("/applications", { method: "POST", body: JSON.stringify(body) }),
-  updateApplication: (id: string, patch: { status?: string; role?: string; resume_version?: string }) =>
-    request<Application>(`/applications/${id}`, { method: "PATCH", body: JSON.stringify(patch) }),
-  funnel: () => request<FunnelResponse>("/applications/funnel"),
-  resumePerformance: () => request<ResumePerformance[]>("/applications/resume-performance"),
-  syncInbox: () => request<{ queued: boolean; task_id: string }>("/applications/sync-inbox", { method: "POST" }),
-  syncStatus: (taskId: string) => request<{ status: string; count?: number; error?: string }>(`/applications/sync-status/${taskId}`),
-  gmailStatus: () => request<GmailStatus>("/auth/google/status"),
-  gmailConnect: () => request<{ authorization_url: string }>("/auth/google/connect"),
-  gmailDisconnect: () =>
-    request<{ disconnected: boolean; note?: string }>("/auth/google/disconnect", {
-      method: "DELETE",
+    company: string;
+    role?: string;
+    status?: string;
+    resume_version?: string;
+    posting_id?: string;
+  }) =>
+    request<Application>("/applications", {
+      method: "POST",
+      body: JSON.stringify(body),
     }),
+  updateApplication: (
+    id: string,
+    patch: { status?: string; role?: string; resume_version?: string },
+  ) =>
+    request<Application>(`/applications/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(patch),
+    }),
+  funnel: () => request<FunnelResponse>("/applications/funnel"),
+  resumePerformance: () =>
+    request<ResumePerformance[]>("/applications/resume-performance"),
+  syncInbox: () =>
+    request<{ status: string; new_candidates: number; message: string }>(
+      "/applications/sync-inbox",
+      { method: "POST" },
+    ),
+  syncStatus: (taskId: string) =>
+    request<{ status: string; count?: number; error?: string }>(
+      `/applications/sync-status/${taskId}`,
+    ),
+  gmailStatus: () => request<GmailStatus>("/auth/google/status"),
+  gmailConnect: () =>
+    request<{ authorization_url: string }>("/auth/google/connect"),
+  gmailDisconnect: () =>
+    request<{ disconnected: boolean; note?: string }>(
+      "/auth/google/disconnect",
+      {
+        method: "DELETE",
+      },
+    ),
 
   // ---- resume ----
   getActiveResume: () => request<ActiveResume>("/resume/active"),
   listResumeVersions: () => request<ResumeVersion[]>("/resume/versions"),
-  saveResume: (content_text: string, content_latex: string | null, label?: string) =>
+  saveResume: (
+    content_text: string,
+    content_latex: string | null,
+    label?: string,
+  ) =>
     request<ResumeVersion>("/resume/save", {
       method: "POST",
       body: JSON.stringify({ content_text, content_latex, label }),
     }),
   activateResumeVersion: (id: string) =>
-    request<ResumeVersion>(`/resume/versions/${id}/activate`, { method: "POST" }),
+    request<ResumeVersion>(`/resume/versions/${id}/activate`, {
+      method: "POST",
+    }),
   deleteResumeVersion: (id: string) =>
-    request<{ deleted: boolean; label: string }>(`/resume/versions/${id}`, { method: "DELETE" }),
+    request<{ deleted: boolean; label: string }>(`/resume/versions/${id}`, {
+      method: "DELETE",
+    }),
 
   uploadResume: async (file: File): Promise<ResumeVersion> => {
     const form = new FormData();
@@ -329,36 +429,74 @@ export const api = {
     });
     if (!res.ok) {
       const body = await res.json().catch(() => ({ detail: res.statusText }));
-      throw new ApiError(res.status, typeof body.detail === "string" ? body.detail : "Upload failed");
+      throw new ApiError(
+        res.status,
+        typeof body.detail === "string" ? body.detail : "Upload failed",
+      );
     }
     return res.json();
   },
 
-  downloadResumeUrl: (fmt: "tex" | "txt" | "pdf") => `${API_BASE_URL}/resume/download?fmt=${fmt}`,
+  downloadResumeUrl: (fmt: "tex" | "txt" | "pdf") =>
+    `${API_BASE_URL}/resume/download?fmt=${fmt}`,
 
-  /** Fetch the compiled PDF as a blob URL for in-page preview.
-   *  A plain <iframe src="/resume/download?fmt=pdf"> would NOT work: the iframe request
-   *  is a top-level navigation the browser makes without our credentials:"include"
-   *  setting, so the auth cookie wouldn't be attached and the gateway would 401. Fetching
-   *  it ourselves and handing the iframe a blob: URL keeps the request authenticated. */
+  /** Fetch the PDF through the authenticated proxy and report API errors before
+   *  handing its blob URL to the in-page preview. */
   previewResumePdf: async (): Promise<string> => {
     const res = await rawFetch(`${API_BASE_URL}/resume/download?fmt=pdf`, {
       credentials: "include",
     });
     if (!res.ok) {
       const body = await res.json().catch(() => ({ detail: res.statusText }));
-      throw new ApiError(res.status, typeof body.detail === "string" ? body.detail : "Preview failed");
+      throw new ApiError(
+        res.status,
+        typeof body.detail === "string" ? body.detail : "Preview failed",
+      );
     }
     return URL.createObjectURL(await res.blob());
   },
 
   // ---- agents ----
   listAgents: () =>
-    request<Record<string, { description: string; tools: string[] }>>("/agents"),
-  ask: (message: string, agent?: string, mode: "auto" | "orchestrate" = "auto", mask_pii: boolean = false) =>
+    request<Record<string, { description: string; tools: string[] }>>(
+      "/agents",
+    ),
+  ask: (
+    message: string,
+    agent?: string,
+    mode: "auto" | "orchestrate" = "auto",
+    mask_pii: boolean = true,
+    model_id?: string,
+    document_ids?: string[],
+    retrieval_mode = "vector",
+    conversation_id?: string,
+  ) =>
     request<AgentAnswer>("/agents/ask", {
       method: "POST",
-      body: JSON.stringify({ message, agent: agent || null, mode, mask_pii }),
+      body: JSON.stringify({
+        message,
+        agent: agent || null,
+        mode,
+        mask_pii,
+        model_id: model_id || null,
+        document_ids,
+        retrieval_mode,
+        conversation_id,
+      }),
     }),
 };
 
+export async function uploadFile<T>(path: string, file: File): Promise<T> {
+  const body = new FormData();
+  body.append("file", file);
+  const res = await rawFetch(`${API_BASE_URL}${path}`, {
+    method: "POST",
+    credentials: "include",
+    body,
+  });
+  if (!res.ok) {
+    const error = await res.json().catch(() => ({}));
+    throw new ApiError(res.status, error.detail || "Upload failed");
+  }
+  return res.json();
+}

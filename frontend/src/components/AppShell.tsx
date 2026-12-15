@@ -1,243 +1,318 @@
 "use client";
-
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
-import { api, ApiError, User } from "@/lib/api";
-import NotificationBell from "@/components/NotificationBell";
+import { api, ApiError } from "@/lib/api";
+import {
+  getSessionSnapshot,
+  getServerSessionSnapshot,
+  subscribeSession,
+} from "@/lib/session";
+import NotificationBell from "./NotificationBell";
+import ThemeToggle from "./ThemeToggle";
+import Icon from "./Icon";
 
 const NAV = [
-  { href: "/dashboard", label: "Dashboard" },
-  { href: "/jobs", label: "Jobs" },
-  { href: "/resume", label: "Resume" },
-  { href: "/applications", label: "Applications" },
-  { href: "/analytics", label: "Analytics" },
-  { href: "/copilot", label: "Assistant" },
+  { href: "/dashboard", label: "Dashboard", icon: "grid" },
+  { href: "/copilot", label: "Assistant", icon: "chat" },
+  { href: "/documents", label: "Documents", icon: "file" },
+  { href: "/resume", label: "Resume", icon: "user" },
+  { href: "/jobs", label: "Job search", icon: "briefcase" },
+  { href: "/applications", label: "Applications", icon: "tracker" },
+  { href: "/analytics", label: "Analytics", icon: "chart" },
+];
+const TOOLS = [
+  { href: "/privacy", label: "Privacy lab", icon: "shield" },
+  { href: "/logs", label: "Activity", icon: "clock" },
+  { href: "/settings", label: "Connections", icon: "settings" },
 ];
 
-/**
- * Wraps every signed-in page: session check, nav, and the account menu.
- *
- * The session check here is a UX convenience only — real enforcement is server-side in
- * the gateway's AuthMiddleware. A client-side route guard can always be bypassed by
- * editing JS in the browser, so it must never be the only thing between a user and
- * someone else's data.
- */
 export default function AppShell({ children }: { children: React.ReactNode }) {
-  const router = useRouter();
-  const pathname = usePathname();
-  const [user, setUser] = useState<User | null>(null);
-  const [checking, setChecking] = useState(true);
-  const [unreachable, setUnreachable] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
+  const router = useRouter(),
+    pathname = usePathname();
+  const isChat = pathname === "/copilot";
+  const { user, expired } = useSyncExternalStore(
+    subscribeSession,
+    getSessionSnapshot,
+    getServerSessionSnapshot,
+  );
+  const [checking, setChecking] = useState(true),
+    [unreachable, setUnreachable] = useState(false);
+  const [collapsed, setCollapsed] = useState(false),
+    [mobile, setMobile] = useState(false),
+    [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
-
   useEffect(() => {
-    let cancelled = false;
-
-    /**
-     * Only a REAL auth failure may send someone to the login page.
-     *
-     * This used to be `.catch(() => router.push("/login"))`, which caught everything —
-     * including the backend being briefly unreachable. Restart auth-service, or lose wifi
-     * for two seconds, and you were bounced to login mid-task with a session that was
-     * still perfectly valid. Losing unsaved work to a transient blip is a much worse
-     * failure than showing a "reconnecting" message for a moment.
-     *
-     * 401/403 means the server looked at the token and rejected it — and by the time this
-     * throws, api.ts has ALREADY tried a silent refresh, so the session really is gone.
-     * A network error or a 5xx means we never got an answer, which says nothing about
-     * whether the user is signed in.
-     */
+    let cancelled = false,
+      running = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     async function check(attempt = 0) {
+      if (cancelled || running) return;
+      running = true;
       try {
-        const me = await api.me();
-        if (cancelled) return;
-        setUser(me);
-        setUnreachable(false);
-        setChecking(false);
-      } catch (err) {
-        if (cancelled) return;
-
-        if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
-          router.push("/login");
-          return;
+        await api.me();
+        if (!cancelled) {
+          setUnreachable(false);
+          setChecking(false);
         }
-
-        // Everything else is "couldn't reach the server". Back off and retry rather than
-        // destroying the session; a container restart is over in a few seconds.
-        if (attempt < 4) {
-          setUnreachable(true);
-          setTimeout(() => check(attempt + 1), 1000 * 2 ** attempt);
+      } catch (error) {
+        if (cancelled) return;
+        if (error instanceof ApiError && [401, 403].includes(error.status)) {
+          router.replace("/login");
           return;
         }
         setUnreachable(true);
-        setChecking(false);
+        if (attempt < 4)
+          timer = setTimeout(
+            () => {
+              timer = undefined;
+              void check(attempt + 1);
+            },
+            1000 * 2 ** attempt,
+          );
+        else setChecking(false);
+      } finally {
+        running = false;
       }
     }
-
-    check();
+    void check();
+    const focus = () => {
+      if (!timer) void check();
+    };
+    window.addEventListener("focus", focus);
     return () => {
       cancelled = true;
+      clearTimeout(timer);
+      window.removeEventListener("focus", focus);
     };
   }, [router]);
-
-  // Close the menu on an outside click or Escape — both expected of any dropdown, and
-  // their absence is immediately noticeable.
   useEffect(() => {
-    if (!menuOpen) return;
-    function onClick(e: MouseEvent) {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false);
+    if (expired && !user) router.replace("/login");
+  }, [expired, user, router]);
+  useEffect(() => {
+    function key(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setMobile(false);
+        setMenuOpen(false);
+      }
     }
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") setMenuOpen(false);
+    function outside(event: MouseEvent) {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node))
+        setMenuOpen(false);
     }
-    document.addEventListener("mousedown", onClick);
-    document.addEventListener("keydown", onKey);
+    document.addEventListener("keydown", key);
+    document.addEventListener("mousedown", outside);
     return () => {
-      document.removeEventListener("mousedown", onClick);
-      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("keydown", key);
+      document.removeEventListener("mousedown", outside);
     };
-  }, [menuOpen]);
-
-  async function handleLogout() {
-    await api.logout().catch(() => {});
-    router.push("/login");
-  }
-
-  if (checking) {
+  }, []);
+  if (checking && !user && !expired)
     return (
-      <div className="p-10 text-sm text-[var(--text-muted)]">
-        {unreachable ? "Reconnecting to the server…" : "Checking session…"}
+      <div className="grid min-h-screen place-items-center">
+        <p className="text-sm text-[var(--text-muted)]">
+          {unreachable
+            ? "Reconnecting to your workspace…"
+            : "Opening your workspace…"}
+        </p>
       </div>
     );
-  }
-
-  // Retries exhausted and still no answer. Say what actually happened — "please sign in"
-  // would be a lie, and the user would waste time re-entering a password that was never
-  // the problem.
-  if (!user && unreachable) {
+  if (!user && unreachable)
     return (
-      <div className="p-10">
-        <p className="text-sm font-medium text-[var(--text-primary)]">
-          Can&apos;t reach the server.
-        </p>
-        <p className="mt-1 text-sm text-[var(--text-muted)]">
-          You are still signed in — the backend isn&apos;t responding. It may be restarting.
+      <div className="m-auto max-w-sm p-8">
+        <h1 className="text-xl font-semibold">The workspace is unavailable</h1>
+        <p className="my-4 text-sm text-[var(--text-secondary)]">
+          We couldn’t verify your session because the server isn’t responding.
         </p>
         <button
+          className="rounded-xl border px-4 py-2"
           onClick={() => window.location.reload()}
-          className="mt-4 rounded border border-[var(--border-strong)] px-3 py-1.5 text-sm hover:bg-[var(--surface-page)] dark:hover:bg-zinc-800"
         >
           Try again
         </button>
       </div>
     );
+  if (!user) return null;
+  const current =
+    [...NAV, ...TOOLS, { href: "/profile", label: "Profile" }].find(
+      (item) => item.href === pathname,
+    )?.label || "Workspace";
+  function navItem(item: { href: string; label: string; icon: string }) {
+    const active = pathname === item.href;
+    return (
+      <Link
+        key={item.href}
+        href={item.href}
+        onClick={() => setMobile(false)}
+        title={collapsed ? item.label : undefined}
+        aria-current={active ? "page" : undefined}
+        className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-colors ${active ? "bg-[var(--surface-sunken)] font-semibold text-[var(--text-primary)]" : "text-[var(--text-secondary)] hover:bg-[var(--surface-sunken)]"}`}
+      >
+        <Icon
+          name={item.icon}
+          className={active ? "shrink-0 text-[var(--accent)]" : "shrink-0"}
+        />
+        <span className={collapsed ? "lg:hidden" : ""}>{item.label}</span>
+        {active && (
+          <span
+            className={`ml-auto h-1.5 w-1.5 rounded-full bg-[var(--accent)] ${collapsed ? "lg:hidden" : ""}`}
+          />
+        )}
+      </Link>
+    );
   }
-
-  if (!user) return null; // redirect already in flight
-
-  const initial = user.email[0]?.toUpperCase() ?? "?";
-
   return (
-    <div className="min-h-screen bg-[var(--surface-page)]">
-      <header className="sticky top-0 z-20 border-b border-[var(--border-subtle)] bg-[var(--surface-card)]">
-        <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-4 px-6 py-3">
-          <div className="flex items-center gap-6">
-            <Link href="/dashboard" className="font-semibold tracking-tight">
-              CareerLens
-            </Link>
-            <nav className="hidden gap-1 md:flex">
-              {NAV.map((item) => (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={`rounded px-3 py-1.5 text-sm transition-colors ${
-                    pathname === item.href
-                      ? "bg-zinc-900 text-white dark:bg-[var(--surface-card)] dark:text-[var(--text-primary)]"
-                      : "text-[var(--text-secondary)] hover:bg-[var(--surface-sunken)] dark:hover:bg-zinc-800"
-                  }`}
-                >
-                  {item.label}
-                </Link>
-              ))}
-            </nav>
-          </div>
-
-          <div className="flex items-center gap-1">
-          {/* Bell sits immediately left of the avatar — the conventional place, and where
-              people look for it without being told. */}
-          <NotificationBell />
-
-          {/* account menu — an avatar rather than a raw email string, which was both
-              cluttered and leaked the address to anyone glancing at the screen */}
-          <div className="relative" ref={menuRef}>
-            <button
-              onClick={() => setMenuOpen((v) => !v)}
-              aria-haspopup="menu"
-              aria-expanded={menuOpen}
-              aria-label="Account menu"
-              className="flex h-9 w-9 items-center justify-center rounded-full bg-zinc-900 text-sm font-medium text-white transition hover:opacity-90 dark:bg-[var(--surface-card)] dark:text-[var(--text-primary)]"
-            >
-              {initial}
-            </button>
-
-            {menuOpen && (
-              <div
-                role="menu"
-                className="absolute right-0 mt-2 w-56 overflow-hidden rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] shadow-lg"
-              >
-                <div className="border-b border-[var(--border-subtle)] px-4 py-3">
-                  <div className="truncate text-sm font-medium">{user.email}</div>
-                  <div className="mt-0.5 text-xs text-[var(--text-muted)]">{user.role}</div>
-                </div>
-
-                <Link
-                  href="/profile"
-                  onClick={() => setMenuOpen(false)}
-                  className="block px-4 py-2 text-sm hover:bg-[var(--surface-page)] dark:hover:bg-zinc-800"
-                >
-                  Profile & preferences
-                </Link>
-                <Link
-                  href="/resume"
-                  onClick={() => setMenuOpen(false)}
-                  className="block px-4 py-2 text-sm hover:bg-[var(--surface-page)] dark:hover:bg-zinc-800"
-                >
-                  My resume
-                </Link>
-
-                <button
-                  onClick={handleLogout}
-                  className="w-full border-t border-[var(--border-subtle)] px-4 py-2 text-left text-sm text-red-600 hover:bg-[var(--surface-page)] dark:hover:bg-zinc-800"
-                >
-                  Log out
-                </button>
-              </div>
-            )}
-          </div>
-          </div>
+    <div
+      className={`${isChat ? "h-dvh overflow-hidden" : "min-h-screen"} bg-[var(--surface-page)]`}
+    >
+      {mobile && (
+        <button
+          aria-label="Close navigation"
+          onClick={() => setMobile(false)}
+          className="fixed inset-0 z-30 bg-black/50 lg:hidden"
+        />
+      )}
+      <aside
+        aria-label="Workspace navigation"
+        className={`fixed inset-y-0 left-0 z-40 flex w-60 flex-col border-r border-[var(--border-subtle)] bg-[var(--surface-sidebar)] p-3 transition-[width,transform] duration-200 ${mobile ? "visible translate-x-0" : "invisible -translate-x-full lg:visible lg:translate-x-0"} ${collapsed ? "lg:w-[76px]" : "lg:w-60"}`}
+      >
+        <Link
+          href="/dashboard"
+          className="mb-7 flex h-12 items-center gap-3 px-3 font-semibold tracking-tight"
+        >
+          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-[var(--accent)] text-[var(--accent-text)]">
+            <Icon name="spark" size={19} />
+          </span>
+          <span className={collapsed ? "lg:hidden" : ""}>
+            CareerLens
+            <span className="mt-0.5 block text-[10px] font-normal tracking-wide text-[var(--text-muted)]">
+              YOUR PRIVATE WORKSPACE
+            </span>
+          </span>
+        </Link>
+        <div className="flex-1 overflow-y-auto">
+          <p
+            className={`mb-2 px-3 text-[10px] font-semibold uppercase tracking-[.16em] text-[var(--text-muted)] ${collapsed ? "lg:invisible" : ""}`}
+          >
+            Workspace
+          </p>
+          <nav className="space-y-1">{NAV.map(navItem)}</nav>
+          <p
+            className={`mb-2 mt-7 px-3 text-[10px] font-semibold uppercase tracking-[.16em] text-[var(--text-muted)] ${collapsed ? "lg:invisible" : ""}`}
+          >
+            Tools & connections
+          </p>
+          <nav className="space-y-1">{TOOLS.map(navItem)}</nav>
         </div>
-
-        {/* nav wraps to a second row on small screens instead of overflowing */}
-        <nav className="flex gap-1 overflow-x-auto border-t border-[var(--border-subtle)] px-6 py-2 md:hidden">
-          {NAV.map((item) => (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={`whitespace-nowrap rounded px-3 py-1.5 text-sm ${
-                pathname === item.href
-                  ? "bg-zinc-900 text-white dark:bg-[var(--surface-card)] dark:text-[var(--text-primary)]"
-                  : "text-[var(--text-secondary)]"
-              }`}
+        <div className="mt-4 border-t border-[var(--border-subtle)] pt-3">
+          <ThemeToggle compact={collapsed} />
+          <Link
+            href="/profile"
+            className="mt-2 flex items-center gap-3 rounded-xl px-3 py-3 hover:bg-[var(--surface-sunken)]"
+          >
+            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-[var(--border-strong)] text-xs font-semibold">
+              {user.email[0]?.toUpperCase()}
+            </span>
+            <span className={`min-w-0 ${collapsed ? "lg:hidden" : ""}`}>
+              <span className="block truncate text-xs font-medium">
+                {user.email}
+              </span>
+              <span className="mt-1 block text-[10px] text-[var(--text-muted)]">
+                {user.role === "superadmin"
+                  ? "Workspace owner"
+                  : "Personal account"}
+              </span>
+            </span>
+          </Link>
+        </div>
+      </aside>
+      <div
+        className={`${isChat ? "flex h-full min-h-0 min-w-0 flex-col" : ""} transition-[margin] duration-200 ${collapsed ? "lg:ml-[76px]" : "lg:ml-60"}`}
+      >
+        <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--surface-page)]/95 px-5 backdrop-blur sm:px-8">
+          <div className="flex items-center gap-4">
+            <button
+              type="button"
+              aria-label="Toggle navigation"
+              aria-expanded={mobile}
+              onClick={() => setMobile((v) => !v)}
+              className="rounded-lg p-1.5 text-[var(--text-secondary)] hover:bg-[var(--surface-sunken)] lg:hidden"
             >
-              {item.label}
+              <Icon name="panel" />
+            </button>
+            <button
+              type="button"
+              aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+              aria-expanded={!collapsed}
+              onClick={() => setCollapsed((v) => !v)}
+              className="hidden rounded-lg p-1.5 text-[var(--text-secondary)] hover:bg-[var(--surface-sunken)] lg:block"
+            >
+              <Icon name="panel" />
+            </button>
+            <span className="h-5 w-px bg-[var(--border-subtle)]" />
+            <span className="text-sm font-medium">{current}</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <Link
+              href="/privacy"
+              className="mr-2 hidden items-center gap-1.5 text-xs text-[var(--text-muted)] sm:flex"
+            >
+              <Icon name="shield" size={14} />
+              Privacy controls
             </Link>
-          ))}
-        </nav>
-      </header>
-
-      <main className="mx-auto max-w-[1600px] px-6 py-8">{children}</main>
+            <NotificationBell />
+            <div className="relative" ref={menuRef}>
+              <button
+                aria-label="Account menu"
+                aria-haspopup="menu"
+                aria-expanded={menuOpen}
+                onClick={() => setMenuOpen((v) => !v)}
+                className="grid h-8 w-8 place-items-center rounded-full bg-[var(--surface-sunken)] text-xs font-semibold"
+              >
+                {user.email[0]?.toUpperCase()}
+              </button>
+              {menuOpen && (
+                <div
+                  role="menu"
+                  className="absolute right-0 mt-3 w-60 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-2 shadow-xl"
+                >
+                  <p className="truncate px-3 py-2 text-xs text-[var(--text-muted)]">
+                    {user.email}
+                  </p>
+                  {[
+                    ["/profile", "Profile & preferences"],
+                    ["/settings", "Connections & settings"],
+                    ["/logs", "Activity & feedback"],
+                  ].map(([href, label]) => (
+                    <Link
+                      key={href}
+                      href={href}
+                      onClick={() => setMenuOpen(false)}
+                      className="block rounded-lg px-3 py-2 text-sm hover:bg-[var(--surface-sunken)]"
+                    >
+                      {label}
+                    </Link>
+                  ))}
+                  <button
+                    className="mt-1 w-full rounded-lg border-t border-[var(--border-subtle)] px-3 py-2 text-left text-sm text-red-500"
+                    onClick={async () => {
+                      await api.logout().catch(() => {});
+                      router.push("/login");
+                    }}
+                  >
+                    Log out
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </header>
+        <main
+          className={`mx-auto w-full max-w-[1440px] px-5 sm:px-8 ${isChat ? "flex min-h-0 flex-1 flex-col overflow-hidden py-4" : "py-8 lg:py-10"}`}
+        >
+          {children}
+        </main>
+      </div>
     </div>
   );
 }

@@ -1,0 +1,32 @@
+{
+  "app_name": "private-masker",
+  "app_id": "ap-AsybmPjBTaO1xntcXHWoAK",
+  "version": 1,
+  "state": "deployed",
+  "dashboard_url": "https://modal.com/apps/harishvijay20042004/main/deployed/private-masker",
+  "function_name": "mask_text",
+  "function_id": "fu-GQIepidNV0sq8q1lfWZd82",
+  "authenticated_sdk_call_verified": true,
+  "cold_call_seconds": 42.795,
+  "cpu_physical_cores": 2,
+  "memory_mib": 8192,
+  "gpu": null,
+  "min_containers": 0,
+  "buffer_containers": 0,
+  "max_containers": 1,
+  "scaledown_window_seconds": 2,
+  "last_verified_containers": 0,
+  "last_verified_running_inputs": 0,
+  "last_verified_backlog": 0,
+  "public_http_endpoint_created": false,
+  "model_sha256": "13f99dceb9939ca384c93b997fca9462baf2e4702dafae32fb424ea95edb626e",
+  "billing_summary_snapshot": {
+    "scope": "workspace month to date, including earlier tests; not a per-call charge",
+    "metered_cost_usd": "0.01000000",
+    "credit_adjustment_usd": "-0.01000000",
+    "billed_cost_usd": "0.00000000",
+    "volumes_metered_usd": "0.00000000",
+    "note": "Usage and billing can update after a delay."
+  },
+  "quality_limitation": "The synthetic example still leaves the first person-name occurrence visible. Alias reconstruction is not implemented."
+}

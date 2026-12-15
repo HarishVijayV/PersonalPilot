@@ -1,0 +1,20 @@
+{
+  "https://careerlens-workspace-hv.vercel.app": {
+    "landing": "/login",
+    "health_status": 200,
+    "database": "postgresql",
+    "owner_setup": {
+      "needs_setup": true,
+      "registration_open": true
+    }
+  },
+  "http://localhost:3000": {
+    "landing": "/login",
+    "health_status": 200,
+    "database": "sqlite",
+    "owner_setup": {
+      "needs_setup": true,
+      "registration_open": true
+    }
+  }
+}

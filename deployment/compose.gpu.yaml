@@ -1,0 +1,8 @@
+services:
+  mask-bridge:
+    build:
+      args:
+        LLAMA_IMAGE: ghcr.io/ggml-org/llama.cpp:server-cuda
+    gpus: all
+    environment:
+      MASKER_GPU_LAYERS: "999"

@@ -1,0 +1,22 @@
+{
+  "model_source": "workspace:personal-info-masker/pii-masking-Q4_K_M.gguf",
+  "model_sha256": "13f99dceb9939ca384c93b997fca9462baf2e4702dafae32fb424ea95edb626e",
+  "private_volume": "private-masker-smoke-weights",
+  "upload_verified": true,
+  "remote_sha256_verified": true,
+  "cpu_execution_verified": true,
+  "gpu_execution_verified": false,
+  "gpu_block_reason": "Modal requires a payment method for T4 GPU functions.",
+  "cpu_app_id": "ap-ufnCL4iPhO7QYVQkPjZogO",
+  "last_observed_cpu_app_state": "stopped",
+  "last_observed_cpu_task_count": 0,
+  "model_process_stopped": true,
+  "final_zero_container_check": "confirmed by app list before deploying the reusable CPU service",
+  "last_reported_billed_cost_usd": "0",
+  "billing_caveat": "Updated month-to-date metered usage is $0.01, covered by credit with $0 billed; see deployment_status.json. Billing can update after a delay.",
+  "masking_quality_check_passed": false,
+  "quality_issue": "First occurrence of Maya Patel remained visible; the repeated occurrence was masked.",
+  "public_http_endpoint_created": false,
+  "reusable_service_deployed": true,
+  "service_status_file": "deployment_status.json"
+}

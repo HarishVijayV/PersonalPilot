@@ -1,0 +1,12 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "fastapi",
+  "buildCommand": "python build_assets.py --bundle",
+  "functions": {
+    "main.py": {
+      "maxDuration": 300,
+      "includeFiles": "{embedding_assets/**,ocr_assets/**}",
+      "excludeFiles": "{tests/**,data/**,.venv/**,.venv312/**,__pycache__/**,**/__pycache__/**,live_probe.py,requirements-dev.txt}"
+    }
+  }
+}
