@@ -11,7 +11,7 @@ if ($Stop) {
         $expectedExe = Join-Path $taskRoot 'deployment/local-tools/cloudflared.exe'
         if ($priorProcess -and $priorProcess.Path -eq $expectedExe) { Stop-Process -Id $priorProcess.Id }
     }
-    Write-Host 'CareerLens local containers stopped. Your saved local data was kept.'
+    Write-Host 'PersonalPilot local containers stopped. Your saved local data was kept.'
     exit $LASTEXITCODE
 }
 if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { throw 'Install Docker Desktop first, then run this file again.' }
@@ -55,7 +55,7 @@ New-Item -ItemType Directory -Path $cacheDir -Force | Out-Null
 $cloudflared = Join-Path $cacheDir 'cloudflared.exe'
 if (-not (Test-Path -LiteralPath $cloudflared)) {
     Write-Host 'Downloading the official Cloudflare tunnel client...'
-    $release = Invoke-RestMethod -Uri 'https://api.github.com/repos/cloudflare/cloudflared/releases/latest' -Headers @{'User-Agent'='CareerLens-local-setup'}
+    $release = Invoke-RestMethod -Uri 'https://api.github.com/repos/cloudflare/cloudflared/releases/latest' -Headers @{'User-Agent'='PersonalPilot-local-setup'}
     $asset = $release.assets | Where-Object { $_.name -eq 'cloudflared-windows-amd64.exe' } | Select-Object -First 1
     if (-not $asset -or $asset.digest -notmatch '^sha256:[a-fA-F0-9]{64}$') { throw 'Cannot verify the tunnel download. Install cloudflared from Cloudflare and put cloudflared.exe in deployment/local-tools.' }
     Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $cloudflared -UseBasicParsing

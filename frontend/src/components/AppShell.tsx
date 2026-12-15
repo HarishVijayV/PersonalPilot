@@ -184,7 +184,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             <Icon name="spark" size={19} />
           </span>
           <span className={collapsed ? "lg:hidden" : ""}>
-            CareerLens
+            PersonalPilot
             <span className="mt-0.5 block text-[10px] font-normal tracking-wide text-[var(--text-muted)]">
               YOUR PRIVATE WORKSPACE
             </span>

@@ -10,6 +10,12 @@ os.environ.update(
     APP_ENV="test",
     COOKIE_SECURE="false",
     FRONTEND_URL="http://localhost:3000",
+    GOOGLE_CLIENT_ID="",
+    GOOGLE_CLIENT_SECRET="",
+    FIREWORKS_API_KEY="",
+    OPENAI_API_KEY="",
+    MASKING_API_URL="",
+    MASKING_API_TOKEN="",
 )
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 

@@ -1,4 +1,4 @@
-# CareerLens: demo and interview map
+# PersonalPilot: demo and interview map
 
 ## The problem and a credible pitch
 
@@ -13,8 +13,8 @@ The personal use case is comparing a job with a resume and interview notes, prep
 3. **Assistant:** choose **AI model** above the chat. Ask “What is the retention period in my policy? Cite the evidence.” Open its source and tool-call details. Ask a follow-up to show conversation context.
 4. **Resume draft:** choose this task in the chat or open Resume. Show that a proposed version does not replace the active version without approval.
 5. **Privacy lab:** use the synthetic contact example. Run Qwen masking, review the result and run the protected workflow. Replay **How it works** using the completed trace. An illustration is explicitly labelled; replay itself makes no API calls.
-6. **Connections:** show owner-only provider catalogue/test controls and user-owned MCP keys. Every signed-in user can select an owner-tested model in Assistant, Resume and Privacy Lab.
-   The AI models panel is visible to personal accounts too. It explains that adding keys and opening the full provider catalogue requires the workspace owner account. The chat toolbar and composer stay fixed within the viewport; only the conversation region scrolls, and the prompt grows with its text rather than manual resizing.
+6. **Connections:** open **AI models → Browse available models**. Every signed-in user can refresh the live Fireworks/OpenAI catalogue, search models, and **Test & use this model**. Test success saves a selectable configuration and this browser's user-specific choice without changing workspace primary/backup defaults. MCP keys remain user-owned.
+   The shared catalogue uses the configured server-side key without revealing it. Tests re-check availability, validate both a short chat and a synthetic tool call, and have a persistent limit of 10 attempts per user per UTC day. Key editing and shared primary/backup activation remain owner-only. The chat toolbar and composer stay fixed within the viewport; only the conversation region scrolls, and the prompt grows with its text rather than manual resizing.
 
 Optional: after real Google consent succeeds, demonstrate Drive import and Gmail **Sync inbox → review suggestion → approve**. A Google login alone grants neither mailbox nor file access.
 
@@ -39,7 +39,7 @@ flowchart TD
 
 | Feature | UI → endpoint | Python implementation |
 |---|---|---|
-| Dashboard | `GET /api/workspace/summary` | `routers/workspace.py`: user-scoped counts, 84 UTC activity days; no profile creation |
+| Dashboard | `GET /api/workspace/summary` | `routers/workspace.py`: user-scoped counts, 182 UTC activity days in a full-width 26-week grid; no profile creation |
 | Google sign-in | `GET /api/auth/google/signin` → existing `/api/drive/callback` | `routers/google_login.py`: browser-bound state, PKCE, signed ID-token verification, nonce/audience/issuer/expiry checks |
 | Link existing account | Connections → `POST /api/auth/google/link` | Authenticated linking; same verified email; preserves existing user ID and role; no automatic merge by email |
 | Upload / review / index | `/api/documents/upload`, `/{id}/approve`, `/{id}/index` | `routers/documents.py`, `services/privacy.py`, `services/rag.py` |
@@ -47,7 +47,7 @@ flowchart TD
 | Chat | `POST /api/agents/ask` | `routers/assistant.py` → `services/llm.py` → `services/tools.py` |
 | Continue chat | `/api/conversations`, `/{id}` and `conversation_id` on ask | Encrypted `AssistantConversation`; owner checks and optimistic revision check |
 | Masking demo | `POST /api/privacy/preview`, `/workflow` | `routers/lab.py`, `services/masking.py`, `services/privacy_workflow.py` |
-| Model choice / tests | `/api/settings/llm`, `/catalogue`, `/{id}/test` | `routers/settings.py`, `services/llm.py`; keys stay server-side |
+| Model choice / tests | `GET /api/settings/llm`, `GET /catalogue`, `POST /test-selection`; owner credentials use `POST /catalogue`, `/{id}/test` | `routers/settings.py`, `services/llm.py`; keys stay server-side |
 | Gmail review | `/api/applications/sync-inbox`, `/inbox-candidates/{id}/review` | `routers/inbox.py`; on-demand read, rules, explicit approval, SQL events |
 | MCP | `/api/mcp` | `mcp_server.py`; real stateless MCP transport and hashed per-user bearer keys |
 

@@ -17,7 +17,7 @@ from app.services.privacy import AliasRegistry
 from app.services.tools import run_tool
 
 mcp = FastMCP(
-    "CareerLens reviewed knowledge",
+    "PersonalPilot reviewed knowledge",
     stateless_http=True,
     json_response=True,
     streamable_http_path="/",

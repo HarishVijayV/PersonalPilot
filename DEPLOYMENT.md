@@ -7,7 +7,7 @@
 - Masker: Modal app `private-masker`, private GGUF Volume; HTTP bridge requires a server-only bearer token.
 - Embeddings: public BGE-small weights bundled into FastAPI; no HF inference API receives documents/questions.
 
-Source repository: [HarishVijayV/ElectronAPP_CareerLens](https://github.com/HarishVijayV/ElectronAPP_CareerLens). Both services were initially deployed through the CLI. For Git-based automatic deployment, connect that same repository to both existing projects:
+Source repository: [HarishVijayV/PersonalPilot](https://github.com/HarishVijayV/PersonalPilot). Both services were initially deployed through the CLI. The PersonalPilot migration keeps the established production URLs and Google callback so existing login and connected-account configuration remains valid. For Git-based automatic deployment, connect that same repository to both existing projects:
 
 | Vercel project | Root directory | Framework | Production branch |
 |---|---|---|---|
@@ -41,10 +41,10 @@ The Vercel upload uses lossless `.xz` archives and excludes duplicate uncompress
 ## Local start and hosted model fallback
 
 ```powershell
-.\start-careerlens.bat
-.\start-careerlens.bat -Cpu
-.\start-careerlens.bat -NoTunnel
-.\start-careerlens.bat -Stop
+.\start-personalpilot.bat
+.\start-personalpilot.bat -Cpu
+.\start-personalpilot.bat -NoTunnel
+.\start-personalpilot.bat -Stop
 ```
 
 The launcher starts Docker Desktop if needed, prepares private local configuration and builds the website, API and model bridge. A one-time container copies and verifies the existing GGUF into a Linux Docker volume; this avoids repeatedly reading a multi-GB Windows bind mount. It downloads the official Cloudflare client with its published SHA256 check, then signs registration of the current tunnel URL with a scoped HMAC key.

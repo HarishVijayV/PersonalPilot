@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { request } from "@/lib/api";
+import Link from "next/link";
 
 export const input =
   "w-full rounded-lg border border-[var(--border-strong)] bg-[var(--surface-card)] px-3 py-2 text-sm text-[var(--text-primary)]";
@@ -56,31 +57,62 @@ export function ModelSelector({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   useEffect(() => {
-    request<{ user_id: string; configurations: ModelConfig[] }>("/settings/llm")
-      .then((r) => {
-        const approved = r.configurations.filter(
-          (c) => c.tested_at && c.tool_test_passed,
-        );
-        setModels(approved);
-        const key = `careerlens:model:${r.user_id}`;
-        setPreferenceKey(key);
-        try {
-          const saved = window.localStorage.getItem(key);
-          if (saved && approved.some((model) => model.id === saved))
-            onChange(saved);
-          else window.localStorage.removeItem(key);
-        } catch {
-          /* Browser storage may be disabled. Selection still works. */
-        }
-      })
-      .catch((e) => setError(e.message))
-      .finally(() => setLoading(false));
+    let active = true;
+    let revision = 0;
+    const load = () => {
+      const current = ++revision;
+      setLoading(true);
+      setError("");
+      request<{ user_id: string; configurations: ModelConfig[] }>(
+        "/settings/llm",
+      )
+        .then((r) => {
+          if (!active || current !== revision) return;
+          const approved = r.configurations.filter(
+            (c) => c.tested_at && c.tool_test_passed,
+          );
+          setModels(approved);
+          const key = `careerlens:model:${r.user_id}`;
+          setPreferenceKey(key);
+          try {
+            const saved = window.localStorage.getItem(key);
+            if (saved && approved.some((model) => model.id === saved))
+              onChange(saved);
+            else {
+              window.localStorage.removeItem(key);
+              onChange("");
+            }
+          } catch {
+            /* Browser storage may be disabled. Selection still works. */
+          }
+        })
+        .catch((e) => {
+          if (active && current === revision) setError(e.message);
+        })
+        .finally(() => {
+          if (active && current === revision) setLoading(false);
+        });
+    };
+    load();
+    window.addEventListener("careerlens:models-updated", load);
+    return () => {
+      active = false;
+      window.removeEventListener("careerlens:models-updated", load);
+    };
   }, [onChange]);
   const primary = models.find((m) => m.is_primary);
   if (error) return <p className="text-xs text-red-600">{error}</p>;
   return (
     <label className="flex w-full min-w-0 flex-col gap-1.5 text-xs font-medium text-[var(--text-secondary)] sm:w-72">
-      AI model
+      <span className="flex items-center justify-between gap-3">
+        AI model
+        <Link
+          href="/settings#ai-models"
+          className="text-[var(--accent)] underline underline-offset-2"
+        >
+          Browse live models
+        </Link>
+      </span>
       <select
         aria-label="Tested model"
         disabled={loading || !models.length}
@@ -114,7 +146,7 @@ export function ModelSelector({
       </select>
       {!loading && !models.length && (
         <span className="max-w-64 text-[10px] leading-4 text-[var(--text-muted)]">
-          Ask the workspace owner to test a provider model in Connections.
+          Open Connections to browse and test a provider model.
         </span>
       )}
     </label>

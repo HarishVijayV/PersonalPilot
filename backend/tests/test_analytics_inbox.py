@@ -276,8 +276,13 @@ def test_inbox_suggests_existing_application_and_preserves_received_date(
         assert event.status == "assessment" and event.occurred_at.day == 2
     # Same OAuth application, separate least-privilege grants, with the connected account suggested.
     from urllib.parse import parse_qs, urlsplit
+    from app.core.config import settings
 
-    auth = client.get("/api/drive/connect").json()["authorization_url"]
+    monkeypatch.setattr(settings, "google_client_id", "test-oauth-client")
+    monkeypatch.setattr(settings, "google_client_secret", "test-oauth-secret")
+    connected = client.get("/api/drive/connect")
+    assert connected.status_code == 200, connected.text
+    auth = connected.json()["authorization_url"]
     params = parse_qs(urlsplit(auth).query)
     assert params["login_hint"] == ["demo@example.com"]
     assert "drive.file" in params["scope"][0] and "gmail" not in params["scope"][0]

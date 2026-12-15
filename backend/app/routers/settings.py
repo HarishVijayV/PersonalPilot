@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.crypto import encrypt, decrypt
+from app.core.usage import reserve
 from app.db import get_db
 from app.deps import get_current_claims, require_owner
 from app.services import llm
@@ -98,6 +99,97 @@ def resolve_key(payload, db):
     if row and row.provider == payload.provider:
         return decrypt(row.encrypted_key)
     return llm.configured_key(payload.provider)
+
+
+def shared_provider_key(db, provider):
+    if provider not in llm.PROVIDERS:
+        raise HTTPException(400, "Unsupported provider")
+    row = (
+        db.query(LLMConfiguration)
+        .filter(
+            LLMConfiguration.provider == provider,
+            LLMConfiguration.tool_test_passed.is_(True),
+            LLMConfiguration.tested_at.is_not(None),
+        )
+        .order_by(
+            LLMConfiguration.is_primary.desc(), LLMConfiguration.created_at.desc()
+        )
+        .first()
+    )
+    key = decrypt(row.encrypted_key) if row else llm.configured_key(provider)
+    if not key:
+        raise HTTPException(
+            409, "The workspace owner needs to configure this provider key first"
+        )
+    return key
+
+
+@router.get("/llm/catalogue")
+async def shared_models(
+    provider: str = "fireworks",
+    claims=Depends(get_current_claims),
+    db: Session = Depends(get_db),
+):
+    key = shared_provider_key(db, provider)
+    reserve(claims["sub"], "model catalogue refreshes", 50)
+    return {
+        "models": await llm.catalogue(provider, key),
+        "note": "Listed models still need a connection test. Provider credits and quotas apply.",
+    }
+
+
+class ModelSelectionRequest(BaseModel):
+    model_config = {"extra": "forbid"}
+    provider: str = "fireworks"
+    model: str = Field(min_length=1, max_length=200)
+
+
+@router.post("/llm/test-selection")
+async def test_selection(
+    payload: ModelSelectionRequest,
+    claims=Depends(get_current_claims),
+    db: Session = Depends(get_db),
+):
+    key = shared_provider_key(db, payload.provider)
+    reserve(claims["sub"], "model tests", 10)
+    available = await llm.catalogue(payload.provider, key)
+    selected = next(
+        (model for model in available if model["id"] == payload.model), None
+    )
+    if not selected:
+        raise HTTPException(
+            409,
+            "This model is no longer listed. Refresh available models and choose another.",
+        )
+    candidate = LLMConfiguration(
+        name=(selected.get("label") or payload.model.split("/")[-1])[:80],
+        provider=payload.provider,
+        model=payload.model,
+        encrypted_key=encrypt(key),
+        key_fingerprint=llm.key_fingerprint(key),
+    )
+    # Validate a temporary candidate. A failed user test must not invalidate an
+    # existing shared model or change the owner's primary/backup configuration.
+    await llm.test_configuration(candidate)
+    row = (
+        db.query(LLMConfiguration)
+        .filter(
+            LLMConfiguration.provider == payload.provider,
+            LLMConfiguration.model == payload.model,
+            LLMConfiguration.key_fingerprint == candidate.key_fingerprint,
+        )
+        .order_by(LLMConfiguration.is_primary.desc(), LLMConfiguration.created_at)
+        .first()
+    )
+    if row:
+        row.tested_at = candidate.tested_at
+        row.tool_test_passed = candidate.tool_test_passed
+        row.last_error = None
+    else:
+        row = candidate
+        db.add(row)
+    db.commit()
+    return llm.public_config(row)
 
 
 @router.post("/llm/catalogue")

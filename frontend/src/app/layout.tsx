@@ -13,7 +13,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "CareerLens",
+  title: "PersonalPilot",
   description:
     "Documents, resume and job search with evidence, reviewed privacy and controlled AI tools",
 };

@@ -132,7 +132,7 @@ Use [the code-flow guide](BUILD_AND_INTERVIEW_GUIDE.md) to open the relevant fil
     The backend verifies the token and reloads the active user’s role from SQL. UI hiding is convenience; spoofed user/role headers do not grant access.
 
 44. **How are provider models configured?**
-    The owner lists the live catalogue, stores keys encrypted and tests chat/tool calling. All signed-in users may choose a tested configuration; only the owner changes keys or shared primary/backup settings. Availability does not guarantee free credits.
+    Every signed-in user can browse the live catalogue, test chat/tool calling and choose a model. The backend uses an encrypted/shared provider key, checks current availability and limits tests to 10 per user per UTC day. A failed user test does not invalidate the workspace primary. Only the owner changes keys or shared primary/backup settings. Availability does not guarantee free credits.
 
 45. **How does Google authorization work?**
     Identity login verifies Google's signed ID token, issuer, audience, nonce and expiry, using browser-bound state and PKCE. Existing password accounts link explicitly while signed in. Drive uses `drive.file`; Gmail uses a separate read-only grant and separate encrypted credential storage. Signing in does not grant either data permission automatically.

@@ -1,4 +1,4 @@
-# CareerLens Workspace — understand the project
+# PersonalPilot Workspace — understand the project
 
 Read this once, then open the linked code. [50 interview questions](INTERVIEW_50.md) is a separate revision sheet.
 For the current sidebar/chat demo, Google login and precise mapping lifetimes, start with [Demo and wiring](DEMO_AND_WIRING.md).
@@ -30,7 +30,7 @@ flowchart TD
 | Embeddings | BGE-small-en-v1.5, 384 dimensions; ~64 MiB bundled with FastAPI | Turn text into retrieval vectors; documents/questions are not sent to HF inference |
 | Image text extraction | RapidOCR / PP-OCRv4, about 12.4 MiB of public ONNX weights bundled with FastAPI | Extract printed English text from PNG/JPEG/WebP; review/correct text before masking and RAG; no raw image reasoning |
 | Masking | Supplied Q4_K_M GGUF, ~2.8 GB; private Modal Volume or laptop | Propose sensitive-text replacements; requires validation and review |
-| Reasoning | Any user can select an owner-tested Fireworks/OpenAI configuration | Plan approved tool calls and compose answers from masked context |
+| Reasoning | Any signed-in user can browse, test and select a Fireworks/OpenAI model | Plan approved tool calls and compose answers from masked context |
 
 Downloading public weights is different from sending text to an inference API. Vectors are still private data. The local GGUF and the separately described HF GGUF have different hashes; do not describe them as identical artifacts.
 
@@ -79,7 +79,8 @@ All paths below start with `/api`. OpenAPI lists the complete schema at the back
 | Explore analytics / CSV | `GET /analytics/dashboard`, `/analytics/export` | `analytics.py:dashboard`, `export` | Parameterized SQL filters, distinct event counts, cohorts, Wilson intervals and user-scoped CSV |
 | Retained structured tracker-draft endpoint | `POST /privacy/contact-demo` | `lab.py:contact_demo` → tested LLM → alias validation | Own application; encrypted review proposal; separate from the current free-text lab |
 | Approve follow-up draft | `POST /privacy/proposals/{id}/commit` | `lab.py:commit_proposal` | Idempotent tracker event; does not send email |
-| List / test / activate LLM | `/settings/llm/catalogue`, `/{id}/test`, `/{id}/activate` | `settings.py` → `llm.py` | Encrypted key; both chat and tool-call test required |
+| Browse / test / select LLM | `GET /settings/llm/catalogue`, `POST /settings/llm/test-selection` | `settings.py` → `llm.py` | All signed-in users; server-only key; fresh availability and chat/tool tests; 10 tests/day |
+| Manage provider defaults | `POST /settings/llm`, `/{id}/test`, `/{id}/activate` | `settings.py` → `llm.py` | Owner-only credential changes and workspace primary/backup |
 | Inspect / rate answer | `GET /logs`, `POST /feedback` | `assistant.py:logs`, `feedback` | Masked traces and reviewed feedback, not auto-training |
 | External MCP client | `POST /mcp` through proxy | `mcp_server.py` → same permission-checked Python tools | Bearer key limited to its owner’s read tools |
 
@@ -156,7 +157,7 @@ The older structured follow-up endpoint is retained for tracker drafts. Its `[CO
 
 ## 8. Local startup and cloud fallback
 
-- Run `start-careerlens.bat`: PowerShell starts Docker if needed, creates private configuration, builds the three runtime containers, prepares a private model volume and starts a tunnel.
+- Run `start-personalpilot.bat`: PowerShell starts Docker if needed, creates private configuration, builds the three runtime containers, prepares a private model volume and starts a tunnel.
 - Website: `http://localhost:3000`; API: `http://localhost:8000`; model bridge: localhost port `8011`, protected by a bearer token.
 - The first setup downloads images and copies/verifies the existing GGUF into a Linux Docker volume. Later starts reuse it. `-Cpu` forces CPU; `-NoTunnel` runs only local mode; `-Stop` stops this project without deleting data volumes.
 - The tunnel URL is registered using a timestamped HMAC with a scoped pairing key. It can update only the authenticated model endpoint. Hosted requests still try Modal first.

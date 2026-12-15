@@ -21,10 +21,26 @@ def test_dashboard_snapshot_is_private_and_does_not_create_profile(client, owner
         db.flush()
         db.add(ApplicationEvent(application_id=application.id, status="applied"))
         db.add(AgentTrace(user_id=owner["id"], agent="assistant", status="completed"))
+        db.add_all(
+            [
+                AgentTrace(
+                    user_id=owner["id"],
+                    agent="assistant",
+                    status="completed",
+                    created_at=datetime.now(timezone.utc) - timedelta(days=120),
+                ),
+                AgentTrace(
+                    user_id=owner["id"],
+                    agent="assistant",
+                    status="completed",
+                    created_at=datetime.now(timezone.utc) - timedelta(days=190),
+                ),
+            ]
+        )
         db.commit()
     data = client.get("/api/workspace/summary").json()
-    assert data["applications"] == 1 and len(data["activity"]) == 84
-    assert sum(day["count"] for day in data["activity"]) == 2
+    assert data["applications"] == 1 and len(data["activity"]) == 182
+    assert sum(day["count"] for day in data["activity"]) == 3
     with SessionLocal() as db:
         assert db.query(UserProfile).count() == 0
     client.post(

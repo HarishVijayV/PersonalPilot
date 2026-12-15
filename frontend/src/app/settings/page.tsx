@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import AppShell from "@/components/AppShell";
 import AccessSettings from "@/components/AccessSettings";
 import GoogleAccount from "@/components/GoogleAccount";
-import Link from "next/link";
+import ModelBrowser from "@/components/ModelBrowser";
 import {
   Panel,
   Notice,
@@ -122,11 +122,11 @@ export default function SettingsPage() {
       )}
       <h1 className="text-2xl font-semibold">Connections & settings</h1>
       <p className="mt-1 text-sm text-[var(--text-muted)]">
-        Choose a tested model in Assistant, Resume or Privacy Lab. The owner
-        manages provider keys and model connection tests here.
+        Browse, test and choose a model for Assistant, Resume or Privacy Lab.
+        The owner manages provider keys and workspace defaults.
       </p>
       {message && <Notice>{message}</Notice>}
-      <div className="mt-6">
+      <div className="mt-6 scroll-mt-6" id="ai-models">
         <Panel title="AI models">
           <div className="flex flex-wrap items-start justify-between gap-5">
             <div className="max-w-xl">
@@ -140,15 +140,9 @@ export default function SettingsPage() {
                     You’re signed in with a personal account.
                   </p>
                   <p>
-                    Adding provider keys, opening the full provider catalogue
-                    and testing new models requires the workspace owner account.
+                    You can browse the live provider catalogue, test models and
+                    choose one below. Provider keys stay private on the server.
                   </p>
-                  <Link
-                    href="/login"
-                    className="mt-1 inline-block text-[var(--accent)] underline underline-offset-2"
-                  >
-                    Sign in with the owner account ↗
-                  </Link>
                 </div>
               )}
               {owner === true && (
@@ -184,10 +178,11 @@ export default function SettingsPage() {
               ) && (
                 <p className="text-xs text-[var(--text-muted)]">
                   No tested models are available yet. The owner needs to add and
-                  test one.
+                  configure a provider key; you can then test a model below.
                 </p>
               )}
           </div>
+          <ModelBrowser onSelected={setPreferredModel} />
         </Panel>
       </div>
       <div className="mt-6">

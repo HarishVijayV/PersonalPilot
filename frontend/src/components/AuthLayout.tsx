@@ -23,7 +23,7 @@ export default function AuthLayout({
           <span className="rounded-xl bg-[var(--accent)] p-2 text-[var(--accent-text)]">
             <Icon name="spark" size={19} />
           </span>
-          CareerLens
+          PersonalPilot
         </Link>
         <ThemeToggle compact />
       </header>

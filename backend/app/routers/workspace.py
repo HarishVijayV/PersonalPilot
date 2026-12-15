@@ -21,7 +21,7 @@ def summary(claims=Depends(get_current_claims), db: Session = Depends(get_db)):
     profile = db.query(UserProfile).filter(UserProfile.user_id == user_id).first()
     docs = db.query(Document).filter(Document.user_id == user_id)
     today = datetime.now(timezone.utc).date()
-    start = today - timedelta(days=83)
+    start = today - timedelta(days=181)
     activity = Counter()
     for model, time_column, query in (
         (AgentTrace, AgentTrace.created_at, db.query(AgentTrace)),
@@ -64,6 +64,6 @@ def summary(claims=Depends(get_current_claims), db: Session = Depends(get_db)):
                 "date": str(start + timedelta(days=i)),
                 "count": activity[str(start + timedelta(days=i))],
             }
-            for i in range(84)
+            for i in range(182)
         ],
     }

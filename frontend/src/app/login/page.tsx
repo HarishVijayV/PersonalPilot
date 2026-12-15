@@ -49,7 +49,7 @@ export default function LoginPage() {
   return (
     <AuthLayout
       title="Welcome back"
-      subtitle="Sign in to your CareerLens account."
+      subtitle="Sign in to your PersonalPilot account."
       footer={
         <>
           Don&apos;t have an account?{" "}

@@ -120,7 +120,7 @@ export default function DashboardPage() {
         ))}
       </div>
       <div className="mt-6 grid gap-5 xl:grid-cols-[1.25fr_1fr]">
-        <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-6">
+        <section className="min-w-0 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-6">
           <div className="mb-6 flex items-center justify-between">
             <div>
               <h2 className="font-semibold">Workspace activity</h2>
@@ -135,12 +135,12 @@ export default function DashboardPage() {
           <div className="overflow-x-auto py-1">
             <div
               role="img"
-              aria-label={`${total} workspace actions across the last 12 weeks`}
+              aria-label={`${total} workspace actions across the last 26 weeks`}
               className="activity-grid"
             >
               {(
                 data?.activity ||
-                Array.from({ length: 84 }, () => ({ date: "", count: 0 }))
+                Array.from({ length: 182 }, () => ({ date: "", count: 0 }))
               ).map((day, i) => (
                 <span
                   key={day.date || i}
@@ -154,10 +154,10 @@ export default function DashboardPage() {
               ))}
             </div>
           </div>
-          <div className="mt-4 flex items-center justify-between text-xs text-[var(--text-muted)]">
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-xs text-[var(--text-muted)]">
             <span>
               {data
-                ? `${total} action${total === 1 ? "" : "s"} in the last 12 weeks`
+                ? `${total} action${total === 1 ? "" : "s"} in the last 26 weeks`
                 : busy
                   ? "Loading your activity…"
                   : "Activity unavailable"}

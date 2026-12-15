@@ -52,7 +52,7 @@ async def lifespan(app):
         yield
 
 
-app = FastAPI(title="CareerLens Workspace", version="2.0.0", lifespan=lifespan)
+app = FastAPI(title="PersonalPilot Workspace", version="2.0.0", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[settings.frontend_url.rstrip("/")],

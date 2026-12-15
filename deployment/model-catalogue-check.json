@@ -1,0 +1,87 @@
+{
+  "normal_account_role": "user",
+  "available_models": [
+    {
+      "id": "accounts/fireworks/models/deepseek-v4p1-flash",
+      "label": "DeepSeek V4.1 Flash"
+    },
+    {
+      "id": "accounts/fireworks/models/deepseek-v4p1-flash-1017",
+      "label": "DeepSeek V4.1 Flash 1017"
+    },
+    {
+      "id": "accounts/fireworks/models/deepseek-v4p1-flash-1214",
+      "label": "DeepSeek V4.1 Flash 1214"
+    },
+    {
+      "id": "accounts/fireworks/models/ember-1",
+      "label": "Ember-1"
+    },
+    {
+      "id": "accounts/fireworks/models/glm-5p3",
+      "label": "GLM-5.3"
+    },
+    {
+      "id": "accounts/fireworks/models/glm-5p3-flash",
+      "label": "GLM 5.3 Flash"
+    },
+    {
+      "id": "accounts/fireworks/models/hy4-flash",
+      "label": "Hy4 flash"
+    },
+    {
+      "id": "accounts/fireworks/models/inkling-2-mini",
+      "label": "Inkling 2 Mini"
+    },
+    {
+      "id": "accounts/fireworks/models/inkling-2-small",
+      "label": "Inkling 2 Small"
+    },
+    {
+      "id": "accounts/fireworks/models/kimi-k3",
+      "label": "Kimi K3"
+    },
+    {
+      "id": "accounts/fireworks/models/kimi-k3p1-pro",
+      "label": "Kimi K3.1 Pro"
+    },
+    {
+      "id": "accounts/fireworks/models/minimax-m3",
+      "label": "Minimax M3"
+    },
+    {
+      "id": "accounts/fireworks/models/minimax-m3p1-flash",
+      "label": "MiniMax M3.1 Flash"
+    },
+    {
+      "id": "accounts/fireworks/models/muse-spark-open",
+      "label": "Muse Spark Open"
+    },
+    {
+      "id": "accounts/fireworks/models/nemotron-3-ultra-nvfp4",
+      "label": "NVIDIA Nemotron 3 Ultra NVFP4"
+    },
+    {
+      "id": "accounts/fireworks/models/nemotron-lightning-3p5-30b-a3b",
+      "label": "Nemotron Lightning 3.5 30B A3B"
+    },
+    {
+      "id": "accounts/fireworks/models/qwen3p8-2p4t-a95b",
+      "label": "Qwen3.8-2.4T-A95B"
+    },
+    {
+      "id": "accounts/fireworks/models/qwen3p8-max",
+      "label": "Qwen 3.8 Max"
+    },
+    {
+      "id": "accounts/fireworks/models/qwen4-max",
+      "label": "Qwen4 Max"
+    }
+  ],
+  "model_count": 19,
+  "tested_model": "accounts/fireworks/models/inkling-2-mini",
+  "test_seconds": 5.83,
+  "chat_and_tool_test_passed": true,
+  "workspace_primary_unchanged": true,
+  "synthetic_account_removed": true
+}
