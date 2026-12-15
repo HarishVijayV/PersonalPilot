@@ -51,6 +51,17 @@ class AssistantConversation(Base):
     )
 
 
+class PrivacyReplay(Base):
+    """Encrypted viewing archive; never an execution credential or live registry."""
+
+    __tablename__ = "privacy_replays"
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    encrypted_payload: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+
+
 class FollowupProposal(Base):
     __tablename__ = "followup_proposals"
     id: Mapped[str] = mapped_column(String, primary_key=True, default=_uuid)

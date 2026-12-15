@@ -53,6 +53,7 @@ class Ask(BaseModel):
     collection_ids: list[str] = Field(default_factory=list, max_length=30)
     privacy_preview_id: str | None = None
     reviewed: bool = False
+    save_privacy_replay: bool = False
     retrieval_mode: str = "vector"
     conversation_id: str | None = None
 
@@ -188,6 +189,10 @@ def conversation(
 async def ask(
     payload: Ask, claims=Depends(get_current_claims), db: Session = Depends(get_db)
 ):
+    if payload.save_privacy_replay and (
+        not payload.mask_pii or not payload.privacy_preview_id or not payload.reviewed
+    ):
+        raise HTTPException(400, "Only a reviewed Privacy Lab run can be archived")
     reserve(
         claims["sub"],
         "assistant requests",
@@ -515,6 +520,33 @@ async def ask(
         used_fallback = llm.remember_used_config(
             db, claims["sub"], initial_model_id, selected
         )
+        replay_saved = False
+        if private_preview and payload.save_privacy_replay and agent == "assistant":
+            from app.services.privacy_replays import save_replay
+
+            db.flush()
+            replay_saved = save_replay(
+                db,
+                claims["sub"],
+                session.id,
+                {
+                    "input": payload.message,
+                    "candidate": preview_data["candidate"],
+                    "masked_input": question,
+                    "mapping": registry.values,
+                    "masker_provider": preview_data["provider"],
+                    "user_corrected": preview_data.get("user_corrected", False),
+                    "tool_calls": private_calls,
+                    "masked_answer": final,
+                    "answer": restored,
+                    "model": selected.model if selected else "",
+                    "trace_id": trace.id,
+                    "sources": sources,
+                    "iterations": iteration + 1,
+                    "stopped_early": stopped,
+                    "masking_seconds": preview_data.get("elapsed_seconds"),
+                },
+            )
         db.commit()
         return {
             "agent": agent,
@@ -533,6 +565,12 @@ async def ask(
             "trace_id": trace.id,
             "model": selected.model if selected else None,
             "model_fallback": used_fallback,
+            "privacy_replay_id": session.id if replay_saved else None,
+            "privacy_replay_warning": (
+                "This run was not archived: it exceeds the 256 KB replay limit or already has a saved replay."
+                if private_preview and payload.save_privacy_replay and not replay_saved
+                else None
+            ),
             "privacy_scope": "Reviewed aliases and known contacts"
             if payload.mask_pii
             else "Standard mode: original context sent to your selected provider",

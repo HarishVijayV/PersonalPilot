@@ -105,11 +105,12 @@ The endpoint map in section 12 names the specific helpers used by UI actions. `d
 | `/resume` | Upload/edit/version resume; separate focused AI instructions; drafts require activation | `routers/resume.py`, `assistant.py`, `core/resume_parser.py` |
 | `/jobs` | Search cached feed by role/location/remote; refresh public feeds | `routers/jobs.py`, `services/roles.py` |
 | `/applications` | Tracker, inbox sync and review of proposed stage changes | `routers/applications.py`, `inbox.py` |
-| `/privacy` | Qwen preview → review → masked reasoning → Python tools/restored reply; completed trace replay | `routers/lab.py`, `assistant.py`, `services/privacy.py`, `masking.py` |
+| `/privacy` | Qwen preview → review → masked reasoning → Python tools/restored reply; optional full encrypted 30-day replay history | `routers/lab.py`, `assistant.py`, `services/privacy.py`, `masking.py` |
 | `/settings` Integrations | Service cards; Manage opens only that connection; model dropdown/test; owner-only key setup | `routers/settings.py`, `connectors.py`, `drive.py` |
 | `/profile` | Profile/preferences and explicitly saved memory notes | `routers/profile.py`, `documents.py` |
 | `/notifications`, `/logs` | Notifications, action status, traces and feedback | `routers/notifications.py`, `assistant.py`, `connectors.py` |
 | `/analytics` | Compatibility route for analytics; main experience is Dashboard → More insights | Redirects to `/dashboard?insights=1#insights`; `DashboardInsights.tsx` |
+| `/privacy/example` | Always-available synthetic animation; live tasks continue in account-scoped memory during this visit | `PrivacyJourney.tsx`; no inference/tool calls |
 | `/technology` | Account menu/Profile → logo/category explorer, actual purpose/host/code for 39 components | `lib/technology.ts`; no extra backend or 3D library |
 
 Files are uploaded inside a collection in the UI. Earlier unfiled files are preserved and can be assigned from their menu. The API still accepts an omitted collection for older clients; this is compatibility, not an ownership bypass. Collections may contain the same file. Removing a collection keeps files.
@@ -226,12 +227,17 @@ sequenceDiagram
   P->>P: Restore required arguments and execute tool
   P->>L: Remasked tool result
   L-->>P: Final answer containing aliases
+  P->>D: If selected, encrypt full read-only replay for 30 days
   P-->>U: Restore exact approved labels; show trace
 ```
 
 `MaskingPreview.encrypted_payload` holds the preview's original/candidate/masked text and alias pairs. `AliasRegistry.values` is the in-memory run map; `run_values` is saved encrypted before each reasoning request. Document maps are separately encrypted on `Document` and translated into one registry during retrieval, avoiding two documents' `[PERSON_NAME_1]` collisions.
 
-The reasoning provider never receives the map. The authenticated user can inspect their own map in Lab; it is transient React memory, not localStorage. Maps/protected conversations have a 20-minute **access expiry**, not a promise of instantaneous physical deletion: later requests clean expired records. Approved document mappings stay until the file is removed. Standard chat payloads are encrypted, available for a rolling 30 days, retain the last 12 exchanges and send the last 6 as context. The Assistant sidebar shows up to 50 matching recent chats. Delete removes that conversation, not separately retained activity/feedback.
+The reasoning provider never receives the map. The authenticated user can inspect it in Lab. **Live previews and active execution mappings expire after 20 minutes.** If “Save the full demo for 30 days” is checked during review, a separate `PrivacyReplay` record preserves original input, Qwen proposal, reviewed masked text, the full alias mapping, masked/resolved tool arguments, tool results, masked final answer and restored answer. The full JSON is Fernet-encrypted and user-scoped. This intentionally retains original private values for 30 days, as the UI explains; uncheck it to avoid creating that archive. API clients must explicitly send `save_privacy_replay=true`; the server requires a reviewed protected preview.
+
+Saved demos reopen as **read-only** through `/privacy/replays`, not as live execution context. Viewing/listing/replaying calls no models or tools and never extends expiry. New tasks still need a fresh valid preview and any external write approval. The archive is not exposed as an agent/MCP tool or automatically supplied to reasoning. Deleting an archive removes that saved copy; live preview/conversation and separate minimized logs follow their own lifetimes. Existing old runs have no full snapshot to backfill: only future completed saved runs appear in this new archive history.
+
+An archive accepts at most 256,000 UTF-8 JSON bytes before encryption. A larger run still returns its answer but visibly warns that no archive was saved; it is not silently truncated. History displays up to 300 recent unexpired demos. Access expires after 30 days from creation; later saves/history requests clean expired archive rows. This is request-driven cleanup, not guaranteed instantaneous physical deletion. Approved document mappings remain with their files. Standard chat is encrypted, has rolling 30-day access, retains the last 12 exchanges and sends the last 6 as context; its sidebar shows up to 50 matching chats.
 
 Restoration matches the exact typed labels and checks the approved registry; it does not guess names from the response. If the model never uses a label in its answer, there is nothing to restore. For a clear demo ask “Check Maya Patel's email format at maya@example.com and mention both name and email.” A greeting does not require a tool or repetition of private details.
 
@@ -250,14 +256,15 @@ Salary/arithmetic: hiding an amount removes the model's ability to calculate fro
 | `ResumeVersion` | Version content, origin, label and active/inactive state |
 | `Application`, `ApplicationEvent`, `InboxCandidate`, `Notification` | Tracker/events, encrypted inbox suggestions and notifications |
 | `LLMConfiguration`, `AppSetting`, `UsageBucket` | Encrypted provider keys/test state, per-user choice and persistent usage counters |
-| `AssistantConversation`, `AgentTrace`, `Feedback` | Encrypted chat history; minimized traces; user ratings/comments |
+| `AssistantConversation`, `AgentTrace`, `Feedback` | Encrypted live chat history; minimized traces; user ratings/comments |
+| `PrivacyReplay` | Full encrypted completed-run archive, original values included; optional, read-only, fixed 30-day access; separate from live authority |
 | Google/Drive/`ServiceCredential`, OAuth state tables | Encrypted delegated tokens and expiring login/authorization state |
 | `MaskingPreview`, `ActionProposal`, `MCPAccessKey` | Encrypted short-lived maps/proposals and hashed revocable MCP tokens |
 | `MemoryNote` | Notes explicitly saved by the user; not an automatic transcript memory/knowledge graph |
 
 SQLAlchemy uses parameterized queries, ownership filters and bounded pools through Supabase's PostgreSQL connection. SQLite supports local mode; ephemeral Vercel disk is not durable production storage. No Supabase public service key is put in the browser; database access is server-side. `schema.initialize_schema()` enables RLS on app tables to block ordinary public data-API access; there are no per-user RLS policies. The privileged SQL backend can bypass RLS, so application ownership checks remain essential. RLS being enabled is not a substitute for those checks.
 
-Caches: account/mode-scoped pending chat and masking state in browser memory (`WorkspaceCache`, cleared on logout/account changes and guarded against stale async completions); verified identity in browser memory; one in-flight silent refresh promise; loaded OCR/BGE runtime per warm Python process; an hourly job-feed cache in SQL. There is no Redis or guaranteed cross-instance RAM cache. In-app route changes preserve pending work and Lab review. Reloading/closing the tab loses in-flight UI state; saved conversations can still be reopened while valid. Standard and private histories stay separate. Protected runs have their own collapsible sidebar; saved answers reopen, while the detailed live trace is browser-memory state. SQL analytics computes application funnel, stage timing/activity and cached job summaries with role/location filters; charts/CSV describe this data, not the whole employment market.
+Caches: account/mode-scoped pending chat and masking state in browser memory (`WorkspaceCache`, cleared on logout/account changes and guarded against stale async completions); verified identity in browser memory; one in-flight silent refresh promise; loaded OCR/BGE runtime per warm Python process; an hourly job-feed cache in SQL. There is no Redis or guaranteed cross-instance RAM cache. In-app route changes preserve pending work and Lab review. Reloading/closing the tab loses in-flight UI state; saved conversations can still be reopened while valid. Standard and private histories stay separate. Privacy Lab has a collapsible 30-day saved-demo sidebar. Saved full traces reopen from encrypted SQL; an unsaved/in-flight trace remains browser-memory state. The Example flow page uses synthetic data and works while a request continues in that memory. SQL analytics computes application funnel, stage timing/activity and cached job summaries with role/location filters; charts/CSV describe this data, not the whole employment market.
 
 Default Job search displays cached postings ordered by fetch recency, not optional profile preferences. Refresh pulls public Arbeitnow and Remotive feeds without a job API key and reuses the hourly cache. It is not LinkedIn scraping or an automatic scheduler. Inbox sync reads at most 50 matching messages from 30 days, applies deterministic stage rules and requires user review before tracker updates; it does not run the LLM over the entire mailbox.
 
@@ -308,9 +315,10 @@ If independent services later verify our JWTs, migrate to an asymmetric signing 
 
 - Maps, credential tokens, Standard chat payloads and action proposals are encrypted at the application layer. Uploaded original document/chunk text is stored as usable SQL text; this application does not claim field-level encryption for every document column or end-to-end encryption against the database operator.
 - Database access stays server-side. Schema setup enables RLS on app tables, without per-user RLS policies. Ordinary public data-API roles cannot read these tables by default; the privileged backend SQL connection can bypass RLS and must enforce ownership in Python.
-- Protected maps/conversations and write proposals have 20-minute access limits. Document mappings remain with their documents. Standard conversations have a rolling 30-day access lifetime and bounded exchanges. Expiry is checked when used; physical cleanup is request-driven, not a guaranteed scheduled erasure job.
+- Live protected previews/conversations and write proposals have 20-minute execution access. Optional `PrivacyReplay` archives keep original/alias/restored details encrypted for a fixed 30 days from completion, with no execution authority. Document maps remain with files. Standard chat has rolling 30-day access and bounded exchanges. Expiry is checked on use; physical cleanup is request-driven.
 - Lab displays private map/argument details to their authenticated owner for demonstration. They stay in account/mode-scoped browser memory, survive in-app navigation, and clear on logout/account change or reload. Stale async completions are rejected after an account epoch changes. Do not paste real private details into public screenshots. This is a UI cache, not an authorization check or durable background queue.
-- Traces/feedback are separate records; deleting a conversation is not a full account/data-erasure operation. Masked/minimized traces can still contain private text the detector missed. Do not describe them as guaranteed anonymous.
+- Saved replays are accessible only to their owner, including when the caller is an administrator. They are never read by the agent as context. Viewing does not renew expiry, authorize an old proposal or execute a tool.
+- Traces/feedback are separate records; deleting a conversation or archive is not a full account/data-erasure operation. Masked/minimized traces can still contain private text the detector missed. Do not describe them as guaranteed anonymous.
 - Feedback is reviewed evidence for future evaluation, not automatic training. Never train on real private conversations without consent and curation.
 
 ### Action-specific safeguards
@@ -341,6 +349,7 @@ All backend paths below start with `/api`.
 | Upload/import/index | `/documents/upload`, `/drive/import`, `/documents/{id}/index` | parse/OCR → original text + preview → chunk/embedding tables; own-user checks |
 | Review private fields | `POST /documents/{id}/approve` | exact source-span validation; encrypted mapping on `Document` |
 | Ask/continue/delete chat | `POST /agents/ask`, `GET /conversations`, `GET/DELETE /conversations/{id}` | `routers/assistant.py`; shared bounded planner; mode and document scope fixed per conversation |
+| Saved full Lab demos | `GET /privacy/replays`, `GET/DELETE /privacy/replays/{id}` | `routers/lab.py`, `services/privacy_replays.py`; user-scoped `PrivacyReplay`; created server-side only from a reviewed completed ask with the explicit save flag |
 | Mask input | `POST /privacy/preview`, `POST /privacy/review` | `routers/lab.py` → `services/masking.py` → Qwen → alignment + narrow missed-name guard → encrypted `MaskingPreview`; correction repeats checks |
 | Technology map | `/technology` page | Static typed metadata in `lib/technology.ts`; no inference/API cost |
 | Connected-service status/grant | `/connectors/status`, `/connectors/google/{service}/connect` | `routers/connectors.py`, existing Google callback, encrypted delegated tokens |
@@ -401,7 +410,7 @@ sequenceDiagram
 | Verified UI identity | Browser memory in `session.ts`; reuse for 60 seconds | Avoids a blocking session screen on every route. Concurrent checks share a promise; stale identity can remain visible while rechecking. Backend authorization always runs. |
 | Refresh concurrency | One in-flight promise in `api.ts` | Simultaneous 401s share one rotation and retry once. Login/signup/refresh/logout are excluded from refresh retry to avoid loops or hiding bad passwords. |
 | Workspace UI state | Browser memory keyed by account epoch and Standard/private mode | Pending work/review survives in-app navigation. Logout or account switching clears it; old async results cannot repopulate a new session. Reload/closing loses in-flight state. |
-| Chat history | Encrypted SQL; Standard rolling 30 days, protected access 20 minutes | New/open/delete/close history is separate in Assistant and Lab. Saved answers reopen while valid; detailed live trace is not reconstructed from old history. |
+| Chat and replay history | Standard SQL chat: rolling 30 days. Live protected execution: 20 minutes. Optional full `PrivacyReplay`: fixed 30 days. | Assistant and Lab histories are separate. Saved demos reopen the original, masking, tool-call and restored stages without inference; old unsnapshotted runs cannot acquire missing details retroactively. |
 
 Tokens and alias maps are not stored in localStorage. HttpOnly means JavaScript cannot read a cookie; Secure means it is sent over HTTPS; SameSite=Lax reduces cross-site sending. These flags complement origin checks and ownership validation, not replace them. `getServerSessionSnapshot()` returns empty state so server rendering never shares one user's cached identity with another request.
 
@@ -527,12 +536,13 @@ The previously identified installation configuration is https://github.com/setti
 
 | Evidence as of 15 December 2026 | What it supports |
 |---|---|
-| 90 Python tests and four subtests; seven session and two workspace tests; Ruff, frontend lint/types/build; GitHub CI passed for `171b6d6` | Specific auth, scope, tool, approval, masking, cache and ingestion regressions. It is not a general security audit or an overall model-accuracy benchmark. |
+| 93 Python tests and four subtests; seven session and two workspace tests; Ruff, frontend lint/types/build; CI runs these checks on pushes (the previous runtime `171b6d6` passed) | Specific auth, scope, tool, approval, masking, cache and ingestion regressions. It is not a general security audit or an overall model-accuracy benchmark. |
 | Hosted RAG/reasoning check | SQL model preference; collection membership and empty-scope isolation; real BGE retrieval; cited Standard/protected answers; approved alias restoration; account isolation. |
 | Actual protected tool trace | `search_documents` and `validate_contact` ran. Python restored the approved email internally and returned masked tool output to reasoning. No email was sent. |
 | Image RAG check | PP-OCRv4 extracted a synthetic 45-day policy; retrieval score 0.7686 and a cited answer. A relevance score is not a correctness probability. |
 | Missed-name regression | Qwen left “vikram” visible in an informal introduction. Latest production preview took 30.35 s server-side/34.26 s client-observed; the guard blocked reasoning with 409 until a source-aligned correction. |
-| Browser checks | Focus/viewport, separate private history, category/logo details on Technology Map, and route-change persistence. The pending-navigation test used a deliberately delayed fixture, not a speed claim about Qwen. |
+| Browser checks | Focus/viewport, separate private history, category/logo details on Technology Map and route-change persistence were checked previously. The saved replay reopened after a full reload, and masking/reasoning both completed while visiting the synthetic Example flow page. These checks used local delayed fixtures, not a Qwen speed claim. |
+| Archive regression checks | Complete originals/mapping/tool arguments/restored text encrypted, available after live expiry; owner isolation, authentication, expiry/deletion, opt-out and a size bound. Opening history never invokes the model or revives expired execution. |
 | Provider checks | A normal account saw 19 catalogue models at that time; a read-only GitHub hosted MCP probe discovered tools and read README content. Counts/provider availability can change. |
 | External writes | Provider-mocked tests only. Google/GitHub consent and controlled real end-to-end writes remain necessary. No real mail, document edit, event, repo rename or PR was created for release testing. |
 
@@ -635,7 +645,7 @@ Secrets and real private documents do not belong in a public bug report. An unex
 
 Use synthetic records during a public interview. An approved masking proposal can still miss entities. Lab calls it a source-aligned proposal, not a guarantee of privacy coverage. Qwen missed “vikram” in an informal introduction; a narrow guard now blocks selected unchanged self-introductions until corrected. Other entities still require review. Request timings are measured in the UI; earlier real samples took roughly 41–57 seconds including startup, not a measured average.
 
-For an interview, run a short synthetic example on the day and keep a screen recording as backup. Protected maps/conversations have a 20-minute access window; saved history is not a durable copy of the full masking/remapping replay. A greeting such as “hi” contains no private span to replace and is not a useful masking-quality demonstration.
+For an interview, prepare a synthetic completed run and keep “Save the full demo for 30 days” checked. Later open it from Saved demos to replay the original/masked/tool/remapped stages with no inference cost, even after live preview expiry. Keep a screen recording as an availability backup. While a new task runs, visit “View example flow” and return using its in-app link; a full refresh can lose in-flight state. The example is explicitly synthetic. A greeting such as “hi” contains no private span to replace and is not a useful masking-quality demonstration.
 
 **How to explain the connection:** RAG supplies evidence; the planner chooses bounded tools; MCP is used only at useful external boundaries; the masking model protects selected private fields before reasoning. Python retains authority over identity, aliases and actions. The protected contact-format task makes restoration useful without pretending an external message was sent. Ordinary tasks stay in Assistant/Resume so every request does not pay masking latency.
 

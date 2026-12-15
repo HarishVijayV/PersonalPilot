@@ -39,6 +39,7 @@ interface Turn {
   error?: string;
   preview?: Preview;
   journey?: WorkflowTrace;
+  replayExpiresAt?: string;
 }
 interface Recent {
   id: string;
@@ -94,6 +95,14 @@ export default function AssistantWorkspace({
     getServerSessionSnapshot,
   ).user?.id;
   const workspaceMode = protectedMode ? "private" : "standard";
+  const historyPath = protectedMode
+    ? "/privacy/replays"
+    : "/conversations?mask_pii=false&agent=assistant";
+  const [saveReplay, setSaveReplay] = useWorkspaceState(
+    workspaceMode,
+    "saveReplay",
+    true,
+  );
   const [message, setMessage] = useWorkspaceState(workspaceMode, "message", ""),
     [turns, setTurns] = useWorkspaceState<Turn[]>(workspaceMode, "turns", []),
     [busy, setBusy] = useWorkspaceState(workspaceMode, "busy", false);
@@ -216,15 +225,13 @@ export default function AssistantWorkspace({
     followRef = useRef(true);
   useEffect(() => {
     if (!userId) return;
-    void request<Recent[]>(
-      `/conversations?mask_pii=${protectedMode}&agent=assistant`,
-    )
+    void request<Recent[]>(historyPath)
       .then(setRecent)
       .catch(() => {});
     void Promise.resolve().then(() =>
       setHistoryOpen(window.innerWidth >= 1024),
     );
-  }, [protectedMode, userId, setRecent, setHistoryOpen]);
+  }, [historyPath, userId, setRecent, setHistoryOpen]);
   function newChat() {
     setTurns([]);
     setConversation(undefined);
@@ -240,7 +247,10 @@ export default function AssistantWorkspace({
   async function deleteChat(chat: Recent) {
     if (!window.confirm(`Delete chat “${chat.title}”?`)) return;
     try {
-      await request(`/conversations/${chat.id}`, { method: "DELETE" });
+      await request(
+        `${protectedMode ? "/privacy/replays" : "/conversations"}/${chat.id}`,
+        { method: "DELETE" },
+      );
       setRecent((rows) => rows.filter((row) => row.id !== chat.id));
       if (conversation === chat.id) newChat();
     } catch (error) {
@@ -363,10 +373,14 @@ export default function AssistantWorkspace({
         selectedCollections,
         protectedMode ? preview?.preview_id : undefined,
         protectedMode ? reviewed : undefined,
+        protectedMode && saveReplay,
       );
       setConversation(result.conversation_id);
       if (result.model_fallback)
         window.dispatchEvent(new Event("careerlens:models-updated"));
+      if (result.privacy_replay_warning) setNotice(result.privacy_replay_warning);
+      else if (result.privacy_replay_id)
+        setNotice("Full demo saved encrypted for 30 days. Reopen it from Saved demos.");
       const completedJourney: WorkflowTrace | undefined =
         protectedMode && preview
           ? {
@@ -390,9 +404,7 @@ export default function AssistantWorkspace({
         ...v.slice(0, -1),
         { question, result, journey: completedJourney },
       ]);
-      void request<Recent[]>(
-        `/conversations?mask_pii=${protectedMode}&agent=assistant`,
-      )
+      void request<Recent[]>(historyPath)
         .then(setRecent)
         .catch(() => {});
     } catch (e) {
@@ -414,6 +426,35 @@ export default function AssistantWorkspace({
     setOpening(true);
     setNotice("");
     try {
+      if (protectedMode) {
+        const data = await request<{
+          id: string;
+          expires_at: string;
+          trace: WorkflowTrace;
+        }>(`/privacy/replays/${id}`);
+        setSelected([]);
+        setSelectedCollections([]);
+        setConversation(id);
+        setPreview(null);
+        setReviewed(false);
+        setMessage("");
+        setTurns([
+          {
+            question: data.trace.input,
+            saved: {
+              answer: data.trace.answer,
+              trace_id: data.trace.trace_id,
+              model: data.trace.model,
+            },
+            journey: data.trace,
+            replayExpiresAt: data.expires_at,
+          },
+        ]);
+        setNotice(
+          "Saved replay · viewing makes no model calls or tool actions. New messages start a fresh masking review.",
+        );
+        return;
+      }
       const data = await request<{
         id: string;
         mask_pii: boolean;
@@ -471,7 +512,7 @@ export default function AssistantWorkspace({
             </div>
             <p className="mb-2 mt-5 px-2 text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
               {protectedMode
-                ? "Private runs · 20 minutes"
+                ? "Saved demos · 30 days"
                 : "Recent chats · 30 days"}
             </p>
             <div className="min-h-0 flex-1 space-y-1 overflow-y-auto">
@@ -547,8 +588,12 @@ export default function AssistantWorkspace({
           )}
           {protectedMode && (
             <p className="mt-2 text-[10px] leading-5 text-[var(--text-muted)]">
-              Review Qwen’s masked text before reasoning. Use /collection for
-              reviewed documents. Private maps expire after 20 minutes.
+              Live review expires after 20 minutes. Save completed demos encrypted
+              for 30 days, including original values. Use /collection for reviewed
+              documents.{" "}
+              <Link href="/privacy/example" className="text-[var(--accent)] underline underline-offset-2">
+                View example flow ↗
+              </Link>
             </p>
           )}
           <div
@@ -738,6 +783,17 @@ export default function AssistantWorkspace({
                                     <label className="mt-3 flex gap-2 text-xs leading-5">
                                       <input
                                         type="checkbox"
+                                        checked={saveReplay}
+                                        disabled={busy || masking}
+                                        onChange={(event) => setSaveReplay(event.target.checked)}
+                                      />
+                                      Save the full demo for 30 days — original
+                                      text, mappings and restored result, encrypted
+                                      for my account.
+                                    </label>
+                                    <label className="mt-3 flex gap-2 text-xs leading-5">
+                                      <input
+                                        type="checkbox"
                                         checked={reviewed}
                                         disabled={
                                           !preview.valid || busy || masking
@@ -806,6 +862,12 @@ export default function AssistantWorkspace({
                             <>
                               {turn.journey && (
                                 <div className="mb-4 min-w-0 rounded-xl border border-[var(--border-subtle)] p-3 text-xs">
+                                  {turn.replayExpiresAt && (
+                                    <p className="mb-2 text-[10px] text-[var(--text-muted)]">
+                                      Read-only saved demo · expires{" "}
+                                      {new Date(turn.replayExpiresAt).toLocaleDateString()}
+                                    </p>
+                                  )}
                                   <p className="font-medium text-[var(--accent)]">
                                     Map saved → masked reasoning → Python
                                     restored
@@ -838,7 +900,11 @@ export default function AssistantWorkspace({
                                       Replay this completed run
                                     </summary>
                                     <div className="mt-3 min-w-0">
-                                      <PrivacyJourney trace={turn.journey} />
+                                      <PrivacyJourney
+                                        key={turn.journey.trace_id}
+                                        trace={turn.journey}
+                                        archivedUntil={turn.replayExpiresAt}
+                                      />
                                     </div>
                                   </details>
                                   <p className="mt-3 text-[10px] text-[var(--text-muted)]">
@@ -860,7 +926,7 @@ export default function AssistantWorkspace({
                                   ? ` · ${turn.result.iterations} planner ${turn.result.iterations === 1 ? "step" : "steps"}`
                                   : " · saved conversation"}
                               </p>
-                              {turn.result?.sources?.map((source, index) => (
+                              {(turn.result?.sources || turn.journey?.sources)?.map((source, index) => (
                                 <details
                                   key={`${source.citation}-${index}`}
                                   className="mt-3 rounded-xl border border-[var(--border-subtle)] px-3 py-2 text-xs"

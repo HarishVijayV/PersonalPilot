@@ -19,6 +19,13 @@ export interface WorkflowTrace {
   answer: string;
   model: string;
   trace_id: string;
+  sources?: {
+    citation: string;
+    document_id: string;
+    title: string;
+    score: number;
+    excerpt: string;
+  }[];
 }
 const example: WorkflowTrace = {
   input: "Check the contact details for Maya Patel at maya@example.com.",
@@ -29,7 +36,7 @@ const example: WorkflowTrace = {
   tool_calls: [
     {
       tool: "validate_contact",
-      arguments: { email_alias: "[EMAIL_1]", name_alias: "[PERSON_NAME_1]" },
+      arguments: { email: "[EMAIL_1]", name: "[PERSON_NAME_1]" },
       resolved_arguments: { email: "maya@example.com", name: "Maya Patel" },
       masked_result: {
         email: "[EMAIL_1]",
@@ -101,7 +108,10 @@ const nodes = [
 function show(value: unknown): string {
   return typeof value === "string" ? value : JSON.stringify(value, null, 2);
 }
-export default function PrivacyJourney({ trace }: { trace?: WorkflowTrace }) {
+export default function PrivacyJourney({ trace, archivedUntil }: {
+  trace?: WorkflowTrace;
+  archivedUntil?: string;
+}) {
   const data = trace || example;
   const activeNodes = nodes.map((node, index) =>
     index === 6
@@ -136,14 +146,15 @@ export default function PrivacyJourney({ trace }: { trace?: WorkflowTrace }) {
       title: data.user_corrected
         ? "The user corrected the proposal; Python validated it against the exact source before reasoning."
         : "Python validates the proposal against the exact original text. A rewrite blocks the workflow.",
-      label: "Validated masked text",
+      label: "Source-aligned masked text",
       value: data.masked_input,
     },
     {
       node: 8,
       x: 37,
-      title:
-        "Branch: Python keeps the label ↔ original pairs in a separate encrypted, user-scoped record for 20 minutes. This map is never sent to the LLM.",
+      title: archivedUntil
+        ? "This encrypted archive preserves the original pairs for viewing. It cannot authorize a new tool call. The live preview had a separate 20-minute execution window."
+        : "Branch: Python keeps label ↔ original pairs in an encrypted live preview for 20 minutes. Completed demos can separately be saved for 30 days. The map is never sent to the reasoning LLM.",
       label: "Save private mapping",
       value: mappingText,
     },
@@ -234,7 +245,9 @@ export default function PrivacyJourney({ trace }: { trace?: WorkflowTrace }) {
     <div data-privacy-journey>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3 text-xs">
         <span className="rounded-full bg-teal-500/10 px-3 py-1.5 font-medium">
-          {trace
+          {archivedUntil
+            ? "Saved replay · read-only"
+            : trace
             ? "Replay · completed real request"
             : "Illustration · synthetic example"}
         </span>
@@ -274,8 +287,10 @@ export default function PrivacyJourney({ trace }: { trace?: WorkflowTrace }) {
             ↳ Private branch · Python saves the map before reasoning
           </p>
           <p className="mt-1 text-[10px] leading-5 text-[var(--text-secondary)]">
-            Encrypted in Supabase · user/run scoped · 20-minute access · never
-            sent to the reasoning LLM
+            {archivedUntil
+              ? `Encrypted archive · viewing only · expires ${new Date(archivedUntil).toLocaleDateString()}`
+              : "Encrypted live preview · user/run scoped · 20-minute execution access"}
+            {" · "}never sent to the reasoning LLM
           </p>
         </div>
         <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">

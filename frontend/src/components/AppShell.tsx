@@ -141,9 +141,11 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       ...TOOLS,
       { href: "/profile", label: "Profile" },
       { href: "/technology", label: "Technology map" },
+      { href: "/privacy/example", label: "Privacy flow example" },
     ].find((item) => item.href === pathname)?.label || "Workspace";
   function navItem(item: { href: string; label: string; icon: string }) {
-    const active = pathname === item.href;
+    const active = pathname === item.href ||
+      (item.href === "/privacy" && pathname.startsWith("/privacy/"));
     return (
       <Link
         key={item.href}

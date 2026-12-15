@@ -116,7 +116,7 @@ export const technologies: Technology[] = [
     runs: "Supabase",
     code: "backend/app/workspace_models.py",
     detail:
-      "Stores users, collections, chunk vectors, chat history, model choices and encrypted token/map/proposal payloads. Retrieval scans a bounded personal corpus.",
+      "Stores users, collections, chunk vectors, chat history, model choices and encrypted token/map/proposal payloads and optional full 30-day replay archives. Retrieval scans a bounded personal corpus.",
   },
   {
     id: "sqlite",
@@ -435,7 +435,7 @@ export const technologies: Technology[] = [
     runs: "Local development / CI",
     code: "backend/tests/",
     detail:
-      "Covers identity, ownership, retrieval scope, aliases, expiry, action proposals and desktop handoff. Provider-mocked write tests do not replace real consent/end-to-end checks.",
+      "Covers identity, ownership, retrieval scope, aliases, expiry, action proposals and encrypted read-only replay retention. Provider-mocked write tests do not replace real consent/end-to-end checks.",
   },
   {
     id: "node",

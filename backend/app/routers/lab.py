@@ -15,7 +15,7 @@ from app.services.privacy import (
     check_introduced_name,
 )
 from app.services.tools import known_names
-from app.workspace_models import AgentTrace, AppSetting, MaskingPreview
+from app.workspace_models import AgentTrace, AppSetting, MaskingPreview, PrivacyReplay
 from app.core.usage import reserve
 from app.core.crypto import encrypt, decrypt
 from app.models import Application, ApplicationEvent, Notification
@@ -23,6 +23,61 @@ from app.workspace_models import FollowupProposal
 from sqlalchemy import update
 
 router = APIRouter(prefix="/privacy", tags=["privacy-lab"])
+
+
+@router.get("/replays")
+def saved_replays(claims=Depends(get_current_claims), db: Session = Depends(get_db)):
+    from app.services.privacy_replays import replay_payload
+
+    now = datetime.now(timezone.utc)
+    db.query(PrivacyReplay).filter(PrivacyReplay.expires_at <= now).delete(
+        synchronize_session=False
+    )
+    db.commit()
+    rows = (
+        db.query(PrivacyReplay)
+        .filter_by(user_id=claims["sub"])
+        .order_by(PrivacyReplay.created_at.desc())
+        .limit(300)
+        .all()
+    )
+    return [
+        {
+            "id": row.id,
+            "title": replay_payload(row)["input"][:90],
+            "updated_at": row.created_at.isoformat(),
+            "expires_at": row.expires_at.isoformat(),
+        }
+        for row in rows
+    ]
+
+
+@router.get("/replays/{replay_id}")
+def saved_replay(
+    replay_id: str, claims=Depends(get_current_claims), db: Session = Depends(get_db)
+):
+    from app.services.privacy_replays import own_replay, replay_payload
+
+    row = own_replay(db, claims["sub"], replay_id)
+    return {
+        "id": row.id,
+        "read_only": True,
+        "created_at": row.created_at.isoformat(),
+        "expires_at": row.expires_at.isoformat(),
+        "trace": replay_payload(row),
+    }
+
+
+@router.delete("/replays/{replay_id}")
+def delete_saved_replay(
+    replay_id: str, claims=Depends(get_current_claims), db: Session = Depends(get_db)
+):
+    from app.services.privacy_replays import own_replay
+
+    row = own_replay(db, claims["sub"], replay_id, allow_expired=True)
+    db.delete(row)
+    db.commit()
+    return {"deleted": True}
 
 
 @router.get("/status")

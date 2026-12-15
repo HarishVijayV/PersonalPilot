@@ -197,6 +197,8 @@ export interface Delegation {
 }
 
 export interface AgentAnswer {
+  privacy_replay_id?: string | null;
+  privacy_replay_warning?: string | null;
   model_fallback?: boolean;
   masked_answer?: string;
   mapping?: Record<string, string>;
@@ -482,6 +484,7 @@ export const api = {
     collection_ids?: string[],
     privacy_preview_id?: string,
     reviewed?: boolean,
+    save_privacy_replay = false,
   ) =>
     request<AgentAnswer>("/agents/ask", {
       method: "POST",
@@ -497,6 +500,7 @@ export const api = {
         collection_ids,
         privacy_preview_id,
         reviewed,
+        save_privacy_replay,
       }),
     }),
 };

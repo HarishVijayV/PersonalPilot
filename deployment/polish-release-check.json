@@ -27,5 +27,18 @@
     "removed_desktop_api_http": 404,
     "same_origin_health_http": 200,
     "ci": "success"
+  },
+  "replay_update": {
+    "python_tests": 93,
+    "subtests": 4,
+    "live_mapping_expiry_stays_20_minutes": true,
+    "encrypted_full_archive_days": 30,
+    "cross_account_and_expiry_checks": true,
+    "masked_and_original_values_preserved": true,
+    "read_does_not_call_models": true,
+    "example_navigation_during_masking_and_reasoning": true,
+    "reopen_after_browser_reload": true,
+    "ui_test_provider": "local delayed fixture",
+    "horizontal_overflow": false
   }
 }
