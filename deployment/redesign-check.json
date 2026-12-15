@@ -16,23 +16,25 @@
     ]
   },
   "qwen_preview": {
-    "valid": false,
-    "task_preserved": false
+    "valid": true,
+    "task_preserved": true
   },
   "protected_diagnostics": {
     "answer_has_fact": true,
     "sources": 1,
-    "private_calls": 1
+    "private_calls": 2
   },
   "protected_assistant": {
     "qwen_masker": "modal",
-    "qwen_proposal_valid": false,
-    "review_corrected_synthetic_proposal": true,
+    "qwen_proposal_valid": true,
+    "review_corrected_synthetic_proposal": false,
     "cited_answer": true,
     "mapping_scoped": true,
+    "real_alias_argument_resolution": true,
     "actual_trace": true,
     "tools": [
-      "search_documents"
+      "search_documents",
+      "validate_contact"
     ]
   },
   "integrations": {
