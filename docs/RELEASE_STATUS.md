@@ -14,7 +14,7 @@ Automatic approval review blocked physical deletion of the local migration backu
 - Local browser verification used a deliberately delayed fixture to confirm masking survived Documents → Lab navigation. Focus outlines preserve control radii and use inset accent outlines for fields. Resume stayed within a 720 px viewport with internal scrolling.
 - Technology Map is in Account menu/Profile. Category/logo selection worked locally in light/dark themes, with no broken images or horizontal page overflow. The production category/model detail and private history views were checked too. Current web-only metadata lists 39 components.
 - Final web-only checks passed 90 Python tests and four subtests; frontend lint and production build (including TypeScript) and critical-error Ruff passed. Seven session and two workspace tests also passed for the unchanged cache code.
-- The Git-staged secret scan passed. GitHub Actions passed for source `64aebc9`; final web-only source will be checked separately.
+- The Git-staged secret scan passed. GitHub Actions passed for the final web-only runtime source `0f68d15`.
 
 ## Masking result and measured timing
 
@@ -45,4 +45,4 @@ Obsolete history guides, archive script, development Dockerfile and starter asse
 
 ## Publication
 
-Final web-only publication is pending the cleanup checks and replacement deployments.
+Both replacement deployments are READY for runtime source `0f68d15`: frontend `dpl_DMenznRSQ8D7tywf8oNhkRSmRFhT`, backend `dpl_JC5P5f73fT4AUKYWYfgkyQZ8GUf2`. Public login and same-origin/backend health returned 200. The login HTML has no desktop download; `/desktop/connect` and `/api/auth/desktop/start` returned 404. The withdrawn public installer link also returned 404. Source and updated guides are pushed to PersonalPilot; the original Electron repository remains unchanged.

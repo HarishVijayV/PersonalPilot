@@ -16,5 +16,16 @@
     "technology_map_filter_and_model_detail": true,
     "separate_private_history": true
   },
-  "public_desktop_download_withdrawn": true
+  "public_desktop_download_withdrawn": true,
+  "web_only_publication": {
+    "runtime_source": "0f68d15cbaa59a544699f0bee8b97e62f7c15fb7",
+    "frontend_deployment": "dpl_DMenznRSQ8D7tywf8oNhkRSmRFhT",
+    "backend_deployment": "dpl_JC5P5f73fT4AUKYWYfgkyQZ8GUf2",
+    "public_login_http": 200,
+    "download_button_absent": true,
+    "removed_desktop_page_http": 404,
+    "removed_desktop_api_http": 404,
+    "same_origin_health_http": 200,
+    "ci": "success"
+  }
 }
