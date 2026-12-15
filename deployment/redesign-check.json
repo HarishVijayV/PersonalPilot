@@ -1,0 +1,55 @@
+{
+  "account_model": {
+    "saved_in_sql": true,
+    "model": "accounts/fireworks/models/inkling-2-mini"
+  },
+  "collections": {
+    "indexed": true,
+    "retrieved": true,
+    "empty_scope_stays_empty": true
+  },
+  "standard_assistant": {
+    "cited_answer": true,
+    "account_model_used": true,
+    "tools": [
+      "search_documents"
+    ]
+  },
+  "qwen_preview": {
+    "valid": false,
+    "task_preserved": false
+  },
+  "protected_diagnostics": {
+    "answer_has_fact": true,
+    "sources": 1,
+    "private_calls": 1
+  },
+  "protected_assistant": {
+    "qwen_masker": "modal",
+    "qwen_proposal_valid": false,
+    "review_corrected_synthetic_proposal": true,
+    "cited_answer": true,
+    "mapping_scoped": true,
+    "actual_trace": true,
+    "tools": [
+      "search_documents"
+    ]
+  },
+  "integrations": {
+    "account_isolation": true,
+    "cards": [
+      "drive",
+      "gmail",
+      "gmail_send",
+      "contacts",
+      "calendar",
+      "github"
+    ],
+    "no_external_writes": true
+  },
+  "cleanup_collection": {
+    "documents_preserved": true
+  },
+  "success": true,
+  "synthetic_account_removed": true
+}

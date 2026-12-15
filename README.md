@@ -85,6 +85,7 @@ From `frontend/`, install dependencies with `npm ci`, then run `npm run lint`, `
 
 - [Demo flow, endpoints and privacy mapping](docs/DEMO_AND_WIRING.md)
 - [Remaining provider authorizations](docs/CONNECTOR_SETUP.md)
+- [Release verification and current limits](docs/RELEASE_STATUS.md)
 - [Architecture and interview guide](docs/BUILD_AND_INTERVIEW_GUIDE.md)
 - [50 interview questions with answers](docs/INTERVIEW_50.md)
 - [Deployment, local startup and recovery](DEPLOYMENT.md)

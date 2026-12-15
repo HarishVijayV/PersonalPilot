@@ -97,6 +97,19 @@ export default function SettingsPage() {
       })
       .catch((error) => setMessage(error.message));
   }, [load]);
+  const detailRef = useCallback(
+    (node: HTMLElement | null) => {
+      if (node && open)
+        node.scrollIntoView({
+          block: "start",
+          behavior: window.matchMedia("(prefers-reduced-motion: reduce)")
+            .matches
+            ? "instant"
+            : "smooth",
+        });
+    },
+    [open],
+  );
   async function action(work: () => Promise<unknown>, success = "Saved.") {
     setBusy(true);
     setMessage("");
@@ -200,7 +213,10 @@ export default function SettingsPage() {
         ))}
       </div>
       {open && (
-        <section className="mt-5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-5">
+        <section
+          ref={detailRef}
+          className="mt-5 scroll-mt-6 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-5"
+        >
           <h2 className="font-semibold">
             {cards.find((card) => card.id === open)?.title}
           </h2>

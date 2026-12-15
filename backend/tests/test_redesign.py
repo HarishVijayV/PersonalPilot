@@ -279,6 +279,10 @@ def test_exact_email_approval_once_and_account_binding(client, owner, monkeypatc
 
     async def google(db, user_id, purpose, method, path, **kwargs):
         calls.append((purpose, method, path, kwargs))
+        import base64
+
+        raw = base64.urlsafe_b64decode(kwargs["json"]["raw"]).decode()
+        assert "From: me@example.com" in raw and "To: recipient@example.com" in raw
         return {"id": "sent-one"}
 
     monkeypatch.setattr(connectors, "google_request", google)

@@ -446,6 +446,7 @@ async def execute_proposal(db, user_id, proposal_id):
             for recipient in data["recipients"]:
                 message = EmailMessage()
                 message["To"], message["Subject"] = recipient, data["subject"]
+                message["From"] = data["sender"]
                 message["Message-ID"] = (
                     f"<{row.id}.{hashlib.sha256(recipient.encode()).hexdigest()[:12]}@personalpilot.local>"
                 )

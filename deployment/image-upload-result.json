@@ -3,7 +3,7 @@
     "extracted_period": 45,
     "source": "image_ocr",
     "requires_review": true,
-    "seconds": 11.38
+    "seconds": 10.03
   },
   "image_rag": {
     "retrieval_score": 0.7686,
