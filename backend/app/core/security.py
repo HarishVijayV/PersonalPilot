@@ -52,6 +52,8 @@ def create_access_token(user_id: str, role: str) -> str:
         "sub": user_id,
         "role": role,
         "type": "access",
+        "iss": "personalpilot-api",
+        "aud": "personalpilot-web",
         "iat": now,
         "exp": now + timedelta(minutes=settings.access_token_expire_minutes),
     }
@@ -63,7 +65,12 @@ def create_access_token(user_id: str, role: str) -> str:
 def decode_access_token(token: str) -> dict:
     """Raises jwt.PyJWTError on bad signature or expiry — callers catch and return 401."""
     return jwt.decode(
-        token, settings.jwt_secret_key, algorithms=[settings.jwt_algorithm]
+        token,
+        settings.jwt_secret_key,
+        algorithms=[settings.jwt_algorithm],
+        issuer="personalpilot-api",
+        audience="personalpilot-web",
+        options={"require": ["exp", "iat", "sub", "type", "iss", "aud"]},
     )
 
 

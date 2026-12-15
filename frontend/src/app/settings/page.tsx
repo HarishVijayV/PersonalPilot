@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { pickDriveFile } from "@/lib/drivePicker";
 import AppShell from "@/components/AppShell";
+import Icon from "@/components/Icon";
 import ServiceLogo from "@/components/ServiceLogo";
 import GoogleAccount from "@/components/GoogleAccount";
 import ModelBrowser from "@/components/ModelBrowser";
@@ -11,7 +12,6 @@ import {
   ModelConfig,
   FilePicker,
   Notice,
-  input,
   button,
   secondary,
 } from "@/components/WorkspaceUI";
@@ -69,6 +69,7 @@ export default function SettingsPage() {
     [configs, setConfigs] = useState<ModelConfig[]>([]);
   const [selected, setSelected] = useState(""),
     [open, setOpen] = useState(""),
+    [permission, setPermission] = useState(""),
     [advanced, setAdvanced] = useState(false);
   const [busy, setBusy] = useState(false),
     [message, setMessage] = useState("");
@@ -90,12 +91,35 @@ export default function SettingsPage() {
     setSelected(result[1].selected_config_id || "");
   }, []);
   useEffect(() => {
+    const openHash = () => {
+      const hash = window.location.hash.slice(1);
+      const target: Record<string, string> = {
+        "ai-models": "models",
+        "google-drive": "drive",
+        "google-docs": "drive",
+        "google-sheets": "sheets",
+        "google-gmail": "gmail",
+        "google-contacts": "gmail",
+        "google-gmail-send": "gmail",
+        "google-calendar": "calendar",
+        "google-github": "github",
+        github: "github",
+      };
+      setOpen(target[hash] || "");
+      setPermission(
+        hash === "google-contacts"
+          ? "contacts"
+          : hash === "google-gmail-send"
+            ? "gmail_send"
+            : "",
+      );
+    };
+    void Promise.resolve().then(openHash);
+    window.addEventListener("hashchange", openHash);
     void Promise.resolve()
-      .then(() => {
-        if (window.location.hash === "#ai-models") setOpen("models");
-        return load();
-      })
+      .then(load)
       .catch((error) => setMessage(error.message));
+    return () => window.removeEventListener("hashchange", openHash);
   }, [load]);
   const detailRef = useCallback(
     (node: HTMLElement | null) => {
@@ -133,7 +157,7 @@ export default function SettingsPage() {
       window.location.assign(data.authorization_url);
     }, "Opening account authorization…");
   }
-  async function listRepos(next = 1) {
+  const listRepos = useCallback(async (next = 1) => {
     setBusy(true);
     setMessage("");
     try {
@@ -153,7 +177,11 @@ export default function SettingsPage() {
     } finally {
       setBusy(false);
     }
-  }
+  }, []);
+  useEffect(() => {
+    if (open === "github" && services.github?.connected)
+      void Promise.resolve().then(() => listRepos());
+  }, [open, services.github?.connected, listRepos]);
   const activeModel =
     configs.find((item) => item.id === selected) ||
     configs.find((item) => item.is_primary);
@@ -168,66 +196,81 @@ export default function SettingsPage() {
   }
   return (
     <AppShell>
-      <h1 className="text-2xl font-semibold">Integrations</h1>
+      {open && (
+        <button
+          onClick={() => {
+            setOpen("");
+            setPermission("");
+            window.history.pushState(null, "", "/settings");
+          }}
+          className="mb-5 flex items-center gap-2 text-xs text-[var(--text-secondary)] hover:text-[var(--accent)]"
+        >
+          ← All integrations
+        </button>
+      )}
+      <h1 className="text-2xl font-semibold">
+        {open ? cards.find((card) => card.id === open)?.title : "Integrations"}
+      </h1>
       <p className="mt-2 mb-6 text-sm text-[var(--text-secondary)]">
-        Connect your accounts. Use their tools from Assistant.
+        {open
+          ? "Manage this connection and its permissions."
+          : "Connect your accounts. Use their tools from Assistant."}
       </p>
-      <GoogleAccount />
+      {!open && <GoogleAccount />}
       {message && <Notice>{message}</Notice>}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        {cards.map((card) => (
-          <button
-            key={card.id}
-            id={card.id === "models" ? "ai-models" : `google-${card.id}`}
-            aria-expanded={open === card.id}
-            className={`rounded-2xl border bg-[var(--surface-card)] p-5 text-left transition hover:border-[var(--border-strong)] ${open === card.id ? "border-[var(--accent)]" : "border-[var(--border-subtle)]"}`}
-            onClick={() => {
-              setOpen(open === card.id ? "" : card.id);
-              if (
-                card.id === "github" &&
-                services.github?.connected &&
-                !repos.length
-              )
-                void listRepos();
-            }}
-          >
-            <div className="mb-4 flex items-center justify-between">
-              <span className="rounded-xl bg-[var(--surface-sunken)] p-2.5 text-[var(--accent)]">
-                <span className="relative block">
-                  <ServiceLogo
-                    service={
-                      card.id === "models"
-                        ? activeModel?.provider || "fireworks"
-                        : card.id
-                    }
-                  />
-                  {(card.id === "drive" || card.id === "gmail") && (
-                    <span className="absolute -bottom-1.5 -right-2 rounded bg-[var(--surface-card)] p-0.5">
-                      <ServiceLogo
-                        service={card.id === "drive" ? "docs" : "contacts"}
-                        size={13}
-                      />
-                    </span>
-                  )}
+      {!open && (
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {cards.map((card) => (
+            <button
+              key={card.id}
+              id={card.id === "models" ? "ai-models" : `google-${card.id}`}
+              aria-label={`Manage ${card.title}`}
+              className={`group rounded-2xl border bg-[var(--surface-card)] p-5 text-left transition hover:border-[var(--border-strong)] ${open === card.id ? "border-[var(--accent)]" : "border-[var(--border-subtle)]"}`}
+              onClick={() => {
+                window.location.hash =
+                  card.id === "models" ? "ai-models" : `google-${card.id}`;
+                setOpen(card.id);
+              }}
+            >
+              <div className="mb-4 flex items-center justify-between">
+                <span className="rounded-xl bg-[var(--surface-sunken)] p-2.5 text-[var(--accent)]">
+                  <span className="relative block">
+                    <ServiceLogo
+                      service={
+                        card.id === "models"
+                          ? activeModel?.provider || "fireworks"
+                          : card.id
+                      }
+                    />
+                    {(card.id === "drive" || card.id === "gmail") && (
+                      <span className="absolute -bottom-1.5 -right-2 rounded bg-[var(--surface-card)] p-0.5">
+                        <ServiceLogo
+                          service={card.id === "drive" ? "docs" : "contacts"}
+                          size={13}
+                        />
+                      </span>
+                    )}
+                  </span>
                 </span>
-              </span>
-              <span className="text-xs text-[var(--text-muted)]">
-                {open === card.id ? "Close −" : "Manage ↗"}
-              </span>
-            </div>
-            <h2 className="font-semibold">{card.title}</h2>
-            <p className="mt-2 min-h-10 text-xs leading-5 text-[var(--text-secondary)]">
-              {card.text}
-            </p>
-            <p className="mt-4 flex items-center gap-2 truncate text-xs">
-              <span
-                className={`h-1.5 w-1.5 shrink-0 rounded-full ${(card.id === "models" ? !!activeModel : services[card.id === "sheets" ? "drive" : card.id]?.connected) ? "bg-[var(--accent)]" : "bg-[var(--text-muted)]"}`}
-              />
-              {statusFor(card.id)}
-            </p>
-          </button>
-        ))}
-      </div>
+                <span className="flex items-center gap-1.5 rounded-lg bg-[var(--surface-sunken)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-secondary)] transition group-hover:bg-[var(--accent)] group-hover:text-[var(--accent-text)]">
+                  Manage
+                  <Icon name="chevron" size={14} />
+                </span>
+              </div>
+              <h2 className="font-semibold">{card.title}</h2>
+              <p className="mt-2 min-h-10 text-xs leading-5 text-[var(--text-secondary)]">
+                {card.text}
+              </p>
+              <p className="mt-4 flex items-center gap-2 truncate text-xs">
+                <span
+                  className={`h-1.5 w-1.5 shrink-0 rounded-full ${(card.id === "models" ? !!activeModel : services[card.id === "sheets" ? "drive" : card.id]?.connected) ? "bg-[var(--accent)]" : "bg-[var(--text-muted)]"}`}
+                />
+                {statusFor(card.id)}
+              </p>
+            </button>
+          ))}
+        </div>
+      )}
       {open && (
         <section
           ref={detailRef}
@@ -242,36 +285,9 @@ export default function SettingsPage() {
                 Saved to your account. Assistant, Resume and Privacy Lab use
                 this choice.
               </p>
-              <label className="mt-4 block max-w-xl text-xs font-medium">
-                Tested models
-                <select
-                  className={input + " mt-2"}
-                  disabled={busy}
-                  value={selected}
-                  onChange={(event) =>
-                    void action(async () => {
-                      await request("/settings/llm/preference", {
-                        method: "PUT",
-                        body: JSON.stringify({
-                          config_id: event.target.value || null,
-                        }),
-                      });
-                      window.dispatchEvent(
-                        new Event("careerlens:models-updated"),
-                      );
-                    }, "Account model updated.")
-                  }
-                >
-                  <option value="">Workspace default</option>
-                  {configs
-                    .filter((item) => item.tested_at && item.tool_test_passed)
-                    .map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {item.name} · {item.provider}
-                      </option>
-                    ))}
-                </select>
-              </label>
+              <p className="mt-4 text-sm font-medium">
+                Current: {activeModel?.name || "Choose a model below"}
+              </p>
               <ModelBrowser
                 onSelected={(id) => {
                   setSelected(id);
@@ -449,7 +465,8 @@ export default function SettingsPage() {
                 ).map(([id, label]) => (
                   <div
                     key={id}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border-subtle)] p-3"
+                    data-permission={id}
+                    className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3 ${permission === id ? "border-[var(--accent)] bg-teal-500/5" : "border-[var(--border-subtle)]"}`}
                   >
                     <div>
                       <p className="text-sm font-medium">{label}</p>

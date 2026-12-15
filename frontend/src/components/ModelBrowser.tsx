@@ -1,8 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { request } from "@/lib/api";
-import { button, input, ModelConfig, secondary } from "./WorkspaceUI";
+import {
+  button,
+  input,
+  ModelConfig,
+  secondary,
+  modelLabel,
+} from "./WorkspaceUI";
 
 interface CatalogueModel {
   id: string;
@@ -18,7 +24,6 @@ export default function ModelBrowser({
   const [provider, setProvider] = useState("fireworks");
   const [models, setModels] = useState<CatalogueModel[]>([]);
   const [model, setModel] = useState("");
-  const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [testing, setTesting] = useState(false);
   const [error, setError] = useState("");
@@ -59,13 +64,6 @@ export default function ModelBrowser({
     });
     return () => controller.abort();
   }, [refresh]);
-  const visible = useMemo(
-    () =>
-      models.filter((item) =>
-        `${item.label} ${item.id}`.toLowerCase().includes(search.toLowerCase()),
-      ),
-    [models, search],
-  );
   async function testAndUse() {
     setTesting(true);
     setError("");
@@ -91,10 +89,9 @@ export default function ModelBrowser({
   }
   return (
     <div className="mt-5 border-t border-[var(--border-subtle)] pt-5">
-      <h3 className="text-sm font-semibold">Browse available models</h3>
+      <h3 className="text-sm font-semibold">Choose your model</h3>
       <p className="mt-1 text-xs leading-5 text-[var(--text-secondary)]">
-        Refresh the provider list, choose a model, then test and use it.
-        Available to every signed-in user.
+        Choose from the live provider list, then test and save.
       </p>
       <div className="mt-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
         <label className="block text-xs font-medium">
@@ -107,7 +104,6 @@ export default function ModelBrowser({
               setProvider(event.target.value);
               setModels([]);
               setModel("");
-              setSearch("");
               setCheckedAt("");
             }}
           >
@@ -130,16 +126,6 @@ export default function ModelBrowser({
             {checkedAt && ` · checked ${checkedAt}`}.
           </p>
           <label className="mt-3 block text-xs font-medium">
-            Search models
-            <input
-              className={`${input} mt-1`}
-              value={search}
-              disabled={testing}
-              placeholder="Search by model name"
-              onChange={(event) => setSearch(event.target.value)}
-            />
-          </label>
-          <label className="mt-3 block text-xs font-medium">
             Available model
             <select
               className={`${input} mt-1`}
@@ -151,21 +137,13 @@ export default function ModelBrowser({
               }}
             >
               <option value="">Choose a model to test</option>
-              {!!model && !visible.some((item) => item.id === model) && (
-                <option value={model}>
-                  {models.find((item) => item.id === model)?.label || model}
-                </option>
-              )}
-              {visible.map((item) => (
+              {models.map((item) => (
                 <option key={item.id} value={item.id}>
-                  {item.label} · {item.id}
+                  {modelLabel(item.label)}
                 </option>
               ))}
             </select>
           </label>
-          {!visible.length && (
-            <p className="mt-2 text-xs">No models match your search.</p>
-          )}
           <button
             className={`${button} mt-4`}
             disabled={!model || testing || loading}
@@ -193,7 +171,8 @@ export default function ModelBrowser({
       <p className="mt-3 text-xs leading-5 text-[var(--text-muted)]">
         Listed does not mean free or guaranteed access. Each test makes two
         short provider calls; credits and quotas apply. Up to 10 tests per
-        account daily. Your selection keeps the workspace default unchanged.
+        account daily. If unavailable, the app tries other tested models with
+        the same provider key, then configured backups.
       </p>
     </div>
   );

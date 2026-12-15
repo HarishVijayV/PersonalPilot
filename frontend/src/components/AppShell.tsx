@@ -29,7 +29,7 @@ const TOOLS = [
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter(),
     pathname = usePathname();
-  const isChat = pathname === "/copilot" || pathname === "/privacy";
+  const isChat = pathname === "/copilot" || pathname === "/privacy" || pathname === "/resume";
   const { user, expired } = useSyncExternalStore(
     subscribeSession,
     getSessionSnapshot,

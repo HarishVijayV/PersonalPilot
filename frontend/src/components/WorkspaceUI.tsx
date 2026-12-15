@@ -2,6 +2,21 @@
 import { useEffect, useState } from "react";
 import { request } from "@/lib/api";
 import Link from "next/link";
+import Icon from "./Icon";
+
+export function modelLabel(model?: string) {
+  if (!model) return "AI model";
+  return model
+    .split("/")
+    .pop()!
+    .split(/[-_]/)
+    .map((word) =>
+      /^(llama|qwen|gpt|ai)$/i.test(word)
+        ? word.toUpperCase()
+        : word.charAt(0).toUpperCase() + word.slice(1),
+    )
+    .join(" ");
+}
 
 export const input =
   "w-full rounded-lg border border-[var(--border-strong)] bg-[var(--surface-card)] px-3 py-2 text-sm text-[var(--text-primary)]";
@@ -133,24 +148,26 @@ export function FeedbackButtons({ traceId }: { traceId?: string }) {
     }
   }
   return (
-    <div className="mt-4 flex flex-wrap items-center gap-2 text-xs">
+    <div className="mt-3 flex flex-wrap items-center gap-1 text-xs text-[var(--text-muted)]">
       {rated === 1 || rated === -1 ? (
         <span>Feedback saved for review.</span>
       ) : (
         <>
           <button
-            className={secondary}
+            className="rounded-lg p-2 transition hover:bg-[var(--surface-sunken)] hover:text-[var(--text-primary)]"
             aria-label="Helpful answer"
+            title="Helpful"
             onClick={() => save(1)}
           >
-            👍
+            <Icon name="thumb-up" size={16} />
           </button>
           <button
-            className={secondary}
+            className="rounded-lg p-2 transition hover:bg-[var(--surface-sunken)] hover:text-[var(--text-primary)]"
             aria-label="Unhelpful answer"
+            title="Not helpful"
             onClick={() => setRated(-2)}
           >
-            👎
+            <Icon name="thumb-down" size={16} />
           </button>
         </>
       )}

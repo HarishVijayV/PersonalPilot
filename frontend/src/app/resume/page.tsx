@@ -3,7 +3,6 @@ import { useCallback, useEffect, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import AppShell from "@/components/AppShell";
 import {
-  Panel,
   Notice,
   ModelBadge,
   FilePicker,
@@ -60,10 +59,13 @@ export default function ResumePage() {
     e.preventDefault();
     setBusy(true);
     try {
-      setAnswer(await api.ask(question, "resume_tailor", "auto", false));
+      const result = await api.ask(question, "resume_tailor", "auto", false);
+      setAnswer(result);
+      if (result.model_fallback)
+        window.dispatchEvent(new Event("careerlens:models-updated"));
       await load();
       setMessage(
-        "Draft prepared. Read it and activate its version only if you approve.",
+        "Response ready. New AI drafts stay inactive until you activate them.",
       );
     } catch (e) {
       setMessage((e as Error).message);
@@ -73,7 +75,7 @@ export default function ResumePage() {
   }
   return (
     <AppShell>
-      <div className="flex flex-wrap justify-between gap-4">
+      <div className="flex shrink-0 flex-wrap justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold">Resume workspace</h1>
           <p className="mt-1 text-sm text-[var(--text-muted)]">
@@ -82,14 +84,17 @@ export default function ResumePage() {
         </div>
         <ModelBadge />
       </div>
-      {message && <Notice>{message}</Notice>}
-      <div className="mt-6 grid gap-6 xl:grid-cols-[1.5fr_1fr]">
-        <div className="space-y-6">
-          <Panel
-            title={
-              active?.exists ? `Active: ${active.label}` : "Add your resume"
-            }
-          >
+      {message && (
+        <div className="max-h-24 shrink-0 overflow-y-auto">
+          <Notice>{message}</Notice>
+        </div>
+      )}
+      <div className="mt-4 grid min-h-0 flex-1 grid-rows-2 gap-4 overflow-hidden md:grid-cols-[1.4fr_1fr] md:grid-rows-1">
+        <section className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4">
+          <h2 className="mb-3 shrink-0 text-sm font-semibold">
+            {active?.exists ? `Active: ${active.label}` : "Add your resume"}
+          </h2>
+          <div className="min-h-0 flex-1 overflow-y-auto pr-1">
             <FilePicker
               disabled={busy}
               accept=".pdf,.docx,.txt,.md,.tex,.latex"
@@ -107,7 +112,7 @@ export default function ResumePage() {
             <textarea
               aria-label="Resume text"
               className={input + " mt-4 font-mono"}
-              rows={22}
+              rows={12}
               value={text}
               onChange={(e) => setText(e.target.value)}
               placeholder="Paste or upload your resume…"
@@ -178,85 +183,95 @@ export default function ResumePage() {
               <iframe
                 title="Resume PDF preview"
                 src={pdf}
-                className="mt-4 h-[620px] w-full rounded-lg border border-[var(--border-subtle)]"
+                className="mt-4 h-[55vh] w-full rounded-lg border border-[var(--border-subtle)]"
               />
             )}
-          </Panel>
-        </div>
-        <div className="space-y-6">
-          <Panel title="Prepare a draft">
-            <form onSubmit={ask} className="space-y-3">
-              <textarea
-                className={input}
-                aria-label="Resume instructions"
-                rows={4}
-                value={question}
-                onChange={(e) => setQuestion(e.target.value)}
-                placeholder="Tailor my resume for a Python / SQL role using only my actual experience…"
-              />
-              <button disabled={busy || !question.trim()} className={button}>
-                {busy ? "Working…" : "Prepare AI draft"}
-              </button>
-            </form>
-            {answer && (
-              <div className="mt-4">
-                <div className="prose prose-sm max-w-none whitespace-pre-wrap break-words">
-                  <ReactMarkdown>{answer.answer}</ReactMarkdown>
-                </div>
-                <FeedbackButtons traceId={answer.trace_id} />
-              </div>
-            )}
-          </Panel>
-          <Panel title="Version history">
-            <div className="space-y-4">
-              {!versions.length && (
-                <p className="text-sm">Your versions will appear here.</p>
-              )}
-              {versions.map((v) => (
-                <div
-                  key={v.id}
-                  className="rounded-lg border border-[var(--border-subtle)] p-3"
-                >
-                  <p className="text-sm font-medium">
-                    {v.label} {v.is_active && "· Active"}
-                  </p>
-                  <p className="my-1 text-xs text-[var(--text-muted)]">
-                    {v.origin} · {new Date(v.created_at).toLocaleString()}
-                  </p>
-                  <p className="text-xs">{v.change_summary || v.preview}</p>
-                  <div className="mt-3 flex gap-2">
-                    {!v.is_active && (
-                      <button
-                        disabled={busy}
-                        className={secondary}
-                        onClick={() =>
-                          action(
-                            () => api.activateResumeVersion(v.id),
-                            "Selected version is active.",
-                          )
-                        }
-                      >
-                        Review & activate
-                      </button>
-                    )}
-                    <button
-                      disabled={busy || v.is_active}
-                      className={secondary}
-                      onClick={() => {
-                        if (window.confirm(`Delete version ${v.label}?`))
-                          action(
-                            () => api.deleteResumeVersion(v.id),
-                            "Version removed.",
-                          );
-                      }}
-                    >
-                      Delete
-                    </button>
+          </div>
+        </section>
+        <div className="flex min-h-0 flex-col gap-4 overflow-hidden">
+          <section className="flex min-h-0 flex-[2] flex-col overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4">
+            <h2 className="mb-3 shrink-0 text-sm font-semibold">
+              Resume assistant
+            </h2>
+            <div className="min-h-0 flex-1 overflow-y-auto pr-1">
+              <form onSubmit={ask} className="space-y-3">
+                <textarea
+                  className={input}
+                  aria-label="Resume instructions"
+                  rows={4}
+                  value={question}
+                  onChange={(e) => setQuestion(e.target.value)}
+                  placeholder="Tailor my resume for a Python / SQL role using only my actual experience…"
+                />
+                <button disabled={busy || !question.trim()} className={button}>
+                  {busy ? "Working…" : "Prepare AI draft"}
+                </button>
+              </form>
+              {answer && (
+                <div className="mt-4">
+                  <div className="chat-markdown">
+                    <ReactMarkdown>{answer.answer}</ReactMarkdown>
                   </div>
+                  <FeedbackButtons traceId={answer.trace_id} />
                 </div>
-              ))}
+              )}
             </div>
-          </Panel>
+          </section>
+          <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4">
+            <h2 className="mb-3 shrink-0 text-sm font-semibold">
+              Version history
+            </h2>
+            <div className="min-h-0 flex-1 overflow-y-auto pr-1">
+              <div className="space-y-4">
+                {!versions.length && (
+                  <p className="text-sm">Your versions will appear here.</p>
+                )}
+                {versions.map((v) => (
+                  <div
+                    key={v.id}
+                    className="rounded-lg border border-[var(--border-subtle)] p-3"
+                  >
+                    <p className="text-sm font-medium">
+                      {v.label} {v.is_active && "· Active"}
+                    </p>
+                    <p className="my-1 text-xs text-[var(--text-muted)]">
+                      {v.origin} · {new Date(v.created_at).toLocaleString()}
+                    </p>
+                    <p className="text-xs">{v.change_summary || v.preview}</p>
+                    <div className="mt-3 flex gap-2">
+                      {!v.is_active && (
+                        <button
+                          disabled={busy}
+                          className={secondary}
+                          onClick={() =>
+                            action(
+                              () => api.activateResumeVersion(v.id),
+                              "Selected version is active.",
+                            )
+                          }
+                        >
+                          Review & activate
+                        </button>
+                      )}
+                      <button
+                        disabled={busy || v.is_active}
+                        className={secondary}
+                        onClick={() => {
+                          if (window.confirm(`Delete version ${v.label}?`))
+                            action(
+                              () => api.deleteResumeVersion(v.id),
+                              "Version removed.",
+                            );
+                        }}
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </section>
         </div>
       </div>
     </AppShell>

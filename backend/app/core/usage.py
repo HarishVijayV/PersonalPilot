@@ -10,6 +10,22 @@ from app.workspace_models import UsageBucket
 
 def reserve(user_id, category, limit):
     key = f"{user_id}:{category}:{datetime.now(timezone.utc).date().isoformat()}"
+    _reserve_key(
+        key, limit, f"Today's {category} budget is used. It resets at midnight UTC."
+    )
+
+
+def reserve_login(email):
+    import hashlib
+    import time
+
+    # Hash identifiers in counters and use SQL so all serverless instances agree.
+    identity = hashlib.sha256(email.strip().lower().encode()).hexdigest()
+    key = f"login:{identity}:{int(time.time()) // 900}"
+    _reserve_key(key, 10, "Too many sign-in attempts. Try again in 15 minutes.")
+
+
+def _reserve_key(key, limit, message):
     with SessionLocal() as db:
         # Insert once, then use one conditional SQL increment; concurrent callers
         # cannot each independently claim the same final slot.
@@ -28,6 +44,4 @@ def reserve(user_id, category, limit):
         )
         db.commit()
         if not result.rowcount:
-            raise HTTPException(
-                429, f"Today's {category} budget is used. It resets at midnight UTC."
-            )
+            raise HTTPException(429, message)

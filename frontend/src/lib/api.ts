@@ -197,6 +197,7 @@ export interface Delegation {
 }
 
 export interface AgentAnswer {
+  model_fallback?: boolean;
   masked_answer?: string;
   mapping?: Record<string, string>;
   private_tool_trace?: {
@@ -215,8 +216,7 @@ export interface AgentAnswer {
     score: number;
     excerpt: string;
   }[];
-  /** explicit = you named the agent · routed = planner picked ONE ·
-   *  orchestrated = orchestrator combined SEVERAL */
+  /** One bounded planner uses the selected task's permitted tools. */
   mode?: string;
   agent: string;
   routing_reason?: string;

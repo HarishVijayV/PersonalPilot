@@ -22,6 +22,7 @@ def selected_config_id(db, user_id, requested=None):
             raise HTTPException(409, "Choose and test a model in Integrations first")
     return None
 
+
 PROVIDERS = {
     "fireworks": {
         "chat": "https://api.fireworks.ai/inference/v1/chat/completions",
@@ -215,7 +216,19 @@ async def chat(db: Session, messages, tools=None, config_id=None, role="user"):
         raise HTTPException(
             503, "The workspace owner must select and test an LLM in Settings"
         )
-    backup = (
+    tested = (
+        db.query(LLMConfiguration)
+        .filter(
+            LLMConfiguration.id != chosen.id,
+            LLMConfiguration.provider == chosen.provider,
+            LLMConfiguration.key_fingerprint == chosen.key_fingerprint,
+            LLMConfiguration.tool_test_passed.is_(True),
+            LLMConfiguration.tested_at.is_not(None),
+        )
+        .order_by(LLMConfiguration.tested_at.desc(), LLMConfiguration.id)
+        .all()
+    )
+    backups = (
         db.query(LLMConfiguration)
         .filter(
             LLMConfiguration.id != chosen.id,
@@ -224,17 +237,48 @@ async def chat(db: Session, messages, tools=None, config_id=None, role="user"):
             LLMConfiguration.tested_at.is_not(None),
         )
         .order_by(LLMConfiguration.backup_priority)
-        .first()
+        .all()
     )
+    # Only previously tested configurations can receive user context. Never
+    # silently choose an untested catalogue entry or a new provider key.
+    candidates, seen = [chosen], {chosen.id}
+    for row in tested + backups:
+        if row.id not in seen:
+            candidates.append(row)
+            seen.add(row.id)
+    candidates = candidates[:3]
     last_error = None
-    for row in [chosen] + ([backup] if backup else []):
+    for row in candidates:
         try:
             result = await send(
                 row.provider, decrypt(row.encrypted_key), row.model, messages, tools
             )
+            if row.last_error:
+                row.last_error = None
+                db.commit()
             return result, row
         except HTTPException as error:
             row.last_error = str(error.detail)
             db.commit()
             last_error = error
     raise last_error
+
+
+def remember_used_config(db, user_id, requested_id, selected):
+    selected_id = getattr(selected, "id", None)
+    if not selected_id or not db.get(LLMConfiguration, selected_id):
+        return False
+    original = (
+        db.get(LLMConfiguration, requested_id)
+        if requested_id
+        else (db.query(LLMConfiguration).filter_by(is_primary=True).first())
+    )
+    if not original or original.id == selected_id:
+        return False
+    key = f"llm:user:{user_id}"
+    preference = db.get(AppSetting, key)
+    if preference:
+        preference.payload = {"config_id": selected_id}
+    else:
+        db.add(AppSetting(key=key, payload={"config_id": selected_id}))
+    return True

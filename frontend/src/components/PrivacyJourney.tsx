@@ -230,18 +230,6 @@ export default function PrivacyJourney({ trace }: { trace?: WorkflowTrace }) {
   }, [playing, step, stages.length]);
   const active = stages[step],
     finished = step === stages.length - 1;
-  const cards = [
-    data.input,
-    data.candidate,
-    data.masked_input,
-    data.masked_input,
-    tool ? `${tool.tool}\n${show(tool.arguments)}` : data.masked_answer,
-    tool ? show(tool.resolved_arguments) : data.answer,
-    tool
-      ? "Validate approved email format\nNo email is sent"
-      : "No tool requested in this answer",
-    data.answer,
-  ];
   return (
     <div data-privacy-journey>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3 text-xs">
@@ -257,96 +245,76 @@ export default function PrivacyJourney({ trace }: { trace?: WorkflowTrace }) {
       <p className="mb-4 text-sm text-[var(--text-secondary)]">
         The mapping takes a private branch. The LLM sees the masked branch.
       </p>
-      <p className="mb-2 text-xs text-[var(--text-muted)] lg:hidden">
-        Scroll sideways to follow the complete diagram.
-      </p>
-      <div className="overflow-x-auto rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-page)]">
-        <div className="relative h-[640px] min-w-[920px]" data-journey-canvas>
-          <svg
-            className="absolute inset-0 h-full w-full"
-            viewBox="0 0 100 100"
-            preserveAspectRatio="none"
-            aria-hidden
-          >
-            <path
-              d="M12 18 H87 V82 H12"
-              fill="none"
-              stroke="#0d9488"
-              strokeWidth=".25"
-              strokeOpacity=".4"
-            />
-            <path
-              d="M62 18 V38 H37 V49 H62 V82"
-              fill="none"
-              stroke="#a16207"
-              strokeWidth=".25"
-              strokeDasharray=".7 .7"
-            />
-            <path
-              d="M37 82 V65 H95 V18 H87"
-              fill="none"
-              stroke="#0d9488"
-              strokeWidth=".2"
-              strokeDasharray=".6 .6"
-              strokeOpacity=".35"
-            />
-          </svg>
-          {activeNodes.map((node, i) => (
+      <div className="min-w-0 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-page)] p-3 sm:p-4">
+        <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+          {activeNodes.slice(0, 4).map((node, i) => (
             <div
               key={node.name}
-              style={{ left: `${node.x}%`, top: `${node.y}%` }}
-              className={`absolute z-10 h-[172px] w-[21%] -translate-x-1/2 -translate-y-1/2 rounded-2xl border p-3.5 transition-colors duration-500 ${active.node === i ? "border-teal-600 bg-teal-50 shadow-sm dark:bg-teal-950" : "border-[var(--border-subtle)] bg-[var(--surface-card)]"}`}
+              className={`relative min-w-0 overflow-hidden rounded-xl border p-3 transition-colors duration-500 ${active.node === i ? "border-teal-600 bg-teal-500/10" : "border-[var(--border-subtle)] bg-[var(--surface-card)]"}`}
             >
-              <span className="text-lg" aria-hidden>
-                {node.icon}
-              </span>
-              <h3 className="mt-2 text-sm font-semibold">{node.name}</h3>
-              <p className="mt-1 text-[10px] leading-4 text-[var(--text-secondary)]">
+              <div className="flex items-center justify-between gap-2">
+                <span aria-hidden className="text-sm">
+                  {node.icon}
+                </span>
+                <span className="text-xs text-[var(--text-muted)]" aria-hidden>
+                  →
+                </span>
+              </div>
+              <h3 className="mt-2 text-xs font-semibold">{node.name}</h3>
+              <p className="mt-1 line-clamp-2 break-words text-[10px] leading-4 text-[var(--text-secondary)]">
                 {node.detail}
-              </p>
-              <p className="mt-2 line-clamp-4 whitespace-pre-line break-words font-mono text-[10px] leading-4">
-                {show(active.node === i ? active.value : cards[i])}
               </p>
             </div>
           ))}
-          <div
-            style={{ left: "37%", top: "49%" }}
-            className={`absolute z-10 h-[116px] w-[36%] -translate-x-1/2 -translate-y-1/2 rounded-2xl border p-3.5 ${active.node === 8 ? "border-amber-600 bg-amber-50 dark:bg-amber-950" : "border-amber-700/25 bg-[var(--surface-card)]"}`}
-          >
-            <p className="text-xs font-semibold">
-              🔐 Private mapping · Python only
-            </p>
-            <p className="mt-2 line-clamp-3 whitespace-pre-line break-words font-mono text-[10px] leading-4">
-              {mappingText || "No labels were needed for this input"}
-            </p>
-            <p className="mt-1 text-[10px] text-[var(--text-secondary)]">
-              Encrypted in the database · expires after 20 minutes
-            </p>
-          </div>
-          <div
-            aria-hidden
-            style={{
-              left: `${active.x}%`,
-              top: "63%",
-            }}
-            className="absolute z-20 w-[22%] -translate-x-1/2 -translate-y-1/2 rounded-xl bg-teal-800 px-3 py-2.5 text-white shadow-md transition-all duration-700 ease-in-out motion-reduce:transition-none"
-          >
-            <p className="text-[11px] font-semibold">{active.label}</p>
-            <p className="mt-1 truncate font-mono text-[10px] text-teal-100">
-              {show(active.value).replaceAll("\n", " ")}
-            </p>
-          </div>
         </div>
-      </div>
-      <div
-        className="mt-4 flex h-40 gap-3 sm:h-28"
-        aria-live="polite"
-        aria-atomic="true"
-      >
-        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-teal-500/10 text-xs font-semibold">
-          {step + 1}
-        </span>
-        <p className="max-w-4xl text-sm leading-6">{active.title}</p>
+        <div
+          className={`my-3 rounded-xl border px-3 py-2 text-xs transition-colors ${active.node === 8 ? "border-amber-600 bg-amber-500/10" : "border-amber-700/25 bg-[var(--surface-card)]"}`}
+        >
+          <p className="font-medium">
+            ↳ Private branch · Python saves the map before reasoning
+          </p>
+          <p className="mt-1 text-[10px] leading-5 text-[var(--text-secondary)]">
+            Encrypted in Supabase · user/run scoped · 20-minute access · never
+            sent to the reasoning LLM
+          </p>
+        </div>
+        <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+          {activeNodes.slice(4).map((node, offset) => (
+            <div
+              key={node.name}
+              className={`min-w-0 overflow-hidden rounded-xl border p-3 transition-colors duration-500 ${active.node === offset + 4 ? "border-teal-600 bg-teal-500/10" : "border-[var(--border-subtle)] bg-[var(--surface-card)]"}`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span aria-hidden className="text-sm">
+                  {node.icon}
+                </span>
+                <span className="text-xs text-[var(--text-muted)]" aria-hidden>
+                  {offset === 3 ? "✓" : "→"}
+                </span>
+              </div>
+              <h3 className="mt-2 text-xs font-semibold">{node.name}</h3>
+              <p className="mt-1 line-clamp-2 break-words text-[10px] leading-4 text-[var(--text-secondary)]">
+                {node.detail}
+              </p>
+            </div>
+          ))}
+        </div>
+        <div
+          className="mt-4 min-w-0 overflow-hidden rounded-xl bg-[var(--surface-sunken)] p-3"
+          aria-live="polite"
+          aria-atomic="true"
+        >
+          <p className="flex items-center gap-2 text-xs font-semibold text-[var(--accent)]">
+            <span className="h-1.5 w-1.5 rounded-full bg-current" />
+            {active.label}
+          </p>
+          <pre className="mt-2 max-h-44 overflow-y-auto whitespace-pre-wrap break-words font-mono text-[11px] leading-5 [overflow-wrap:anywhere]">
+            {show(active.value)}
+          </pre>
+          <p className="mt-3 text-xs leading-5 text-[var(--text-secondary)]">
+            {active.title}
+          </p>
+        </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <button

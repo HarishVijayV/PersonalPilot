@@ -1,6 +1,17 @@
 import type { ReactNode } from "react";
 
 const paths: Record<string, ReactNode> = {
+  "thumb-up": (
+    <path d="M7 10v11H3V10Zm0 0 5-7c2 0 3 2 2 4l-1 3h6a2 2 0 0 1 2 2l-2 7a2 2 0 0 1-2 2H7" />
+  ),
+  "thumb-down": (
+    <path d="M7 14V3H3v11Zm0 0 5 7c2 0 3-2 2-4l-1-3h6a2 2 0 0 0 2-2l-2-7a2 2 0 0 0-2-2H7" />
+  ),
+  trash: (
+    <>
+      <path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7" />
+    </>
+  ),
   code: (
     <>
       <path d="m8 7-5 5 5 5m8-10 5 5-5 5M14 4l-4 16" />

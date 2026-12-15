@@ -20,6 +20,8 @@ from app.models import RefreshToken, User
 from app.workspace_models import AppSetting
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy import update
+from app.core.usage import reserve_login
 import secrets
 from app.schemas import LoginRequest, SignupRequest, UserOut
 
@@ -99,6 +101,7 @@ def signup(payload: SignupRequest, response: Response, db: Session = Depends(get
 @router.post("/login", response_model=UserOut)
 def login(payload: LoginRequest, response: Response, db: Session = Depends(get_db)):
     payload.email = payload.email.lower()
+    reserve_login(payload.email)
     user = db.query(User).filter(User.email == payload.email).first()
     # Deliberately generic error for both "no such user" and "wrong password" — never
     # reveal which one it was, that alone lets an attacker enumerate valid emails.
@@ -140,9 +143,15 @@ def refresh(request: Request, response: Response, db: Session = Depends(get_db))
     if not user or not user.is_active:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Account no longer active")
 
-    stored.revoked = True  # rotation: this exact refresh token can never be used again
-    db.add(stored)
+    changed = db.execute(
+        update(RefreshToken)
+        .where(RefreshToken.id == stored.id, RefreshToken.revoked.is_(False))
+        .values(revoked=True),
+        execution_options={"synchronize_session": False},
+    )
     db.commit()
+    if changed.rowcount != 1:
+        raise HTTPException(401, "Refresh token already used; sign in again")
 
     _issue_tokens(db, user, response)
     return user
@@ -206,7 +215,9 @@ def bootstrap(payload: OwnerSetup, response: Response, db: Session = Depends(get
         user.role = "superadmin"
     else:
         if len(payload.password) < 12:
-            raise HTTPException(422, "A new owner password needs at least 12 characters")
+            raise HTTPException(
+                422, "A new owner password needs at least 12 characters"
+            )
         user = User(
             email=payload.email.lower(),
             hashed_password=hash_password(payload.password),
