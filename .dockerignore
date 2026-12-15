@@ -21,3 +21,17 @@ frontend/src/app/desktop
 frontend/src/lib/desktop.ts
 frontend/src/lib/site.ts
 frontend/public/technology/electron.svg
+
+# Recoverable local copies, excluded from source/builds
+deployment/local-archive/
+
+# Retired local copies; physical cleanup was blocked by approval review
+docs/BRAND_ASSETS.md
+docs/CONNECTOR_SETUP.md
+docs/DEMO_AND_WIRING.md
+docs/REDESIGN_PLAN.md
+docs/RELEASE_STATUS.md
+docs/SECURITY.md
+docs/history/
+DEPLOYMENT.md
+start-careerlens.bat

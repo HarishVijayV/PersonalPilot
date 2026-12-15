@@ -116,5 +116,5 @@ async def mask_text(db, text, force_local=False):
     raise HTTPException(
         503,
         message
-        + ". Start start-careerlens.bat on your laptop and retry once it registers. No original text was forwarded to an external LLM.",
+        + ". Start start-personalpilot.bat on your laptop and retry once it registers. No original text was forwarded to an external LLM.",
     )

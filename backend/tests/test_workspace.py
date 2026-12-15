@@ -423,7 +423,7 @@ def test_masker_http_failure_uses_authenticated_local_only(client, owner, monkey
             asyncio.run(masking.mask_text(db, "Contact demo@example.com."))
         assert (
             error.value.status_code == 503
-            and "start-careerlens.bat" in error.value.detail
+            and "start-personalpilot.bat" in error.value.detail
         )
     assert called == [
         "https://model.example/mask",

@@ -2,7 +2,7 @@
 
 A privacy-aware personal AI workspace for turning your documents, preferences and career information into grounded answers and reviewed drafts.
 
-[Live application](https://personalpilot-hv.vercel.app) · [FastAPI API docs](https://careerlens-api-hv.vercel.app/docs) · [Demo and code map](docs/DEMO_AND_WIRING.md)
+[Live application](https://personalpilot-hv.vercel.app) · [FastAPI API docs](https://careerlens-api-hv.vercel.app/docs) · [Complete application guide](docs/BUILD_AND_INTERVIEW_GUIDE.md)
 
 
 ## What you can do
@@ -48,7 +48,7 @@ Embeddings and OCR run inside the trusted Python backend, without sending docume
 
 The GitHub repository contains both web services. Vercel projects use `frontend/` and `backend/` as their respective root directories, with `main` as the production branch. Once their Git connections are enabled, pushing `main` starts automatic builds. The backend build downloads checksum-verified public embedding/OCR artifacts and bundles lossless archives; model weights and credentials do not belong in Git.
 
-Free tiers have usage, storage and execution limits and can change or pause. Three years of free hosting is not guaranteed. See [deployment and recovery](DEPLOYMENT.md) for account setup, limits and migration options.
+Free tiers have usage, storage and execution limits and can change or pause. Three years of free hosting is not guaranteed. See [deployment and recovery](docs/BUILD_AND_INTERVIEW_GUIDE.md#14-deployment-local-startup-and-recovery) for account setup, limits and migration options.
 
 ## Run locally
 
@@ -85,13 +85,10 @@ python -m pytest backend/tests model-deployment-check/test_masking_runtime.py -q
 
 From `frontend/`, install dependencies with `npm ci`, then run `npm run lint`, `npm run typecheck`, `npm run test:session`, `npm run test:workspace` and `npm run build`. GitHub Actions runs these checks for pushes and pull requests targeting `main`.
 
-- [Demo flow, endpoints and privacy mapping](docs/DEMO_AND_WIRING.md)
-- [Remaining provider authorizations](docs/CONNECTOR_SETUP.md)
-- [Release verification and current limits](docs/RELEASE_STATUS.md)
-- [Architecture and interview guide](docs/BUILD_AND_INTERVIEW_GUIDE.md)
-- [50 interview questions with answers](docs/INTERVIEW_50.md)
-- [Security controls and remaining limits](docs/SECURITY.md)
-- [Deployment, local startup and recovery](DEPLOYMENT.md)
+The two maintained guides in `docs/` are:
+
+- [Complete application guide](docs/BUILD_AND_INTERVIEW_GUIDE.md): product, code/files, pages, button → endpoint → Python/SQL flow, tools/MCP, RAG/OCR, masking, auth/security, caches, setup, deployment, limits, testing and glossary.
+- [50 interview questions and answers](docs/INTERVIEW_50.md).
 
 Known limits: new Google write/Contacts/Calendar grants and per-user GitHub OAuth need provider setup and real consent verification; the supplied masker has missed entities; OCR covers printed English text rather than general image understanding; PDF export uses a simple template. Use synthetic data for a public demo and review sensitive fields before AI use.
 
@@ -101,4 +98,4 @@ Known limits: new Google write/Contacts/Calendar grants and per-user GitHub OAut
 - Preserved desktop application: [electron-careerlens](https://github.com/HarishVijayV/electron-careerlens), local folder `electron-careerlens`.
 - The original data-engineering version is retained on `codex/original-careerlens`; the original desktop snapshot is retained on `codex/original-electron`. Migration preserves existing Git histories.
 
-The established Vercel URLs, Google callback, database, encryption keys, session cookies and local Docker volume identifiers remain compatible. The displayed application name is PersonalPilot. `start-careerlens.bat` remains a compatibility launcher; use `start-personalpilot.bat` for new instructions.
+The established Vercel URLs, Google callback, database, encryption keys, session cookies and local Docker volume identifiers remain compatible. The displayed application name is PersonalPilot. Use `start-personalpilot.bat`; the duplicate CareerLens-named shortcut was retired.

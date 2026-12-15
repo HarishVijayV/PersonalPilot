@@ -46,7 +46,7 @@ if (-not $Cpu -and (Get-Command nvidia-smi -ErrorAction SilentlyContinue)) {
 if ($Gpu) { $composeArgs += @('-f', (Join-Path $taskRoot 'deployment/compose.gpu.yaml')); Write-Host 'Using the NVIDIA Docker GPU runtime. Pass -Cpu to use CPU instead.' }
 Write-Host 'Starting the website, Python backend and local masker. The first build downloads dependencies.'
 & docker @composeArgs up -d --build
-if ($LASTEXITCODE -ne 0) { throw 'Docker startup failed. If GPU support is unavailable, rerun start-careerlens.bat -Cpu.' }
+if ($LASTEXITCODE -ne 0) { throw 'Docker startup failed. If GPU support is unavailable, rerun start-personalpilot.bat -Cpu.' }
 Write-Host 'Local website: http://localhost:3000'
 Write-Host 'Local API documentation: http://localhost:8000/docs'
 if ($NoTunnel) { Write-Host 'Tunnel skipped. The complete local app is available on this laptop.'; exit 0 }

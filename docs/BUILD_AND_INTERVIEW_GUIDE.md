@@ -1,6 +1,31 @@
-# PersonalPilot — architecture and interview guide
+# PersonalPilot — complete application guide
 
-Updated: 15 December 2026. Read this first, then [the demo and endpoint map](DEMO_AND_WIRING.md), [50 interview answers](INTERVIEW_50.md) and [security notes](SECURITY.md).
+Updated: 15 December 2026. This is the single guide for understanding, running, explaining and maintaining the current **web application**. The only companion is [50 interview questions and answers](INTERVIEW_50.md). The root README is a short entry point, not another handbook.
+
+[Live website](https://personalpilot-hv.vercel.app) · [Interactive FastAPI endpoints](https://careerlens-api-hv.vercel.app/docs) · [Source](https://github.com/HarishVijayV/PersonalPilot)
+
+## Start here if you are new
+
+A user clicks a button in the browser. React calls a URL such as `/api/agents/ask`. Next.js forwards that request to FastAPI. Python validates the account and input, reads SQL or calls an allowed provider, then returns JSON for React to display. A model's requested function is only a proposal: Python decides whether and how it runs.
+
+Read sections 1–4 for the product and files, 5–9 for tools/RAG/privacy, 10–13 for SQL/security/request flow, then 14–18 for operation and terminology. Section 19 is a short demo. Use the interview file for practice after understanding the flow.
+
+| Find an answer | Section |
+|---|---|
+| Problem, use cases and hosting | [1](#1-the-problem-and-the-honest-pitch), [2](#2-what-runs-where) |
+| Files, pages and buttons | [3](#3-read-the-project-in-this-order), [4](#4-pages-and-what-happens-when-clicked), [12](#12-button-to-endpoint-and-function-map) |
+| Which tools each chat receives | [5](#5-the-planner-and-all-tools) |
+| Internal tools versus hosted MCP | [6](#6-mcp-three-clearly-different-cases) |
+| Why Google needs several grants | [7](#7-why-google-has-several-connect-buttons), [15](#15-connect-your-own-google-and-github-accounts) |
+| Chunking, embeddings, retrieval and OCR | [8](#8-rag-ingestion-to-cited-answer) |
+| Masking, maps, remapping and limits | [9](#9-privacy-lab-exact-order-and-map-location) |
+| SQL, cache, history, jobs and analytics | [10](#10-sql-memory-caching-and-analytics), [13](#13-login-refresh-tokens-and-browser-state) |
+| Signing, encryption and security | [11](#11-security-controls-and-trust-boundaries) |
+| Deploy, local BAT, fallback and free quotas | [14](#14-deployment-local-startup-and-recovery) |
+| Verification, failures and technical words | [16](#16-tested-behaviour-and-known-limits), [17](#17-troubleshooting), [18](#18-technical-terms-in-plain-english) |
+| Interview demonstration and attribution | [19](#19-a-five-minute-demonstration), [20](#20-technology-and-asset-references) |
+
+
 
 ## 1. The problem and the honest pitch
 
@@ -65,7 +90,7 @@ scripts/                        local/hosted verification helpers
 deployment/                     Docker/local fallback/configuration examples
 ```
 
-[The endpoint map](DEMO_AND_WIRING.md) names the specific helpers used by UI actions. `deployment/local_bridge.py` and the BAT launchers support the laptop fallback.
+The endpoint map in section 12 names the specific helpers used by UI actions. `deployment/local_bridge.py` and the BAT launchers support the laptop fallback.
 
 **FastAPI terms:** `FastAPI` is the application; `APIRouter` groups routes; Pydantic models validate bodies; `Depends(get_current_claims)` supplies verified identity; `Depends(get_db)` supplies a SQLAlchemy `Session`. `async def` awaits network I/O. A service function contains reusable behavior. ORM classes map Python fields to SQL columns.
 
@@ -151,6 +176,23 @@ A non-Google password account can still connect a Google account in Integrations
 
 ## 8. RAG: ingestion to cited answer
 
+```mermaid
+flowchart LR
+  File[PDF / DOCX / text / image] --> Parse[Parser or RapidOCR helper]
+  Parse --> Original[Private original text]
+  Original --> Chunk[900-character chunks / 140 overlap]
+  Chunk --> Embed[BGE-small-en-v1.5 / 384 dimensions]
+  Embed --> SQL[(Chunk vectors in SQL)]
+  Question[Question] --> QE[Same local query embedder]
+  QE --> Retrieve[85% cosine + 15% keyword]
+  SQL --> Retrieve
+  Retrieve --> Mode{Mode}
+  Mode --> Standard[Original excerpts]
+  Mode --> Protected[Approved document aliases]
+  Standard --> Reason[Reasoning with citations]
+  Protected --> Reason
+```
+
 1. Collection upload/import calls `parse_upload()` for text PDF/DOCX/text. Images call our `extract_image_text()` helper, backed by RapidOCR 3.10.1 / PP-OCRv4 English. OCR is not an LLM.
 2. Store original text/hash in `Document`; imported images can be corrected/reviewed. Indexing calls `chunk_text()` with about 900 characters and 140 overlap, retaining start/end offsets.
 3. `BGEEmbedding` runs quantized ONNX BGE-small-en-v1.5 on CPU inside FastAPI, produces normalized 384-dimensional vectors, and stores them in `DocumentChunk.embedding` JSON.
@@ -193,7 +235,7 @@ The reasoning provider never receives the map. The authenticated user can inspec
 
 Restoration matches the exact typed labels and checks the approved registry; it does not guess names from the response. If the model never uses a label in its answer, there is nothing to restore. For a clear demo ask “Check Maya Patel's email format at maya@example.com and mention both name and email.” A greeting does not require a tool or repetition of private details.
 
-**Alignment is not detection accuracy.** For example, Qwen returned “hi im vikram call mt nam epls” unchanged. An empty map means no aliases were found, not that the text is safe. `check_introduced_name()` now blocks selected visible self-introductions until corrected. This narrow heuristic can miss other entities or overflag ordinary language; human coverage review remains required. Lab shows the measured request time and whether a correction was made. Prior real requests were roughly 41–57 seconds including startup, a small sample rather than a benchmark or promised average. The service runs on 2 CPU cores / 8 GiB and scales to zero.
+**Alignment is not detection accuracy.** For example, Qwen returned “hi im vikram call mt nam epls” unchanged. An empty map means no aliases were found, not that the text is safe. `check_introduced_name()` now blocks selected visible self-introductions until corrected. This narrow heuristic can miss other entities or overflag ordinary language; human coverage review remains required. Lab shows the measured request time and whether a correction was made. The latest exact missed-name retest took 30.35 seconds server-side (34.26 seconds client-observed); earlier real requests took roughly 41–57 seconds including startup. These are a small sample, not a benchmark or promised average. The service runs on 2 CPU cores / 8 GiB and scales to zero.
 
 Qwen is the trusted masking processor and **does receive original input** on Modal. “The LLM never sees originals” means the external reasoning LLM, not the masker or trusted backend. Cold starts and the 4B model explain some latency. The UI displays real pending-request indicators; its finished animation is a replay, not streamed tool execution.
 
@@ -219,10 +261,397 @@ Caches: account/mode-scoped pending chat and masking state in browser memory (`W
 
 Default Job search displays cached postings ordered by fetch recency, not optional profile preferences. Refresh pulls public Arbeitnow and Remotive feeds without a job API key and reuses the hourly cache. It is not LinkedIn scraping or an automatic scheduler. Inbox sync reads at most 50 matching messages from 30 days, applies deterministic stage rules and requires user review before tracker updates; it does not run the LLM over the entire mailbox.
 
-## 11. Security and honest limits
+## 11. Security controls and trust boundaries
 
-See [SECURITY.md](SECURITY.md) for the implemented controls and their exact limits: signed JWTs, issuer/audience/expiry checks, HttpOnly secure production cookies, atomic hashed-refresh rotation, SQL login budgets, OAuth state/PKCE/Google signature checks, authenticated encryption, scope/ownership checks, approved actions, fixed provider adapters and browser headers.
+### Trust boundaries
 
-Free-tier quotas/sleep/policy changes remain possible; no provider promises this app three free years. Public Google scopes may need verification, testing refresh tokens can expire, and actual connected writes still need user consent and real end-to-end tests. Retain the local Docker/BAT setup, laptop bridge, model backup and SQL export path. A deployed backend cannot reach your laptop's `localhost`: the configured authenticated tunnel/bridge must be running.
+- The browser is untrusted. Server-side identity, ownership and permissions decide access; hiding a button is not authorization.
+- Our Python backend, database, masking processor and authorized tool execution are trusted. The reasoning provider receives originals in Standard mode and reviewed aliases in Privacy Lab.
+- Qwen on Modal receives original text to mask. This moves the trusted processing boundary to that hosted service; it is not equivalent to keeping all raw data on a laptop.
+- A connected provider receives the real values necessary to perform an explicitly approved operation, such as the actual recipient when sending mail. “Hidden from the reasoning model” does not mean hidden from that provider.
 
-Do not claim perfect masking, measured RAG accuracy without an evaluation set, arbitrary agent coding, verified delivery from a syntax check, automatic retraining from dislikes, or an always-on worker. Feedback is review data for a future measured improvement process. The project's strength is the explicit tested boundaries and clear wiring.
+### Implemented protections
+
+| Area | Control | Code |
+|---|---|---|
+| Passwords | SHA-256 prehash then salted bcrypt; stored hash cannot be decrypted | `core/security.py` |
+| Our access JWT | HS256 signature; pinned configured algorithm; required subject/type/issued-at/expiry/issuer/audience; 15-minute default | `create_access_token()`, `decode_access_token()` |
+| Verified identity | Token verification followed by active-user lookup; role comes from current SQL user record, not a UI header | `deps.get_current_claims()` |
+| Session cookies | HttpOnly, SameSite=Lax, Secure in production; tokens not put in localStorage | `routers/auth.py` |
+| Refresh token | High-entropy opaque token; only SHA-256 hash stored; 7-day default; atomic single-use rotation and revocation on logout | `routers/auth.refresh()`, `RefreshToken` |
+| Login throttling | SQL-backed maximum 10 attempts per normalized email per fixed 15-minute window; email hashed in counter keys | `core/usage.reserve_login()` |
+| Model cost controls | Persistent per-user budgets for asking, previews, tests and OCR; document/chunk/upload limits | `core/usage.py`, relevant routers |
+| Browser request boundary | Explicit frontend allowlist, cross-site write rejection, same-origin proxy and production HTTPS | `main.py`, `core/origins.py`, Next API proxy |
+| Browser response headers | Anti-framing, no MIME sniffing, same-origin referrers, no camera/microphone/location; CSP blocks framing/objects/foreign base URLs | `frontend/next.config.ts` |
+| Google identity | Verify RS256 against Google's public JWKS; expected audience/issuer/nonce/expiry and verified email | `routers/google_login.verify_identity()` |
+| Service OAuth | Random single-use expiring state, PKCE for Google, exact registered callback and scope checks; per-user grants | `routers/drive.py`, `connectors.py` |
+| Recoverable secrets | Fernet authenticated encryption for provider tokens, keys, maps and action payloads; independent production encryption secret | `core/crypto.py` |
+| SQL access | Parameterized ORM queries, verified user filters, collection/document ownership checks and TLS database connection | `db.py`, routers/services |
+| Private reasoning | Exact source-alignment validation, narrow self-introduction review guard, explicit coverage review, encrypted 20-minute run maps, unknown-alias rejection and remasked tool outputs | `services/privacy.py`, `routers/lab.py`, `assistant.py` |
+| Tool authority | Allowlisted names, JSON schemas, user-specific grants, bounded iterations/calls; retrieved content treated as untrusted data | `services/tools.py`, `connector_tools.py` |
+| Writes | Immutable encrypted proposals; user/account/expiry/revision checks and atomic approval claim; no writes just because an LLM requested one | `services/connectors.py` |
+| GitHub | Enabled-repository allowlist, bounded reads, source SHA checks, new branch + draft PR; protected path restrictions | `services/connectors.py` |
+| MCP | Revocable bearer tokens stored only as hashes; our server exposes just two read tools | `mcp_server.py` |
+| Rendering/logging | ReactMarkdown without raw-HTML execution; minimized tool traces and generic exception references; secrets kept out of source | UI and `main.py` |
+
+The response CSP is a useful baseline, not a full nonce-based script policy. The SQL login limit is basic abuse protection, not a DDoS defence. It can temporarily throttle a repeatedly targeted email. Provider/platform limits still matter.
+
+### Public/private signing keys: what is actually used?
+
+Our own JWT currently uses a **shared server-only HS256 signing secret**. The same FastAPI service issues and verifies it. The browser never receives that secret. A long random secret, fixed algorithm, signature verification and required claims are suitable for this small architecture.
+
+Google identity tokens already use **asymmetric RS256**: Google holds the private signing key and we verify with its public JWKS. These are separate token systems.
+
+If independent services later verify our JWTs, migrate to an asymmetric signing key and publish a JWKS: only the issuer keeps the private key; verifiers get the public key. That is a scaling/security design option, not a paid hosting requirement and not something claimed as implemented here. A JWT signature gives integrity/authenticity, not secrecy; do not put private data or credentials in its payload.
+
+### Data handling and retention
+
+- Maps, credential tokens, Standard chat payloads and action proposals are encrypted at the application layer. Uploaded original document/chunk text is stored as usable SQL text; this application does not claim field-level encryption for every document column or end-to-end encryption against the database operator.
+- Database access stays server-side. Schema setup enables RLS on app tables, without per-user RLS policies. Ordinary public data-API roles cannot read these tables by default; the privileged backend SQL connection can bypass RLS and must enforce ownership in Python.
+- Protected maps/conversations and write proposals have 20-minute access limits. Document mappings remain with their documents. Standard conversations have a rolling 30-day access lifetime and bounded exchanges. Expiry is checked when used; physical cleanup is request-driven, not a guaranteed scheduled erasure job.
+- Lab displays private map/argument details to their authenticated owner for demonstration. They stay in account/mode-scoped browser memory, survive in-app navigation, and clear on logout/account change or reload. Stale async completions are rejected after an account epoch changes. Do not paste real private details into public screenshots. This is a UI cache, not an authorization check or durable background queue.
+- Traces/feedback are separate records; deleting a conversation is not a full account/data-erasure operation. Masked/minimized traces can still contain private text the detector missed. Do not describe them as guaranteed anonymous.
+- Feedback is reviewed evidence for future evaluation, not automatic training. Never train on real private conversations without consent and curation.
+
+### Action-specific safeguards
+
+Emails are individual sends to at most five explicit recipients; a timeout marks uncertain delivery and stops automatic duplicate retries. Docs use revision checks; Calendar uses ETags; Sheets compare previewed cells but do not guarantee an atomic edit against other users. GitHub creates a branch/draft PR for file edits. Provider failures and partial completion remain visible for review.
+
+MCP is transport, not an authorization boundary by itself. Connecting GitHub does not bypass the repository allowlist. OAuth grants permit the tool to act on behalf of the user; each write still needs exact proposal approval. No generated Python, shell or arbitrary SQL runs in the backend.
+
+### Owner operations and remaining work
+
+1. Keep JWT and encryption secrets separate, long, random and server-only. Back up the encryption key securely: changing it without re-encrypting data makes old encrypted records unreadable. Rotate shared credentials deliberately and retest model connections.
+2. Keep Google/GitHub grants narrow and remove unused grants/MCP keys. Finish the registered production redirect URIs, enabled APIs and provider verification/consent requirements.
+3. Keep private model weights and training/evaluation records separate. A private Hugging Face repository controls access; it does not prove weights cannot memorize training data.
+4. The laptop fallback needs an authenticated HTTPS tunnel/bridge. Never expose an unauthenticated llama.cpp server to the public internet. The laptop must remain on during fallback use.
+5. This release does not include MFA for password accounts, verified-email/password-reset workflows, a full WAF, strict script nonces, automatic secret rotation, comprehensive scheduled retention or independent penetration testing. Prefer Google login with the account's own MFA for personal demonstrations.
+6. Free tiers may sleep, throttle, pause databases or change policies. Maintain local startup and portable database/model backups. Neither low cost nor encryption guarantees availability.
+
+Tests cover JWT required claims/signatures, cookie flags, replayed refresh rejection, login budgets, account isolation, reviewed maps/expiry, permissions and duplicate approvals. External writes are provider-mocked in tests; real user consent and a controlled end-to-end check are still needed. Use synthetic examples in interviews.
+
+## 12. Button-to-endpoint and function map
+
+All backend paths below start with `/api`.
+
+| UI action | Endpoint | Implementation / storage |
+|---|---|---|
+| Model list/test/save | `GET /settings/llm/catalogue`, `POST /settings/llm/test-selection`, `PUT /settings/llm/preference` | `routers/settings.py`, `services/llm.py`; tested config + per-user `AppSetting` |
+| Create/rename/remove collection | `/collections`, `/collections/{id}` | `routers/documents.py`, `services/collections.py`; `Collection`, `CollectionDocument` |
+| Upload/import/index | `/documents/upload`, `/drive/import`, `/documents/{id}/index` | parse/OCR → original text + preview → chunk/embedding tables; own-user checks |
+| Review private fields | `POST /documents/{id}/approve` | exact source-span validation; encrypted mapping on `Document` |
+| Ask/continue/delete chat | `POST /agents/ask`, `GET /conversations`, `GET/DELETE /conversations/{id}` | `routers/assistant.py`; shared bounded planner; mode and document scope fixed per conversation |
+| Mask input | `POST /privacy/preview`, `POST /privacy/review` | `routers/lab.py` → `services/masking.py` → Qwen → alignment + narrow missed-name guard → encrypted `MaskingPreview`; correction repeats checks |
+| Technology map | `/technology` page | Static typed metadata in `lib/technology.ts`; no inference/API cost |
+| Connected-service status/grant | `/connectors/status`, `/connectors/google/{service}/connect` | `routers/connectors.py`, existing Google callback, encrypted delegated tokens |
+| Choose permitted Google file | `/drive/picker-token` then official Picker | `drive.file`; Docs/Sheets APIs operate only on app-accessible files |
+| Contact suggestions | `GET /contacts/search?q=...` | Google People API, actual authorized contacts; no invented directory |
+| GitHub connect/choose repos | `/github/connect`, `/github/callback`, `/github/repositories` | OAuth state + encrypted token + enabled repository list |
+| Read/prepare an external action | tool call inside `/agents/ask` | `services/connector_tools.py` → `services/connectors.py` |
+| Review/approve/dismiss | `/actions/{id}`, `POST /actions/{id}/approve`, `DELETE /actions/{id}` | immutable encrypted proposal, owner/expiry/account/CAS checks |
+| Calendar/notifications | `/calendar/events`, `/notifications` | dedicated app-created calendar; alerts refresh while app active |
+| Dashboard/insights | `/workspace/summary`, `/analytics/dashboard`, `/analytics/export` | user-scoped SQL, real cached jobs, normalized role filters |
+| Profile memory | `/memory` | explicit user-owned notes; collapsed Profile section |
+| Feedback/activity | `/feedback`, `/logs` | evaluation ratings and minimized traces; no automatic training |
+| External MCP search | `/mcp` | `mcp_server.py`: reviewed document search and public job search |
+
+FastAPI **APIRouter** organizes endpoints. **Pydantic** validates request bodies. **Depends** injects verified identity and SQLAlchemy **Session**. ORM classes map Python objects to SQL tables. HTTPX calls fixed provider endpoints; the MCP SDK handles MCP sessions.
+
+### Trace these four actions in the code
+
+1. **Upload inside a collection:** `FilePicker` → Documents `upload()` → `uploadFile()` → Next `/api` proxy → FastAPI `documents.upload()` → `parse_upload()` or `extract_image_text()` → `add_document()` + `attach_document()`. The UI then posts `/documents/{id}/index` → `rag.index_document()` → `chunk_text()` + `embed()` → `DocumentChunk` rows.
+2. **Choose/Test a model:** `ModelBrowser.testAndUse()` → `/settings/llm/test-selection` → provider catalogue check + `llm.test_configuration()` (chat and forced tool probe) → `LLMConfiguration` + personal `AppSetting`. `assistant.ask()` reads that preference. `llm.chat()` uses a tested fallback if needed; `remember_used_config()` saves a successful fallback.
+3. **Ask with a collection:** `AssistantWorkspace.send()` → `api.ask()` → `/agents/ask` → `document_scope()` → `llm.chat()` → returned `search_documents` request → `run_tool()` → `rag.retrieve()` → cited evidence → LLM answer → authenticated UI. Protected mode renders reviewed aliases before the evidence crosses the reasoning boundary.
+4. **Approve a write:** a `propose_*` tool calls `connectors.propose()` and returns an ID → React `ActionReview` fetches `/actions/{id}` → user reviews → `/actions/{id}/approve` → `execute_proposal()` claims the proposal once, checks account/revision/permissions and invokes the real Google/GitHub operation. The proposal itself is not proof that the action ran.
+
+The current Modal deployment in `model-deployment-check/modal_service.py` uses CPU (2 cores / 8 GiB), a model volume, no minimum warm containers and an authenticated HTTP bridge. Its 4B inference/cold-start latency is real; the UI does not pretend a spinner means each internal tool phase is streaming.
+
+## 13. Login, refresh tokens and browser state
+
+There are two independent token systems. **Our app tokens** authenticate PersonalPilot; **Google tokens** authorize a Google service. Refreshing one does not refresh the other.
+
+```mermaid
+sequenceDiagram
+  participant B as Browser / api.ts
+  participant N as Next.js proxy
+  participant P as FastAPI
+  participant D as PostgreSQL
+  B->>N: POST /api/auth/login (credentials)
+  N->>P: Forward request
+  P->>D: Read user; compare password hash
+  P->>D: Store hash of new opaque refresh token
+  P-->>B: HttpOnly access and refresh cookies
+  B->>N: Protected API request with cookies
+  N->>P: Forward cookies
+  P->>P: Verify JWT signature and required claims
+  P->>D: Check current active user and ownership
+  P-->>B: Scoped result
+  Note over B,P: After access expiry, a protected request can return 401
+  B->>P: POST /api/auth/refresh through proxy (one shared promise)
+  P->>D: Atomically consume old refresh hash; store replacement
+  P-->>B: New access and refresh cookies
+  B->>P: Retry original request once
+```
+
+| Item | Where and lifetime | Why / limitation |
+|---|---|---|
+| Access JWT | HttpOnly cookie; default 15 minutes | HS256 signature and claims are verified by FastAPI. JWT payload is signed, not encrypted; it contains identity/role metadata, not provider secrets. |
+| App refresh token | HttpOnly cookie; default 7 days; only its SHA-256 hash is in SQL | Rotates on use. A conditional SQL update prevents two requests using one token successfully. Logout revokes refresh; an existing access JWT may remain valid until expiry. |
+| Provider access/refresh tokens | Encrypted SQL credentials, scoped to user and service | Python refreshes a Google token when needed. Consent revocation/expiry needs reconnect; being logged into PersonalPilot alone is insufficient. |
+| Verified UI identity | Browser memory in `session.ts`; reuse for 60 seconds | Avoids a blocking session screen on every route. Concurrent checks share a promise; stale identity can remain visible while rechecking. Backend authorization always runs. |
+| Refresh concurrency | One in-flight promise in `api.ts` | Simultaneous 401s share one rotation and retry once. Login/signup/refresh/logout are excluded from refresh retry to avoid loops or hiding bad passwords. |
+| Workspace UI state | Browser memory keyed by account epoch and Standard/private mode | Pending work/review survives in-app navigation. Logout or account switching clears it; old async results cannot repopulate a new session. Reload/closing loses in-flight state. |
+| Chat history | Encrypted SQL; Standard rolling 30 days, protected access 20 minutes | New/open/delete/close history is separate in Assistant and Lab. Saved answers reopen while valid; detailed live trace is not reconstructed from old history. |
+
+Tokens and alias maps are not stored in localStorage. HttpOnly means JavaScript cannot read a cookie; Secure means it is sent over HTTPS; SameSite=Lax reduces cross-site sending. These flags complement origin checks and ownership validation, not replace them. `getServerSessionSnapshot()` returns empty state so server rendering never shares one user's cached identity with another request.
+
+A network/5xx refresh failure reports temporary unavailability rather than treating it as proof of logout. A confirmed authentication failure clears the UI identity. The browser can cache static code/assets normally, but private API responses use `Cache-Control: no-store`.
+
+
+## 14. Deployment, local startup and recovery
+
+### Private configuration
+
+`deployment/.env` holds database credentials, stable JWT/encryption/setup secrets, model credentials and scoped laptop pairing keys. `backend/.env` is the ignored local configuration. Examples contain no credentials. Keep the encryption key stable or existing encrypted connections/mappings will become unreadable.
+
+The root website opens sign-in; public signup creates normal users. For the first owner, open `/setup` with `ADMIN_SETUP_TOKEN` from the private file. A new owner password needs 12+ characters. If you already signed up, supply that account’s current password to upgrade it. Existing workspace owners cannot be replaced through setup. Registration is enabled by default and the owner can close it in Settings.
+
+### Repeat a web deployment
+
+Use Node 22+ and Python 3.12. Normal deployment is a tested commit pushed to `main`, once the Git connections above are enabled. Changes to the private Modal masking deployment are separate; a web push does not redeploy Qwen.
+
+For CLI recovery after project root directories are set, run commands from the repository root with the intended linked project. `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID` must identify that Vercel project; `vercel link --project <name>` is another way to select it. Then run `npx vercel deploy --prod --yes`. Do not deploy from `frontend/` or `backend/` while Vercel also appends that configured root directory.
+
+For a new account, connect the repository, set each root directory and branch, configure server-only production environment values from `deployment/.env.example`, and update the API/frontend URLs and Google callback. `deployment/set_vercel_env.py` is a helper for the original CLI-linked working copy; review its project paths and URLs before using it after a migration. Keep the existing database and encryption keys when retaining user data.
+
+Local preparation remains available with `python scripts/prepare_embeddings.py` and `python scripts/prepare_ocr_assets.py` after installing `backend/requirements-dev.txt`.
+
+`backend/embedding_assets` is generated, not committed. It contains only allowlisted public model artifacts. The cloud bundle includes it so requests do not depend on runtime model downloads. The Python backend rejects ephemeral SQLite in production.
+`backend/ocr_assets` similarly contains three public PP-OCRv4 ONNX files (about 12.4 MiB), verified against RapidOCR's pinned checksum catalogue. They provide CPU image-to-text extraction without sending user images to an inference provider. Prepare them before a cloud deployment; a local Docker backend can download/cache the same public weights under its writable data directory on first use.
+The Vercel upload uses lossless `.xz` archives and excludes duplicate uncompressed weights. BGE's 384-dimensional ONNX runtime loads its verified archive into memory to avoid Vercel's temporary-disk limit. OCR expands only its small weights into the instance cache. This packaging stays within the current function-size limit; it does not change model weights. The migration check compared 16 passage/query outputs with the previous FastEmbed adapter and found zero numerical difference.
+
+### Local start and hosted model fallback
+
+```powershell
+.\start-personalpilot.bat
+.\start-personalpilot.bat -Cpu
+.\start-personalpilot.bat -NoTunnel
+.\start-personalpilot.bat -Stop
+```
+
+The launcher starts Docker Desktop if needed, prepares private local configuration and builds the website, API and model bridge. A one-time container copies and verifies the existing GGUF into a Linux Docker volume; this avoids repeatedly reading a multi-GB Windows bind mount. It downloads the official Cloudflare client with its published SHA256 check, then signs registration of the current tunnel URL with a scoped HMAC key.
+
+Only the token-protected model bridge is tunneled. Local ports bind to loopback. Registration can update only the approved HTTPS model-tunnel origin. Hosted requests use Modal first and the registered laptop only after failure. The owner can test the laptop connection from Privacy lab without changing the primary provider.
+
+Keep the laptop awake, online and running Docker/tunnel for fallback. If the whole hosted API is unavailable, use the complete localhost website. Local SQLite and cloud PostgreSQL contain separate data; local changes are not automatically synchronized. Reasoning-provider and Google operations still require internet.
+
+The current RTX 3060 laptop has driver 566.07; the tested CUDA image requires a newer driver. CPU mode was verified and is chosen automatically for that driver. Do not describe GPU mode as tested. Re-test after any driver/runtime change.
+
+Stopping does not delete volumes. Old legacy application containers were stopped without deleting their saved data. Nothing invokes a Docker-wide prune.
+
+### Free-tier expectations (official plan pages checked 15 December 2026)
+
+| Service | Published limits relevant here | Actual account evidence / constraint |
+|---|---|---|
+| Supabase Free | 500 MB database/project, 1 GB file storage, 5 GB egress; may pause after one inactive week | Read-only SQL measured 15.85 MiB (about 16.6 MB) database usage before this release: roughly 3% used, about 483 MB nominal headroom. Database includes indexes/overhead, not just files. App data uses SQL; the separate Storage allowance is not extra database capacity. |
+| Vercel Hobby | 4 active CPU-hours, 360 GB-hours provisioned memory, 1,000,000 function invocations and 100 GB fast data transfer in the plan table | CLI billing check for this Hobby team (rolling 30 days) reported 0.195/4 CPU-hours (4.88%), 5.20/360 GB-hours memory (1.45%), 3,816/1,000,000 function calls and 0.047/100 GB transfer. These are account totals, not a per-project reservation. Frontend/proxy and backend both consume usage. The Python bundle is already close to 500 MB; avoid heavy dependencies. Functions are configured for at most 300 seconds. Personal/non-commercial plan rules and all other limits still apply. |
+| Modal | Published Starter plan advertises $30/month **compute** allowance; this does not establish this account's entitlement and does not cover every product | Earlier no-card account evidence showed $1 included credit and rejected a T4 without a payment method. Current remaining credit/renewal was not re-verified. CPU service is 2 cores/8 GiB with no minimum containers and a 2-second scale-down window; a small bridge is metered too. |
+| Fireworks/OpenAI | Provider-specific model/token pricing and any temporary credits | The app's dropdown does not make every model free. Test and reasoning calls consume provider usage. Credits, expiry and remaining balance need the provider dashboard. |
+
+Sources: [Supabase pricing](https://supabase.com/pricing), [Vercel Hobby](https://vercel.com/docs/plans/hobby), [Modal pricing](https://modal.com/pricing). Published plan figures are not a promise of account credits or three years of free service. Inspect each dashboard before an interview; do not infer remaining allowance from these limits.
+
+Earlier real masking requests took roughly 41–57 seconds including startup; this is a small sample, not a benchmark average. Lab shows measured request duration. CPU inference, model loading and cold-start queues affect latency. A sleeping zero-container deployment has no running-container compute charge; cold start, active work and the idle window are billable. Storage/transfer and separate Modal Model APIs can have their own charges, so scaling to zero is not a universal zero-bill guarantee. Do not promise credit rollover or replenishment without the account's terms.
+
+Application budgets additionally bound previews, reasoning, tests and OCR in SQL; document/upload/chunk limits prevent unbounded personal indexing. These app limits do not reserve provider capacity. Old traces/feedback and usage counters still need periodic retention review; there is no comprehensive scheduled cleanup worker.
+
+Keep an encrypted/private PostgreSQL export, the GGUF, source, tested dependency versions and encryption keys. On a provider change: restore PostgreSQL elsewhere, redeploy the portable FastAPI/Docker app, update the frontend backend URL and re-test OAuth. Moving Modal accounts also requires transferring the weight volume/credentials and updating the masker URL/token; credits do not transfer.
+
+### Application budgets are different from provider credits
+
+`core/usage.py` keeps persistent daily counters in `UsageBucket`, incremented conditionally in SQL. A normal account currently gets **3 masking previews/day**; the owner gets **10**. They reset at **00:00 UTC**, which is **05:30 India time**. Other categories such as reasoning, model tests and OCR have their own limits in their calling routers. The UI's “budget used” error is an **app HTTP 429**, not proof that Modal has no money.
+
+Preview reservation happens before the model request, so an attempt that calls Qwen and then fails alignment/coverage review still counts. A request rejected because the counter is already full never reaches Modal. A remaining `$0.95` provider balance does not override the app counter. Conversely, an available app quota does not prove provider credit is available. These limits protect a small shared deployment; do not describe the whole hosted service as unlimited.
+
+Only use `start-personalpilot.bat`; it calls `scripts/start-local.ps1`. The duplicate CareerLens-named BAT shortcut was retired from Git/build inputs. Existing internal Docker project/volume identifiers and cloud API hostnames retain their historical names to avoid creating an empty database or breaking saved credentials/OAuth. That naming compatibility does not run the old application.
+
+
+## 15. Connect your own Google and GitHub accounts
+
+These are account permissions, not extra microservices. Keep credentials out of source and chat. A card may need provider setup/consent before its functions work.
+
+### Google
+
+Use the existing OAuth Web application and callback:
+`https://personalpilot-hv.vercel.app/api/drive/callback`
+
+1. Enable Google Drive API, Google Docs API, Google Sheets API, Gmail API, People API, Google Calendar API and Google Picker API in that project's API library.
+2. Add `https://personalpilot-hv.vercel.app` to authorized JavaScript origins and `https://personalpilot-hv.vercel.app/api/drive/callback` to authorized redirect URIs. Keep the old `https://careerlens-workspace-hv.vercel.app` origin and its `/api/drive/callback` entry while the legacy link is supported. Add the new website to the Picker key’s allowed HTTP referrers too. Keep existing localhost entries for development.
+3. Configure the consent screen and add intended users while the app is in Testing. Public sensitive/restricted scopes can require Google verification. Testing-mode refresh tokens for these scopes commonly expire after seven days; this is not a permanent unattended deployment guarantee.
+4. In PersonalPilot → Integrations, grant only the services needed. Google identity login alone does not grant them.
+
+| Card / feature | Delegated scope |
+|---|---|
+| Drive, Docs, Sheets and Picker | `https://www.googleapis.com/auth/drive.file` |
+| Inbox suggestions | `https://www.googleapis.com/auth/gmail.readonly` |
+| Reviewed email sending | `https://www.googleapis.com/auth/gmail.send` |
+| Real contact lookup | `https://www.googleapis.com/auth/contacts.readonly` |
+| Dedicated app-created Calendar | `https://www.googleapis.com/auth/calendar.app.created` |
+
+Existing file access is limited to files selected/created for the app. Select a spreadsheet from its card before asking the assistant to read/edit it. Docs/Sheets editing does not grant access to all Drive files. Picker needs the configured browser key/project number, restricted to the website and relevant Google APIs.
+
+Test real operations with a disposable Doc, spreadsheet range, event and an email to your own address. Review each exact proposal first. Do not send to other people merely to test integration wiring.
+
+### GitHub account tools
+
+1. Create an OAuth App under the owner account's developer settings. Homepage is the production website; callback is `https://personalpilot-hv.vercel.app/api/github/callback`.
+2. Save Client ID and Client secret in PersonalPilot → Integrations → Advanced → GitHub OAuth application. The secret stays encrypted server-side. Environment variables `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` are also supported.
+3. Each user connects their GitHub account, then enables up to 20 repositories. The OAuth `repo` grant can include private repositories; the assistant additionally enforces the user's enabled list.
+4. Use a disposable repository to verify read/search, a reviewed README change, new branch and draft PR. GitHub hosted MCP is `https://api.githubcopilot.com/mcp/`; its currently available tools are checked at runtime. Provider availability is not guaranteed forever.
+5. Private repository search remains bounded. Editing credentials and `.github` workflows is excluded from the file-edit proposal tool. No arbitrary generated code runs in production FastAPI.
+
+### GitHub → Vercel automatic deployment
+
+This is a different integration from the app's GitHub card. Grant the existing Vercel GitHub installation access to **PersonalPilot**, then link that repository to both existing Vercel projects:
+
+- Frontend root: `frontend`; backend root: `backend`; production branch: `main`.
+- Frontend `API_BACKEND_URL`: backend Vercel URL.
+- Backend `FRONTEND_URL`: frontend Vercel URL, used for CORS and OAuth redirects.
+- Keep existing Supabase/Modal secrets and encryption key stable.
+- Vercel project settings disable GitHub commit/PR comments for both services while retaining build/check status.
+
+The previously identified installation configuration is https://github.com/settings/installations/60368970. If that installation no longer exists, install Vercel for the repository from Vercel's Git settings. CLI deployments remain a fallback while Git linking is pending.
+
+
+
+## 16. Tested behaviour and known limits
+
+| Evidence as of 15 December 2026 | What it supports |
+|---|---|
+| 90 Python tests and four subtests; seven session and two workspace tests; Ruff, frontend lint/types/build; GitHub CI passed for `0f68d15` | Specific auth, scope, tool, approval, masking, cache and ingestion regressions. It is not a general security audit or an overall model-accuracy benchmark. |
+| Hosted RAG/reasoning check | SQL model preference; collection membership and empty-scope isolation; real BGE retrieval; cited Standard/protected answers; approved alias restoration; account isolation. |
+| Actual protected tool trace | `search_documents` and `validate_contact` ran. Python restored the approved email internally and returned masked tool output to reasoning. No email was sent. |
+| Image RAG check | PP-OCRv4 extracted a synthetic 45-day policy; retrieval score 0.7686 and a cited answer. A relevance score is not a correctness probability. |
+| Missed-name regression | Qwen left “vikram” visible in an informal introduction. Latest production preview took 30.35 s server-side/34.26 s client-observed; the guard blocked reasoning with 409 until a source-aligned correction. |
+| Browser checks | Focus/viewport, separate private history, category/logo details on Technology Map, and route-change persistence. The pending-navigation test used a deliberately delayed fixture, not a speed claim about Qwen. |
+| Provider checks | A normal account saw 19 catalogue models at that time; a read-only GitHub hosted MCP probe discovered tools and read README content. Counts/provider availability can change. |
+| External writes | Provider-mocked tests only. Google/GitHub consent and controlled real end-to-end writes remain necessary. No real mail, document edit, event, repo rename or PR was created for release testing. |
+
+Synthetic cloud test accounts were removed. Sanitized evidence is in `deployment/polish-release-check.json`, `redesign-check.json`, `image-upload-result.json` and related check files. Runtime `0f68d15` was deployed to both Vercel projects; public health/login returned 200. The cancelled desktop page/API and withdrawn public installer returned 404. PersonalPilot is web-only. The separate original `electron-careerlens` folder/repository is preserved; it is not part of the runtime.
+
+### How to run the checks
+
+From the repository root, use the Python environment with `backend/requirements-dev.txt` installed:
+
+```powershell
+python -m pytest backend/tests model-deployment-check/test_masking_runtime.py -q
+python -m ruff check backend/app backend/tests --select E9,F63,F7,F82
+```
+
+From `frontend/`, run `npm ci`, `npm run lint`, `npm run typecheck`, `npm run test:session`, `npm run test:workspace`, then `npm run build`. Use `scripts/check_redesign.py` only when intending to make real synthetic provider calls; it consumes inference quota and cleans its own synthetic account. `scripts/smoke_web.py` is guarded for a disposable owner workspace and refuses an established owner. Do not reset a real user's data to make a test pass.
+
+### How to improve the model responsibly
+
+The masking artifact is Qwen3.5-4B, Q4_K_M GGUF, **2,708,804,640 bytes** (about 2.71 GB). Quantization reduces weight precision/storage; it does not guarantee perfect detection, less memory at every context size, or a specific speedup. The supplied model card reports a T4/llama.cpp test using about 3.5 GiB VRAM at context 8192; the current hosted deployment is CPU, not that GPU test. The application repository does not independently establish the training recipe or evaluation accuracy of the supplied fine-tune.
+
+For a future improvement, curate consented/synthetic source text with expected private spans/types and exact unchanged text. Start with supervised fine-tuning for that concrete task, then evaluate held-out entity precision/recall, missed-private-span rate, exact preservation/alignment, alias restoration and end-task success. Include informal spelling, multiple people/documents, email/phone and confidential identifiers. A dislike is feedback for review, not an automatic training instruction. Preference tuning needs real ranked examples; reinforcement learning needs a justified reward and is not required merely to call the project agentic.
+
+For RAG, separately evaluate Recall@k/MRR against relevant chunks, then factual/citation correctness and abstention on held-out questions. Do not mix retrieval quality, masking recall and answer correctness into one unsupported accuracy number.
+
+
+## 17. Troubleshooting
+
+| Symptom | Meaning and first check |
+|---|---|
+| Daily masking budget used / HTTP 429 | App SQL counter is full, even if Modal has credit. See section 14; resets at 00:00 UTC/05:30 India time. |
+| Qwen returned unchanged text / empty map | Model may have missed an entity; empty aliases are not a safety certificate. Correct private spans to typed labels and validate, then review coverage. |
+| Source-alignment error / 422 | Proposal changed ordinary source text, used inconsistent labels or left a guarded introduction visible. Preserve original non-private text exactly. |
+| Privacy review expired / 410 | The 20-minute server access window expired. Mask/review again; reopening an old trace does not renew permission. |
+| Masker unavailable / 503 | Check provider endpoint/auth/status, then the authenticated laptop bridge. Start `start-personalpilot.bat`; laptop must stay awake and tunnel registration must succeed. No raw-task fallback to reasoning is allowed. |
+| Fireworks model not found / 404 | Refresh Integrations catalogue and test/save an accessible model. Check matching provider key. Only previously tested fallback configurations are eligible. |
+| Google `redirect_uri_mismatch` | Register the exact callback/origin for the initiating site in the correct OAuth Web client, then start a fresh Connect flow. |
+| Google signed in but Gmail/Drive disconnected | Identity is separate from delegated service scopes. Authorize the required card; selected-file/repository access still applies. |
+| Google grant stopped after a week | Testing-mode sensitive/restricted OAuth refresh tokens can expire; reconnect and check provider publishing/verification status. |
+| No retrieval results | Check indexed/ready state, selected collection membership, OCR text and query wording. An explicitly empty collection intentionally returns no sources. |
+| No visible restored name in an answer | Restoration only replaces exact aliases present in the model reply; ask a task that naturally needs the name, rather than expecting every reply to repeat it. |
+| Dashboard error / empty analytics | Check signed-in account, backend health and DB connection. Charts reflect existing tracker/feed data; a new account's own activity can be empty. Use the error reference when checking logs. |
+| Backend build hits size/duration cap | Check pinned dependencies and asset packing. Avoid adding a large embedding/OCR SDK or raising limits that the plan does not support. |
+| Local data differs from cloud | SQLite/Docker and Supabase are separate stores. Local fallback is not an automatic database synchronization service. |
+| Old UI after a deployment | Reload the page to load the new frontend bundle; in-app state persistence is not a promise to preserve an operation across full reload. |
+
+Secrets and real private documents do not belong in a public bug report. An unexpected server error returns a reference plus generic message; inspect the matching minimized server log, not a credential dump.
+
+
+## 18. Technical terms in plain English
+
+| Term | Meaning in this project |
+|---|---|
+| Frontend / React component | Browser UI and its reusable pieces; renders state and handles button/input events. |
+| TypeScript / Next.js | JavaScript with type checking; the web framework provides pages and the server-side API proxy. |
+| Route / endpoint / HTTP method | A page or API address and operation, such as `POST /api/agents/ask`; GET reads, POST creates/starts, PATCH updates and DELETE removes. |
+| Backend / FastAPI / APIRouter | Python server; framework; module grouping related endpoints. A router is not another deployed service. |
+| Pydantic / Depends / Session | Input schema validation; dependency injection; a SQLAlchemy unit of database work. |
+| Async / thread pool / worker | Await network I/O; run blocking helper work off the event loop; a durable worker would be a separate job processor, which this app does not have. |
+| JSON / schema / tool call | Structured data; allowed fields/types; a model request for Python to execute a named operation. |
+| AI / ML / deep learning / NLP | Broad intelligent behavior; learned patterns; neural-network ML; processing language. Qwen/BGE are learned models, while OAuth validation and inbox stage rules are ordinary code. |
+| LLM / token / context window | A language model; a model's text units; maximum context it can handle. The whole repository/Drive is not automatically put in context. |
+| Agent / planner | A bounded loop that chooses tools and processes results. This is direct Python, with no LangChain/LangGraph or arbitrary code sandbox. |
+| RAG / grounding / citation | Retrieve useful source text before answering; tie claims to that evidence; point to exact documents/chunks. These reduce but do not eliminate unsupported answers. |
+| Chunk / overlap / offset | A passage; shared text near boundaries; its positions in the original document, needed for exact review/masking. |
+| Embedding / normalization | Text mapped to a 384-number vector by BGE; rescaling vector length so similarity ranking is consistent. Numbers do not anonymize data. |
+| Cosine / keyword / top-k | Compare vector direction; match query tokens; keep a bounded number of best passages. The hybrid score is not a probability of truth. |
+| OCR / ONNX / model weights | Turn image text into characters; runtime/artifact format for CPU inference; learned model parameters. OCR is distinct from reasoning or image understanding. |
+| Fine-tuning / SFT / preference tuning / RL | Adapt learned parameters; learn desired outputs from examples; learn from ranked choices; optimize a reward. Only claim methods and metrics actually evidenced. |
+| GGUF / Q4_K_M / quantization | llama.cpp model file; a particular mostly 4-bit weight format; reducing numeric precision. It affects inference/storage tradeoffs, not authorization or privacy correctness. |
+| PII / typed alias / registry | Personal information; label such as `[EMAIL_1]`; trusted mapping from exact label to approved real value. |
+| Alignment / coverage / restoration | Preserve unchanged source and valid replacements; detect all relevant private spans; replace approved exact labels back in tools/final text. Alignment alone cannot prove coverage. |
+| MCP / adapter / REST | Tool-discovery/call protocol; our code translating a tool to a provider; ordinary HTTP API operations. Google uses REST; GitHub also has hosted MCP. |
+| SQL / PostgreSQL / SQLite / ORM | Query/data language; hosted database; local file database; mapping Python classes to SQL tables through SQLAlchemy. |
+| Transaction / CAS / idempotency | Commit related DB changes together; change a row only if its expected state matches; avoid repeating an effect. Provider writes still have partial-failure limits. |
+| Authentication / authorization / delegation | Prove who is signed in; decide what they may do; a user grants the app limited access to their external account. |
+| OAuth / OIDC / scopes / PKCE | Delegated authorization flow; identity on top of OAuth; specific permissions; bind an authorization code to a verifier to resist interception. |
+| JWT / HS256 / RS256 / JWKS | Signed token; shared-secret signing; asymmetric signing; published public verification keys. Our JWT uses HS256; Google identity uses RS256/JWKS. |
+| Signing / encryption / hashing | Detect tampering/prove issuer; recover plaintext with a key; one-way representation. JWT signing is not encryption; bcrypt/refresh hashes are not decryptable stored passwords. |
+| Fernet | Application-layer authenticated encryption for recoverable tokens/maps/proposals/chat payloads; originals in document text columns are not all field-encrypted. |
+| Cookie / access token / refresh token | Browser-managed session carrier; short-lived authority; credential used to obtain fresh access. See section 13 for two different app/provider token systems. |
+| CORS / SameSite / same-origin proxy | Allowed browser origins; cookie cross-site behavior; frontend forwards `/api` so the browser normally uses its own site. None substitutes for backend ownership checks. |
+| RLS / least privilege | Database row-level-security feature; grant only needed access. Table RLS is enabled, but no per-user policies exist and privileged backend queries still enforce ownership. |
+| Cache / history / memory | Reuse a computed/verified value; saved conversation; explicit user notes. This app has bounded browser/process/SQL caches, no Redis or knowledge graph. |
+| Serverless / cold start / scale to zero | Provider manages request compute; process/model starts after inactivity; no running container when idle. It still uses servers and can incur startup/storage/transfer costs. |
+| Deployment / CI / environment variable | Publish runnable code; automated source checks; runtime configuration. GitHub builds do not connect the DB by themselves; Python uses configured credentials. |
+| CPU / GPU / RAM / VRAM | General processor; parallel accelerator; system memory; accelerator memory. Current Modal masker is CPU despite the supplied model's separate T4 test. |
+| Trace / log / feedback / evaluation | Task/tool evidence; operational event; user rating/comment; measured checks. These are not automatic retraining or a guaranteed anonymous record. |
+
+
+
+## 19. A five-minute demonstration
+
+1. **Integrations → AI models:** choose from the live catalogue dropdown, then test and save. Unavailable requests can fall back to another tested model. The choice is stored against your account in SQL and applies to all AI pages. Owner-only Advanced settings hold shared keys/defaults.
+2. **Documents:** create Interview notes; upload or paste a short synthetic policy. Upload/import also builds its search index. Review extracted OCR text when relevant.
+3. **Assistant:** type `/inter`, choose the collection and ask “What is the retention period? Cite the source.” Open the source and actual tool trace. Standard mode sends original context.
+4. **Privacy Lab:** type `/` to select the same reviewed collection, enter a task and click Mask & review. The task and Qwen spinner appear in the conversation. Inspect/correct/validate the masked proposal, review coverage, then click Send masked text → LLM in that turn. Inspect the masked output and restored answer; optionally replay the completed run. The animation makes no extra inference calls.
+5. **Connected action:** after account consent, ask for a document edit, event or email draft. Open the returned proposal, inspect account/target/content, tick review and approve. GitHub file changes produce a new branch and draft PR. Do not claim a preview/build succeeded until the provider reports it.
+6. **Dashboard → More insights:** show SQL metrics, role/location filters and CSV. Notifications holds pending actions, calendar reminders and results.
+7. **Account menu → Technology map:** select a category/logo to explain where each component runs and find its source.
+
+Use synthetic records during a public interview. An approved masking proposal can still miss entities. Lab calls it a source-aligned proposal, not a guarantee of privacy coverage. Qwen missed “vikram” in an informal introduction; a narrow guard now blocks selected unchanged self-introductions until corrected. Other entities still require review. Request timings are measured in the UI; earlier real samples took roughly 41–57 seconds including startup, not a measured average.
+
+**How to explain the connection:** RAG supplies evidence; the planner chooses bounded tools; MCP is used only at useful external boundaries; the masking model protects selected private fields before reasoning. Python retains authority over identity, aliases and actions. The protected contact-format task makes restoration useful without pretending an external message was sent. Ordinary tasks stay in Assistant/Resume so every request does not pay masking latency.
+
+Do not claim a perfect privacy product, arbitrary agent coding, verified mailbox ownership, unrestricted LinkedIn integration, a knowledge graph, background scheduling or a free-service guarantee. The strength is a complete, tested boundary that you can trace from a button to a Python function and SQL/provider operation.
+
+
+## 20. Technology and asset references
+
+Logos identify connected products; no endorsement is implied. Google product icons come from Google’s gstatic branding assets; Fireworks and OpenAI icons come from their official website icons; GitHub’s mark comes through Simple Icons. Provider trademarks remain with their owners.
+
+- `github.svg`: https://cdn.simpleicons.org/github
+- `google-drive.png`: https://ssl.gstatic.com/images/branding/product/2x/drive_2020q4_48dp.png
+- `google-docs.png`: https://ssl.gstatic.com/images/branding/product/2x/docs_2020q4_48dp.png
+- `google-sheets.png`: https://ssl.gstatic.com/images/branding/product/2x/sheets_2020q4_48dp.png
+- `gmail.png`: https://ssl.gstatic.com/images/branding/product/2x/gmail_2020q4_48dp.png
+- `google-calendar.png`: https://ssl.gstatic.com/images/branding/product/2x/calendar_2020q4_48dp.png
+- `google-contacts.png`: https://www.gstatic.com/images/branding/product/2x/contacts_2022_48dp.png
+- `fireworks.svg`: https://fireworks.ai/icon.svg?26fd47f5c5eddcac
+- `openai.svg`: https://openai.com/favicon.svg
+
+Technology Map SVGs in `frontend/public/technology/` are vendored from the [Simple Icons repository](https://github.com/simple-icons/simple-icons/tree/develop/icons), distributed under [CC0](https://github.com/simple-icons/simple-icons/blob/develop/LICENSE.md). Trademark rules still apply. These cover Next.js, React, TypeScript, Tailwind CSS, Python, FastAPI, Pydantic, SQLAlchemy, PostgreSQL, SQLite, ONNX, Hugging Face, Docker, GitHub Actions, pytest, Node.js, Supabase, JWT, MCP and Vercel. Other concepts use labelled monograms rather than invented official logos. PersonalPilot's icon is an application mark, not a provider logo.

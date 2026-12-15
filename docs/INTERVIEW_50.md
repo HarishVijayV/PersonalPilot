@@ -1,6 +1,6 @@
 # 50 interview questions and answers
 
-Updated: 15 December 2026. These answers describe the implemented source, not guaranteed provider availability or perfect model accuracy. Read [the architecture guide](BUILD_AND_INTERVIEW_GUIDE.md) for diagrams and [security notes](SECURITY.md) for limits.
+Updated: 15 December 2026. These answers describe the implemented source, not guaranteed provider availability or perfect model accuracy. Read [the architecture guide](BUILD_AND_INTERVIEW_GUIDE.md) for diagrams and [the security section](BUILD_AND_INTERVIEW_GUIDE.md#11-security-controls-and-trust-boundaries) for limits.
 
 ## Product, architecture and agents
 
@@ -113,7 +113,7 @@ Updated: 15 December 2026. These answers describe the implemented source, not gu
     The supplied Qwen3.5-4B model replaces private spans with typed aliases while preserving ordinary text. The application integrates its GGUF artifact; this repository alone does not establish a training dataset, training method or accuracy score. Exact source validation and coverage review guard its use. Alignment proves unchanged text/valid spans, not complete detection: Qwen missed “vikram” in a short introduction. A narrow self-introduction guard now blocks selected misses until correction; it is not a general detector or accuracy benchmark.
 
 35. **What is the difference between Hugging Face and Modal here?**
-    A private Hugging Face repository stores the approximately 2.71 GB Q4_K_M model weights. Authenticated Modal runs inference through llama.cpp on 2 CPU cores / 8 GiB, scaling to zero. Earlier real requests took roughly 41–57 seconds including startup; the UI measures each request, and this small sample is not a reliable average. A model repository with no inference provider is not automatically a working endpoint. Laptop fallback is separately configured.
+    A private Hugging Face repository stores the approximately 2.71 GB Q4_K_M model weights. Authenticated Modal runs inference through llama.cpp on 2 CPU cores / 8 GiB, scaling to zero. The latest missed-name preview took 30.35 seconds server-side; earlier real requests took roughly 41–57 seconds including startup; the UI measures each request, and this small sample is not a reliable average. A model repository with no inference provider is not automatically a working endpoint. Laptop fallback is separately configured.
 
 36. **Where is the alias map stored, and when?**
     `MaskingPreview.encrypted_payload` stores original/proposal/masked text and alias pairs after source validation, before reasoning. Python builds `AliasRegistry.values` in memory and saves `run_values` before each external reasoning call. The authenticated user may inspect it in Lab; the reasoning LLM never receives the map.
@@ -160,4 +160,4 @@ Updated: 15 December 2026. These answers describe the implemented source, not gu
     No. Ratings/comments are review data. For improved span masking, curated source/span/alias examples and supervised tuning are the first practical experiment; preference tuning needs real ranked examples, while reinforcement learning is unnecessary without a justified reward/task. Measure a held-out masking/task set before deployment and never assume this describes the supplied model's unverified training recipe.
 
 50. **What is tested, what is pending, and can it stay free?**
-    Automated checks cover auth, JWT/refresh, ownership, collections, alias boundaries, tools, approvals, session/workspace caching; hosted synthetic checks exercise real retrieval/reasoning/Qwen. Connector writes are provider-mocked until consent and controlled real tests. No free provider guarantees three years. Keep portable SQL/model backups and local startup. Technology Map explains 39 components by host/purpose/code. Prioritize measured privacy/RAG quality over adding infrastructure or claiming unsupported integrations.
+    Automated checks cover auth, JWT/refresh, ownership, collections, alias boundaries, tools, approvals, session/workspace caching; hosted synthetic checks exercise real retrieval/reasoning/Qwen. Connector writes are provider-mocked until consent and controlled real tests. App preview budgets are separate from provider credits: currently 3/day for normal users and 10/day for the owner, resetting at 00:00 UTC. No free provider guarantees three years. Keep portable SQL/model backups and local startup. Technology Map explains 39 components by host/purpose/code. Prioritize measured privacy/RAG quality over adding infrastructure or claiming unsupported integrations.

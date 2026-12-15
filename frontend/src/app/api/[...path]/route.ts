@@ -72,7 +72,7 @@ async function proxy(
     return Response.json(
       {
         detail:
-          "The backend is temporarily unavailable. Retry, or start the complete local app with start-careerlens.bat.",
+          "The backend is temporarily unavailable. Retry, or start the complete local app with start-personalpilot.bat.",
       },
       { status: 503 },
     );
