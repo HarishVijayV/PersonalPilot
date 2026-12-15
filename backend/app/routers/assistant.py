@@ -186,6 +186,8 @@ async def ask(
         if expires <= datetime.now(timezone.utc):
             raise HTTPException(410, "Private mapping expired. Run masking again")
         preview_data = json.loads(decrypt(private_preview.encrypted_payload))
+        if not preview_data.get("valid", True):
+            raise HTTPException(409, "Correct and validate the masking proposal first")
         if preview_data["input"] != payload.message:
             raise HTTPException(409, "Input changed. Mask and review the new text")
         from app.services.privacy import TAG

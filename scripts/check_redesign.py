@@ -135,11 +135,30 @@ try:
                 json={"text": private_question, "known_names": ["Maya Patel"]},
             )
         )
+        qwen_valid = preview["valid"]
+        report["qwen_preview"] = {
+            "valid": qwen_valid,
+            "task_preserved": "search_documents" in preview.get("masked_text", ""),
+        }
+        print(json.dumps({"qwen_preview": report["qwen_preview"]}), flush=True)
+        # This synthetic fixture has exactly two known private spans. Review the
+        # exact expected proposal rather than accepting a valid-but-overmasked task.
+        expected = private_question.replace("Maya Patel", "[PERSON_NAME_1]").replace(
+            "maya@example.com", "[EMAIL_1]"
+        )
+        corrected = preview.get("masked_text") != expected
+        if corrected:
+            preview = checked(
+                client.post(
+                    "/api/privacy/review",
+                    json={"preview_id": preview["preview_id"], "masked_text": expected},
+                )
+            )
         assert (
             preview["valid"]
             and "maya@example.com" not in preview["masked_text"]
             and "Maya Patel" not in preview["masked_text"]
-        )
+        ), "Reviewed preview must hide known synthetic contacts"
         protected = checked(
             client.post(
                 "/api/agents/ask",
@@ -151,6 +170,15 @@ try:
                     "collection_ids": [collection["id"]],
                 },
             )
+        )
+        report["protected_diagnostics"] = {
+            "answer_has_fact": "45" in protected["answer"],
+            "sources": len(protected["sources"]),
+            "private_calls": len(protected.get("private_tool_trace") or []),
+        }
+        print(
+            json.dumps({"protected_diagnostics": report["protected_diagnostics"]}),
+            flush=True,
         )
         assert (
             "45" in protected["answer"]
@@ -164,6 +192,8 @@ try:
         assert protected["model"] == selected["model"]
         report[stage] = {
             "qwen_masker": preview["provider"],
+            "qwen_proposal_valid": qwen_valid,
+            "review_corrected_synthetic_proposal": corrected,
             "cited_answer": True,
             "mapping_scoped": True,
             "actual_trace": True,

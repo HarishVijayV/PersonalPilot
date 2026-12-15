@@ -100,7 +100,9 @@ def test_preview_expiration_and_other_user_access(client, owner, monkeypatch):
     assert client.post("/api/privacy/workflow", json=body).status_code == 404
 
 
-def test_rewritten_masking_proposal_is_not_saved(client, owner, monkeypatch):
+def test_rewritten_masking_proposal_stays_blocked_until_review(
+    client, owner, monkeypatch
+):
     async def rewritten(*args, **kwargs):
         return "Changed ordinary text [EMAIL_1].", "modal"
 
@@ -110,7 +112,28 @@ def test_rewritten_masking_proposal_is_not_saved(client, owner, monkeypatch):
     )
     assert result.status_code == 200 and not result.json()["valid"]
     with SessionLocal() as db:
-        assert db.query(MaskingPreview).count() == 0
+        row = db.query(MaskingPreview).one()
+        data = json.loads(decrypt(row.encrypted_payload))
+        assert data["valid"] is False and data["mapping"] == {}
+    assert (
+        client.post(
+            "/api/privacy/workflow",
+            json={"preview_id": result.json()["preview_id"], "reviewed": True},
+        ).status_code
+        == 409
+    )
+    corrected = client.post(
+        "/api/privacy/review",
+        json={
+            "preview_id": result.json()["preview_id"],
+            "masked_text": "Contact [EMAIL_1].",
+        },
+    )
+    assert (
+        corrected.status_code == 200
+        and corrected.json()["valid"]
+        and corrected.json()["user_corrected"]
+    )
 
 
 def test_normal_user_selects_tested_model_without_provider_admin_access(

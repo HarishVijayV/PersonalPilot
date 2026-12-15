@@ -9,7 +9,7 @@ A personal assistant for documents, career tasks and connected accounts. Its mai
 1. **Integrations → AI models:** select a tested model or refresh the live catalogue and test one. The choice is stored against your account in SQL and applies to all AI pages. Owner-only Advanced settings hold shared keys/defaults.
 2. **Documents:** create Interview notes; upload or paste a short synthetic policy. Upload/import also builds its search index. Review extracted OCR text when relevant.
 3. **Assistant:** type `/inter`, choose the collection and ask “What is the retention period? Cite the source.” Open the source and actual tool trace. Standard mode sends original context.
-4. **Privacy Lab:** select the same reviewed collection, enter a task, click send to mask with Qwen, inspect the masked input and approve its coverage. Send again. Replay the actual run. The animation makes no extra inference calls.
+4. **Privacy Lab:** select the same reviewed collection, enter a task, click send to mask with Qwen, inspect the masked input, correct/validate it if needed and approve its coverage. Send again. Replay the actual run. The animation makes no extra inference calls.
 5. **Connected action:** after account consent, ask for a document edit, event or email draft. Open the returned proposal, inspect account/target/content, tick review and approve. GitHub file changes produce a new branch and draft PR. Do not claim a preview/build succeeded until the provider reports it.
 6. **Dashboard → More insights:** show SQL metrics, role/location filters and CSV. Notifications holds pending actions, calendar reminders and results.
 
@@ -121,7 +121,7 @@ Private values live in Python memory during execution and encrypted SQL records 
 | `ActionProposal` | Exact immutable target/content, encrypted; expires after 20 minutes; one approval execution |
 | Credentials | Encrypted server-side; never sent to the reasoning model |
 
-New external read results are not automatically privacy-approved. Protected runs use reviewed collections and safe write-proposal tools; fresh Drive/GitHub/Contacts reads are available in Standard mode. To protect new source material, import/review it first. This limitation avoids pretending automatic redaction is perfect.
+New external read results are not automatically privacy-approved. Protected runs use reviewed collections and safe write-proposal tools; fresh Drive/GitHub/Contacts reads are available in Standard mode. Protected resume reads also require an approved document copy with matching source text; saved memory notes stay in Standard mode unless placed in a reviewed collection. To protect new source material, import/review it first. This limitation avoids pretending automatic redaction is perfect.
 
 Masking a number removes the model’s ability to calculate with that value. Keep non-private facts visible or add a specific trusted aggregate tool; do not ask the model to guess hidden amounts. There is no arbitrary Python/SQL execution sandbox.
 

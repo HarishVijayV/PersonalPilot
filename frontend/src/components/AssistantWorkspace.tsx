@@ -67,6 +67,7 @@ interface Preview {
   mapping: Record<string, string>;
   message: string;
   provider: string;
+  user_corrected?: boolean;
 }
 export default function AssistantWorkspace({
   protectedMode = false,
@@ -190,6 +191,27 @@ export default function AssistantWorkspace({
     textarea.style.height = "0px";
     textarea.style.height = `${Math.max(44, Math.min(128, textarea.scrollHeight))}px`;
   }, [message]);
+  async function validateCorrection() {
+    if (!preview) return;
+    setMasking(true);
+    setNotice("");
+    setReviewed(false);
+    try {
+      const result = await request<Preview>("/privacy/review", {
+        method: "POST",
+        body: JSON.stringify({
+          preview_id: preview.preview_id,
+          masked_text: preview.masked_text || preview.candidate,
+        }),
+      });
+      setPreview(result);
+      setNotice(result.message);
+    } catch (error) {
+      setNotice((error as Error).message);
+    } finally {
+      setMasking(false);
+    }
+  }
   async function send(e: React.FormEvent) {
     e.preventDefault();
     if (!message.trim() || busy) return;
@@ -258,6 +280,7 @@ export default function AssistantWorkspace({
           answer: result.answer,
           model: result.model || "",
           trace_id: result.trace_id || "",
+          user_corrected: preview.user_corrected,
         });
       setPreview(null);
       setReviewed(false);
@@ -776,11 +799,39 @@ export default function AssistantWorkspace({
             {protectedMode && preview && (
               <div className="mb-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-sunken)] p-3">
                 <p className="mb-2 text-xs font-semibold">
-                  Fine-tuned Qwen → validated masked input
+                  {preview.valid
+                    ? "Fine-tuned Qwen → validated masked input"
+                    : "Qwen proposal · correction needed"}
                 </p>
-                <pre className="max-h-36 overflow-auto whitespace-pre-wrap text-xs leading-6">
-                  {preview.masked_text || preview.candidate}
-                </pre>
+                <textarea
+                  aria-label="Masked input to review"
+                  rows={3}
+                  maxLength={4000}
+                  className="max-h-40 w-full resize-none rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] p-2 font-mono text-xs leading-6"
+                  value={preview.masked_text || preview.candidate}
+                  onChange={(event) => {
+                    setReviewed(false);
+                    setPreview({
+                      ...preview,
+                      masked_text: event.target.value,
+                      valid: false,
+                    });
+                  }}
+                />
+                {!preview.valid && (
+                  <button
+                    type="button"
+                    className="mt-2 rounded-lg border border-[var(--border-strong)] px-3 py-2 text-xs"
+                    disabled={masking}
+                    onClick={() => void validateCorrection()}
+                  >
+                    Validate corrected masking
+                  </button>
+                )}
+                <p className="mt-1 text-[10px] leading-5 text-[var(--text-muted)]">
+                  Keep ordinary text unchanged. Replace private spans with
+                  [PERSON_NAME_1], [EMAIL_1] or another typed label.
+                </p>
                 <label className="mt-2 flex gap-2 text-xs leading-5">
                   <input
                     type="checkbox"
@@ -847,7 +898,7 @@ export default function AssistantWorkspace({
                 <span className="text-[10px] text-[var(--text-muted)]">
                   {uploading || masking
                     ? masking
-                      ? "Qwen is masking…"
+                      ? "Preparing private text…"
                       : "Uploading…"
                     : "Enter to send · Shift + Enter for a new line"}
                 </span>

@@ -708,3 +708,48 @@ def test_cloud_packaging_keeps_runtime_and_explicit_ocr_assets(tmp_path, monkeyp
     assert (site / "rapidocr" / "default_models.yaml").read_text() == "runtime"
     assert (site / "sympy" / "__init__.py").read_text() == "runtime"
     assert (explicit / "english.onnx.xz").exists()
+
+
+def test_protected_resume_requires_review_and_memory_is_not_silently_shared(
+    client, owner
+):
+    from app.models import ResumeVersion
+    from app.workspace_models import MemoryNote
+    from app.services.tools import run_tool
+
+    source = "Employee at Example Company; contact person@example.com"
+    with SessionLocal() as db:
+        db.add(
+            ResumeVersion(
+                user_id=owner["id"], label="Resume", content_text=source, is_active=True
+            )
+        )
+        db.add(
+            MemoryNote(user_id=owner["id"], content="Private note from Example Company")
+        )
+        db.commit()
+        with pytest.raises(HTTPException) as failure:
+            run_tool(db, owner["id"], "get_resume", {}, AliasRegistry())
+        assert failure.value.status_code == 409
+        standard, _ = run_tool(
+            db, owner["id"], "get_resume", {}, AliasRegistry(), mask_pii=False
+        )
+        assert standard["text"] == source
+        notes, _ = run_tool(db, owner["id"], "read_memory", {}, AliasRegistry())
+        assert notes["notes"] == []
+    doc = client.post(
+        "/api/documents/text", json={"title": "Reviewed resume", "text": source}
+    ).json()
+    masked = "Employee at [COMPANY_1]; contact [EMAIL_1]"
+    assert (
+        client.post(
+            f"/api/documents/{doc['id']}/approve", json={"masked_text": masked}
+        ).status_code
+        == 200
+    )
+    with SessionLocal() as db:
+        result, _ = run_tool(db, owner["id"], "get_resume", {}, AliasRegistry())
+        assert (
+            "Example Company" not in result["text"]
+            and "person@example.com" not in result["text"]
+        )

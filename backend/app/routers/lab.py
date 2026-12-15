@@ -54,6 +54,10 @@ async def preview(
     candidate, provider = await masking.mask_text(
         db, payload.text, force_local=payload.test_laptop
     )
+    valid, message = (
+        True,
+        "Alignment checked. Review coverage: the model can miss sensitive fields.",
+    )
     try:
         safe, mapping = validate_masked_source(
             payload.text,
@@ -61,14 +65,11 @@ async def preview(
             known_names(db, claims["sub"]) + payload.known_names,
         )
     except ValueError as error:
-        return {
-            "provider": provider,
-            "candidate": candidate,
-            "valid": False,
-            "message": "Proposal blocked: it could not map exactly to your original text. Try a shorter passage with corrected spelling. "
-            + str(error),
-            "masked_text": "",
-        }
+        safe, mapping, valid = "", {"values": {}}, False
+        message = (
+            "Proposal blocked. Correct the masked text or try a shorter passage. "
+            + str(error)
+        )
     now = datetime.now(timezone.utc)
     db.query(MaskingPreview).filter(MaskingPreview.expires_at < now).delete()
     row = MaskingPreview(
@@ -82,6 +83,8 @@ async def preview(
                     "masked_text": safe,
                     "mapping": mapping["values"],
                     "provider": provider,
+                    "valid": valid,
+                    "known_names": payload.known_names,
                 }
             )
         ),
@@ -94,10 +97,61 @@ async def preview(
         "expires_at": row.expires_at.isoformat(),
         "provider": provider,
         "candidate": candidate,
-        "valid": True,
+        "valid": valid,
         "masked_text": safe,
         "aliases": len(mapping["values"]),
-        "message": "Alignment checked. Review coverage: the model can miss sensitive fields.",
+        "message": message,
+    }
+
+
+class ReviewCorrection(BaseModel):
+    preview_id: str
+    masked_text: str = Field(min_length=1, max_length=4000)
+
+
+@router.post("/review")
+def review_correction(
+    payload: ReviewCorrection,
+    claims=Depends(get_current_claims),
+    db: Session = Depends(get_db),
+):
+    row = (
+        db.query(MaskingPreview)
+        .filter_by(id=payload.preview_id, user_id=claims["sub"])
+        .first()
+    )
+    if not row:
+        raise HTTPException(404, "Masking preview not found")
+    expires = (
+        row.expires_at.replace(tzinfo=timezone.utc)
+        if row.expires_at.tzinfo is None
+        else row.expires_at
+    )
+    if expires <= datetime.now(timezone.utc):
+        raise HTTPException(410, "Private mapping expired. Mask the input again")
+    data = json.loads(decrypt(row.encrypted_payload))
+    try:
+        safe, mapping = validate_masked_source(
+            data["input"],
+            payload.masked_text,
+            known_names(db, claims["sub"]) + data.get("known_names", []),
+        )
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from None
+    data.update(
+        masked_text=safe, mapping=mapping["values"], valid=True, user_corrected=True
+    )
+    row.encrypted_payload = encrypt(json.dumps(data))
+    db.commit()
+    return {
+        "preview_id": row.id,
+        "provider": data["provider"],
+        "candidate": data["candidate"],
+        "valid": True,
+        "masked_text": safe,
+        "mapping": mapping["values"],
+        "user_corrected": True,
+        "message": "Correction aligned. Review coverage before sending.",
     }
 
 
@@ -141,10 +195,13 @@ async def workflow(
         "protected lab requests",
         15 if claims["role"] == "superadmin" else 5,
     )
+    data = json.loads(decrypt(row.encrypted_payload))
+    if not data.get("valid", True):
+        raise HTTPException(409, "Correct and validate the masking proposal first")
     return await run_reviewed_workflow(
         db,
         claims["sub"],
-        json.loads(decrypt(row.encrypted_payload)),
+        data,
         payload.model_id,
     )
 
@@ -249,7 +306,11 @@ async def contact_demo(
         },
     ]
     message, config = await llm.chat(
-        db, messages, [tool], llm.selected_config_id(db, claims["sub"], payload.model_id), claims["role"]
+        db,
+        messages,
+        [tool],
+        llm.selected_config_id(db, claims["sub"], payload.model_id),
+        claims["role"],
     )
     calls = message.get("tool_calls", [])
     try:

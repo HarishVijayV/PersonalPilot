@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { secondary } from "./WorkspaceUI";
 
 export interface WorkflowTrace {
+  user_corrected?: boolean;
   input: string;
   candidate: string;
   masked_input: string;
@@ -132,8 +133,9 @@ export default function PrivacyJourney({ trace }: { trace?: WorkflowTrace }) {
     {
       node: 2,
       x: 62,
-      title:
-        "Python validates the proposal against the exact original text. A rewrite blocks the workflow.",
+      title: data.user_corrected
+        ? "The user corrected the proposal; Python validated it against the exact source before reasoning."
+        : "Python validates the proposal against the exact original text. A rewrite blocks the workflow.",
       label: "Validated masked text",
       value: data.masked_input,
     },

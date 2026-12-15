@@ -1,4 +1,5 @@
 import json
+import hashlib
 
 from fastapi import HTTPException
 
@@ -8,7 +9,7 @@ from app.routers.applications import funnel
 from app.routers.jobs import search_rows, job_out
 from app.services import rag
 from app.services.privacy import render_private_excerpt
-from app.workspace_models import JobPosting, MemoryNote
+from app.workspace_models import Document, JobPosting, MemoryNote
 
 TOOL_SCHEMAS = [
     {
@@ -120,12 +121,33 @@ def run_tool(
             .filter(ResumeVersion.user_id == user_id, ResumeVersion.is_active.is_(True))
             .first()
         )
+        private_resume = None
+        if row and mask_pii:
+            reviewed = (
+                db.query(Document)
+                .filter_by(
+                    user_id=user_id,
+                    approved=True,
+                    content_hash=hashlib.sha256(row.content_text.encode()).hexdigest(),
+                )
+                .first()
+            )
+            if not reviewed or not reviewed.encrypted_mapping:
+                raise HTTPException(
+                    409,
+                    "Review a copy of your active resume in Documents before using it in Privacy Lab. Standard Resume remains available",
+                )
+            private_resume = render_private_excerpt(
+                row.content_text,
+                json.loads(decrypt(reviewed.encrypted_mapping)),
+                0,
+                min(len(row.content_text), 12000),
+                registry,
+            )
         result = (
             {
-                "text": registry.mask_known(row.content_text[:12000], names)
-                if mask_pii
-                else row.content_text[:12000],
-                "label": row.label,
+                "text": private_resume if mask_pii else row.content_text[:12000],
+                "label": "Reviewed active resume" if mask_pii else row.label,
             }
             if row
             else {"text": "", "note": "No resume uploaded"}
@@ -133,6 +155,11 @@ def run_tool(
     elif name == "application_summary":
         result = funnel(claims={"sub": user_id}, db=db)
     elif name == "read_memory":
+        if mask_pii:
+            return {
+                "notes": [],
+                "notice": "Saved preferences are available in Standard mode. Put private notes in a reviewed document collection for protected use",
+            }, []
         result = {
             "notes": [
                 registry.mask_known(r.content, names) if mask_pii else r.content

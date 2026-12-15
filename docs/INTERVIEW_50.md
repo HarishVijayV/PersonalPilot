@@ -87,7 +87,7 @@ These describe implemented source behavior. Provider-mocked tests do not replace
    That each proposed replacement maps to an exact source span without rewriting ordinary text. It does not prove all private entities were detected.
 
 29. **Does masking give perfect privacy?**
-   No. The model has missed entities. Coverage requires review, new external reads require separate approval, and the project makes no compliance guarantee.
+   No. The model has missed entities. Coverage requires review, new external reads and active resume copies require separate review, and the project makes no compliance guarantee.
 
 30. **How can the model calculate a masked salary?**
    It cannot infer a hidden number. Preserve non-private numeric facts or use a specific trusted aggregation tool; do not ask the model to guess.
