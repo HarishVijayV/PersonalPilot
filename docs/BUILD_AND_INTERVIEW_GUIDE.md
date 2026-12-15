@@ -21,13 +21,11 @@ A useful example is answering a policy question and preparing a contact/email dr
 | Private model repository | Hugging Face | Stores weights; storing a model is not running an inference endpoint |
 | Reasoning model | Fireworks or configured OpenAI | Chooses tools and produces responses; one tested model choice per user |
 | Google / GitHub | Their services | APIs/MCP operate with that user's delegated permissions |
-| Electron Windows preview | Installed client; GitHub Releases distributes the EXE | Same hosted UI/account/backend; no extra API or bundled Qwen |
 
 This is **one modular FastAPI application**, plus a separate masking inference service. Routers are Python modules, not separate microservices. There is no LangChain, LangGraph, Kafka, Airflow, Redis, Celery or always-running worker in the active web application. CPU-heavy synchronous helpers use Starlette's thread pool; this is not a durable background job queue.
 
 ```mermaid
 flowchart LR
-  Desktop[Windows Electron client] --> U
   U[Browser / React page] -->|/api request + HttpOnly cookies| N[Next.js API proxy]
   N -->|API_BACKEND_URL| F[FastAPI]
   F --> P[(Supabase PostgreSQL)]
@@ -53,7 +51,6 @@ frontend/src/lib/api.ts          typed HTTP requests and silent refresh
 frontend/src/lib/session.ts      in-memory verified identity cache
 frontend/src/lib/useWorkspaceState.ts account/mode-scoped in-flight UI state
 frontend/src/lib/technology.ts   Technology Map content
-desktop/                        Electron shell, proof-bound sign-in and installer
 backend/main.py                 Vercel entry point
 backend/app/main.py             FastAPI instance, middleware and router registration
 backend/app/routers/             HTTP endpoints
@@ -88,8 +85,7 @@ deployment/                     Docker/local fallback/configuration examples
 | `/profile` | Profile/preferences and explicitly saved memory notes | `routers/profile.py`, `documents.py` |
 | `/notifications`, `/logs` | Notifications, action status, traces and feedback | `routers/notifications.py`, `assistant.py`, `connectors.py` |
 | `/analytics` | Compatibility route for analytics; main experience is Dashboard → More insights | Redirects to `/dashboard?insights=1#insights`; `DashboardInsights.tsx` |
-| `/technology` | Account menu/Profile → logo/category explorer, actual purpose/host/code for 40 components | `lib/technology.ts`; no extra backend or 3D library |
-| `/desktop/connect` | System-browser approval of a proof-bound desktop login | `routers/desktop.py`; five-minute single-use `DesktopLogin` |
+| `/technology` | Account menu/Profile → logo/category explorer, actual purpose/host/code for 39 components | `lib/technology.ts`; no extra backend or 3D library |
 
 Files are uploaded inside a collection in the UI. Earlier unfiled files are preserved and can be assigned from their menu. The API still accepts an omitted collection for older clients; this is compatibility, not an ownership bypass. Collections may contain the same file. Removing a collection keeps files.
 
@@ -207,7 +203,7 @@ Salary/arithmetic: hiding an amount removes the model's ability to calculate fro
 
 | ORM group | Stored information |
 |---|---|
-| `User`, `RefreshToken`, `UserProfile`, `DesktopLogin` | Account/password hash, hashed rotating refresh tokens, profile/preferences and expiring desktop proof challenge |
+| `User`, `RefreshToken`, `UserProfile` | Account/password hash, hashed rotating refresh tokens, profile/preferences |
 | `Document`, `DocumentChunk`, `Collection`, `CollectionDocument` | Text/hash/review status, chunk offsets/vectors and collection membership |
 | `ResumeVersion` | Version content, origin, label and active/inactive state |
 | `Application`, `ApplicationEvent`, `InboxCandidate`, `Notification` | Tracker/events, encrypted inbox suggestions and notifications |
@@ -230,24 +226,3 @@ See [SECURITY.md](SECURITY.md) for the implemented controls and their exact limi
 Free-tier quotas/sleep/policy changes remain possible; no provider promises this app three free years. Public Google scopes may need verification, testing refresh tokens can expire, and actual connected writes still need user consent and real end-to-end tests. Retain the local Docker/BAT setup, laptop bridge, model backup and SQL export path. A deployed backend cannot reach your laptop's `localhost`: the configured authenticated tunnel/bridge must be running.
 
 Do not claim perfect masking, measured RAG accuracy without an evaluation set, arbitrary agent coding, verified delivery from a syntax check, automatic retraining from dislikes, or an always-on worker. Feedback is review data for a future measured improvement process. The project's strength is the explicit tested boundaries and clear wiring.
-
-
-## 12. Desktop client and browser sign-in
-
-The new Windows client loads the hosted website. Email/password uses the same cookies; Google uses the system browser. It is distinct from the unchanged old Electron project.
-
-```mermaid
-sequenceDiagram
-  participant E as Electron main process
-  participant P as FastAPI
-  participant B as System browser
-  E->>P: POST /auth/desktop/start (SHA-256 verifier challenge)
-  P-->>E: Opaque ticket, approval URL, 5-minute expiry
-  E->>B: Open /desktop/connect?ticket=...
-  B->>P: Login, then POST /auth/desktop/authorize
-  B-->>E: personalpilot://auth?ticket=... (no session tokens)
-  E->>P: POST /auth/desktop/exchange (ticket + verifier)
-  P-->>E: Consume once; independent HttpOnly session cookies
-```
-
-`desktop/main.cjs` owns the verifier, cookies and minimal IPC; the renderer is sandboxed with Node integration disabled. `policy.cjs` validates URLs, callback shape and cookie attributes. The installer is unsigned and distributed through GitHub Releases. Packaging and HTTP/protocol tests passed, but automatic approval review blocked native launch with “blocked by policy”; installation, actual window behavior and end-to-end native login remain pending. See [desktop details](../desktop/README.md).

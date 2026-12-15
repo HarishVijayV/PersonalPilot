@@ -212,9 +212,8 @@ export default function TechnologyPage() {
           ))}
       </div>
       <p className="mt-6 text-xs leading-6 text-[var(--text-muted)]">
-        Three cloud compute components: website, FastAPI and masker. The desktop
-        app is another client of the same backend. Connections require user
-        grants; free tiers and model credits have limits.
+        Three cloud compute components: website, FastAPI and masker. Connections
+        require user grants; free tiers and model credits have limits.
       </p>
     </AppShell>
   );

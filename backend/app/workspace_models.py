@@ -39,14 +39,6 @@ class GoogleLoginState(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
 
 
-class DesktopLogin(Base):
-    __tablename__ = "desktop_login_requests"
-    id: Mapped[str] = mapped_column(String, primary_key=True)
-    code_challenge: Mapped[str] = mapped_column(String)
-    user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"), nullable=True)
-    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
-
-
 class AssistantConversation(Base):
     __tablename__ = "assistant_conversations"
     id: Mapped[str] = mapped_column(String, primary_key=True, default=_uuid)

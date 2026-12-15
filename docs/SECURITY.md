@@ -52,14 +52,6 @@ If independent services later verify our JWTs, migrate to an asymmetric signing 
 - Traces/feedback are separate records; deleting a conversation is not a full account/data-erasure operation. Masked/minimized traces can still contain private text the detector missed. Do not describe them as guaranteed anonymous.
 - Feedback is reviewed evidence for future evaluation, not automatic training. Never train on real private conversations without consent and curation.
 
-## Desktop boundary
-
-Electron loads only the trusted hosted app in a sandboxed, context-isolated renderer with Node integration disabled. Minimal preload IPC checks its sending main frame/origin; external links allow HTTPS/mailto, webviews and device permissions are denied. Persistent cookies live in Electron's application profile, not browser localStorage.
-
-System-browser sign-in uses a random verifier/SHA-256 challenge, five-minute SQL ticket, explicit authenticated account approval and a conditional single-use exchange. The deep link has an opaque ticket, not a JWT/refresh token. The original verifier remains in Electron main-process memory. Exchange installs only expected origin-scoped Secure/HttpOnly/SameSite cookies. Wrong proof, replay, expiry and account rebinding have automated coverage.
-
-The preview installer is unsigned. No native auto-updater is configured. Automatic approval review blocked launching Electron (“blocked by policy”); do not claim its native login/window or installer execution was verified. This does not change the browser application's tested flows.
-
 ## Action-specific safeguards
 
 Emails are individual sends to at most five explicit recipients; a timeout marks uncertain delivery and stops automatic duplicate retries. Docs use revision checks; Calendar uses ETags; Sheets compare previewed cells but do not guarantee an atomic edit against other users. GitHub creates a branch/draft PR for file edits. Provider failures and partial completion remain visible for review.

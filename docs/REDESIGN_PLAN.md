@@ -210,8 +210,8 @@ existing HTTP/MCP dependencies over heavy new services.
 
 ## Final scope and verification
 
-- Keep only the active application, current docs, tests, model runtime/local fallback and new PersonalPilot desktop shell. The old Electron/data-engineering app remains unchanged in its separate folder/repository; obsolete history guides and unused starter assets were removed here.
+- Keep only the active application, current docs, tests, model runtime/local fallback. The old Electron/data-engineering app remains unchanged in its separate folder/repository; obsolete history guides and unused starter assets were removed here.
 - Account menu/Profile opens Technology Map with logos and host/code explanations. No heavy 3D dependency.
 - Assistant and Lab have distinct collapsible histories. Account-scoped in-memory state preserves pending masking during route changes, not a full reload; logout/account changes clear it.
 - Masking proposals show real request time and source-alignment wording. A narrow missed-introduction guard supplements, and never replaces, human coverage review.
-- Windows preview uses the same backend and a proof-bound browser login. Build/protocol tests passed; native launch was policy-blocked. No automatic native updater, general vision chat, arbitrary coding sandbox or blanket Google authorization is promised.
+- PersonalPilot is web-only. No general vision chat, arbitrary coding sandbox or blanket Google authorization is promised.

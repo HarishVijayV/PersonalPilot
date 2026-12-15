@@ -1,45 +1,48 @@
 # Release verification — 15 December 2026
 
-[Production](https://personalpilot-hv.vercel.app) · [Source](https://github.com/HarishVijayV/PersonalPilot) · [Windows preview](https://github.com/HarishVijayV/PersonalPilot/releases/tag/desktop-v1.0.0)
+[Production](https://personalpilot-hv.vercel.app) · [Source](https://github.com/HarishVijayV/PersonalPilot)
 
-## Current source checks
+## Scope
 
-- 95 Python tests and four subtests passed. Ruff critical-error scan passed.
-- Frontend lint, typecheck and production build passed; seven session-cache and two workspace-cache tests passed. Three desktop URL/callback/cookie tests passed. CI includes these checks.
-- Local browser verification: pending masking survived a route change to Documents and back; the completed proposal and review were retained. This used a deliberately delayed synthetic test fixture, not a claim about live Qwen latency. Account epochs isolate stale completions after logout/account switches.
-- Focus rings are consistently accent-colored, preserve rounded controls and use inset outlines for fields. Resume stayed within a 720 px viewport with internal scrolling. Technology Map category/logo selection worked in light/dark themes, with no broken images or horizontal page overflow.
-- The Windows x64 NSIS installer built successfully, about 99.7 MB. It is unsigned. SHA-256: `c21e777549faa446f54cd63b4d5dd9d05eaae24ac70a176844485f1e32f85389`.
-- Desktop HTTP tests cover proof mismatch, approval requirement, account rebinding rejection, expiry, one-use exchange and preservation of the Google return destination. No JWT/refresh token appears in the deep link.
+PersonalPilot is web-only. The new Electron preview, browser-to-desktop session exchange and download controls have been removed from active Git source/runtime wiring. Its published GitHub release was withdrawn into a private draft; the public installer link returns 404. The separately preserved `electron-careerlens` folder/repository is unchanged.
 
-## Masking accuracy and latency
+Automatic approval review blocked physical deletion of the local migration backup and desktop folder, reporting only “blocked by policy.” Those local files remain. Desktop leftovers are untracked/ignored and excluded from web/Docker deployment inputs; the retained local test/route are inert. The installed preview can be removed through Windows Apps settings. No preserved repository was deleted.
 
-Qwen missed the name in “hi im vikram call mt nam epls” and returned no aliases. Source alignment is not a coverage guarantee. The new narrow introduction guard blocks selected unchanged names until corrected; human coverage review remains essential. Lab now says source-aligned proposal, warns on empty alias maps and reports measured request time. Earlier real samples took roughly 41–57 seconds including startup; this is not a reliable average or accuracy benchmark. The current service uses 2 CPU cores/8 GiB and scales to zero.
+## Current changes and verification
+
+- Assistant and Privacy Lab have separate collapsible histories. Account/mode-scoped memory retains pending work and review across in-app route changes; reload loses in-flight UI state. Logout/account changes clear it and reject stale completions.
+- Local browser verification used a deliberately delayed fixture to confirm masking survived Documents → Lab navigation. Focus outlines preserve control radii and use inset accent outlines for fields. Resume stayed within a 720 px viewport with internal scrolling.
+- Technology Map is in Account menu/Profile. Category/logo selection worked locally in light/dark themes, with no broken images or horizontal page overflow. The production category/model detail and private history views were checked too. Current web-only metadata lists 39 components.
+- Final web-only checks passed 90 Python tests and four subtests; frontend lint and production build (including TypeScript) and critical-error Ruff passed. Seven session and two workspace tests also passed for the unchanged cache code.
+- The Git-staged secret scan passed. GitHub Actions passed for source `64aebc9`; final web-only source will be checked separately.
+
+## Masking result and measured timing
+
+Production was tested with the exact screenshot input “hi im vikram call mt nam epls”. Modal Qwen returned the name unchanged. The masking request took **30.35 seconds** server-side and **34.26 seconds** client-observed. The new self-introduction guard rejected it; the protected ask returned 409 before reasoning, and a source-aligned alias correction succeeded. An empty mapping is not a privacy guarantee.
+
+Lab now says source-aligned proposal, shows measured duration and warns when no aliases were found. Alignment checks unchanged text/spans; it does not certify all sensitive fields were detected. The narrow introduction heuristic can miss or overflag other wording, so human coverage review remains required. Earlier real examples took 41–57 seconds including startup; no reliable average or accuracy percentage is claimed. The current Modal service is 2 CPU cores/8 GiB and scales to zero.
 
 ## Previously verified live flows
 
-Runtime source `5cd6cd6` passed hosted synthetic checks for SQL model preference, collection membership/empty-scope isolation, local BGE indexing/retrieval, cited Standard/protected answers, alias restoration and account isolation. A real Modal Qwen proposal passed source alignment; the protected planner called both `search_documents` and `validate_contact`. Approved email restoration happened only inside Python, with a remasked tool result. Another wording needed reviewed correction. These examples do not establish perfect detection or overall RAG accuracy.
+Hosted synthetic checks passed SQL model preference, collection/empty-scope isolation, local BGE indexing/retrieval, cited Standard/protected answers, alias restoration and account isolation. The protected runner used `search_documents` and `validate_contact`; email restoration occurred only inside Python and the tool result returned to the LLM was masked. These checks establish specific flows, not overall RAG/masking accuracy.
 
-A real image upload extracted a synthetic 45-day policy using bundled PP-OCRv4 English; retrieval scored 0.7686 and produced a cited answer. No raw image vision call was used. A normal user's Integrations view showed 19 Fireworks catalogue models at that time. A read-only GitHub hosted MCP probe discovered schemas and retrieved README content. Disposable cloud test accounts were removed; no external write was executed.
+A real image upload extracted a synthetic 45-day policy using bundled PP-OCRv4 English; retrieval scored 0.7686 and produced a citation. No raw image vision call was used. Integrations showed 19 live catalogue models at that time. A read-only GitHub hosted MCP probe discovered schemas and retrieved README content. Disposable cloud test accounts were removed; no real external write was executed. Sanitized current evidence is in `deployment/polish-release-check.json`.
 
-## Hosting capacity snapshot
+## Capacity snapshot
 
-- Supabase SQL size: 16,619,187 bytes (15.85 MiB), about 16.6 MB of the 500 MB Free database allowance; about 483 MB nominal headroom before growth.
-- Vercel Hobby CLI, rolling 30 days: 0.195/4 active CPU-hours (4.88%), 5.20/360 GB-hours memory (1.45%), 3,816/1,000,000 invocations, 0.047/100 GB transfer. Team totals, not reserved project quotas; values change with use.
-- Backend Python bundle is already close to the 500 MB limit. Build-only pruning and lossless OCR/BGE asset archives preserve the actual runtime assets.
-- Modal remaining credits/renewal are not verified. Public Starter pricing is not proof that this no-card account receives its advertised allowance. See [deployment details and official links](../DEPLOYMENT.md).
+- Supabase: 16,619,187 bytes (15.85 MiB), about 16.6 MB of its 500 MB Free database allowance; about 483 MB nominal headroom.
+- Vercel Hobby rolling 30 days: 0.195/4 active CPU-hours (4.88%), 5.20/360 GB-hours memory (1.45%), 3,816/1,000,000 invocations and 0.047/100 GB transfer. Team usage, not reserved project capacity.
+- The Python bundle is close to the 500 MB cap. Lossless OCR/BGE archives and build-only pruning preserve the actual runtime assets. Avoid heavy dependencies.
+- Modal remaining credits and renewal were not verified. Published Starter pricing does not establish this no-card account's allowance. See [deployment and official links](../DEPLOYMENT.md).
 
-## Explicit verification limits
+Google/Contacts/Calendar/Gmail-send and per-user GitHub OAuth still need provider setup/consent. Write tests use mocked providers; no email, document edit, event, repo rename or PR was created for verification. GitHub-to-Vercel automatic deployment still needs repository installation access; CLI works and commit/PR comments are disabled. No free host guarantees three years.
 
-Automatic approval review rejected launching the new Electron app with only “blocked by policy.” Native installation, actual window behavior and desktop Google login remain unverified; the installer is a preview. The browser application and HTTP/protocol tests were checked separately. No native auto-updater is configured.
+## Source and learning guides
 
-Google/Contacts/Calendar/Gmail-send and per-user GitHub OAuth still require provider setup/consent. Write tests use mocked providers; no real email, document edit, event, repo rename or PR was created for release verification. GitHub-to-Vercel automatic deployment still needs repository installation access; CLI deployment works and project commit/PR comments are disabled. No free host guarantees three years of availability.
+Obsolete history guides, archive script, development Dockerfile and starter assets were removed. The old `electron-careerlens` is clean; local/remote main both equal `83bdac3c78393d2ec5ef6dd724ea6d3fb1b1c96c`.
 
-## Preserved source and current documentation
-
-The active folder/repository contains the current application, tests, deployment/local fallback, new desktop shell and current guides. Obsolete `docs/history`, archive script, unused development Dockerfile and starter assets were removed. The original `electron-careerlens` folder is unchanged and clean; its local/remote main both equal `83bdac3c78393d2ec5ef6dd724ea6d3fb1b1c96c`. The retained `3)careerlens` migration backup was not deleted; it contains local-only data/settings requiring separate preservation before removal.
-
-[Architecture and diagrams](BUILD_AND_INTERVIEW_GUIDE.md), [button/endpoint map](DEMO_AND_WIRING.md), [50 answers](INTERVIEW_50.md), [security](SECURITY.md), [connector setup](CONNECTOR_SETUP.md) and [desktop details](../desktop/README.md) describe the current source. RLS is enabled on tables, but there are no per-user policies; the privileged Python connection still needs ownership checks.
+[Architecture and diagrams](BUILD_AND_INTERVIEW_GUIDE.md), [button/endpoint map](DEMO_AND_WIRING.md), [50 answers](INTERVIEW_50.md), [security](SECURITY.md) and [connector setup](CONNECTOR_SETUP.md) describe the current web application. Table RLS is enabled, with no per-user policies; the privileged backend connection must still enforce ownership in Python.
 
 ## Publication
 
-Current source is locally verified. The release upload and the new frontend/backend production deployment are the next steps; completion evidence will replace this paragraph after those checks.
+Final web-only publication is pending the cleanup checks and replacement deployments.

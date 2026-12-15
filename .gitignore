@@ -23,9 +23,14 @@ frontend/.next/
 frontend/out/
 frontend/.env*.local
 
-# Electron desktop shell (node_modules is large; dist holds the built installer)
-desktop/node_modules/
-desktop/dist/
+# Unused desktop files retained locally; excluded from the web-only project.
+desktop/
+backend/app/routers/desktop.py
+backend/tests/test_desktop_login.py
+frontend/src/app/desktop/
+frontend/src/lib/desktop.ts
+frontend/src/lib/site.ts
+frontend/public/technology/electron.svg
 
 # Docker / IDE / OS
 .DS_Store

@@ -36,7 +36,7 @@ export const technologies: Technology[] = [
     group: "interface",
     logo: "react",
     role: "Interactive pages and chat state",
-    runs: "Browser / Electron renderer",
+    runs: "Browser",
     code: "frontend/src/components/AssistantWorkspace.tsx",
     detail:
       "Components render chat turns, collection suggestions and review controls. Account-scoped memory retains in-progress chat work across navigation.",
@@ -62,17 +62,6 @@ export const technologies: Technology[] = [
     code: "frontend/src/app/globals.css",
     detail:
       "Utility classes and shared CSS variables control layout, colour and accessible focus. This page uses CSS and SVG, without a 3D runtime.",
-  },
-  {
-    id: "electron",
-    name: "Electron",
-    group: "interface",
-    logo: "electron",
-    role: "Windows desktop client",
-    runs: "User's computer",
-    code: "desktop/main.cjs",
-    detail:
-      "The desktop preview loads the hosted website and uses the same API/database. Browser-approved sign-in exchanges a one-use proof for its own session. Internet is required.",
   },
   {
     id: "python",
@@ -160,7 +149,7 @@ export const technologies: Technology[] = [
     runs: "Modal / configured laptop bridge",
     code: "model-deployment-check/masking_runtime.py",
     detail:
-      "Runs the Q4_K_M model with bounded context and deterministic request settings. Model weights are separate from the Electron installer and web bundle.",
+      "Runs the Q4_K_M model with bounded context and deterministic request settings. Private model weights are separate from the web bundle.",
   },
   {
     id: "bge",
@@ -333,10 +322,10 @@ export const technologies: Technology[] = [
     group: "security",
     badge: "AUTH",
     role: "Identity and delegated account access",
-    runs: "System browser + FastAPI callbacks",
+    runs: "Browser + FastAPI callbacks",
     code: "backend/app/routers/google_login.py",
     detail:
-      "Google identity signatures use public JWKS/RS256. Service grants are separate. Desktop handoff uses a five-minute one-use request bound to a verifier held only by the app.",
+      "Google identity signatures use public JWKS/RS256. Service grants are separate, use expiring state and PKCE, and store encrypted delegated tokens.",
   },
   {
     id: "fernet",
@@ -435,7 +424,7 @@ export const technologies: Technology[] = [
     runs: "GitHub CI runners",
     code: ".github/workflows/ci.yml",
     detail:
-      "Runs Python, frontend session/workspace, desktop boundary tests, lint, types and web build checks. Source CI and Vercel's Git installation are separate integrations.",
+      "Runs Python, frontend session/workspace tests, lint, types and web build checks. Source CI and Vercel's Git installation are separate integrations.",
   },
   {
     id: "pytest",
@@ -450,13 +439,13 @@ export const technologies: Technology[] = [
   },
   {
     id: "node",
-    name: "Node.js / NSIS",
+    name: "Node.js",
     group: "hosting",
     logo: "nodedotjs",
-    role: "Web tooling, desktop tests and installer",
-    runs: "Build machine / desktop client",
-    code: "desktop/package.json",
+    role: "Frontend runtime, tooling and tests",
+    runs: "Frontend Vercel / build machine",
+    code: "frontend/package.json",
     detail:
-      "Node runs frontend tooling and desktop boundary tests. electron-builder packages a Windows x64 NSIS installer hosted on GitHub Releases. The preview installer is unsigned.",
+      "Node runs Next.js builds, the frontend server/proxy and session/workspace tests. The Python API runs as a separate Vercel service.",
   },
 ];

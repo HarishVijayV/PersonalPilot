@@ -1,20 +1,17 @@
 import Link from "next/link";
 import ThemeToggle from "./ThemeToggle";
 import Icon from "./Icon";
-import { DESKTOP_DOWNLOAD_URL } from "@/lib/site";
 
 export default function AuthLayout({
   title,
   subtitle,
   children,
   footer,
-  desktopDownload = false,
 }: {
   title: string;
   subtitle: string;
   children: React.ReactNode;
   footer: React.ReactNode;
-  desktopDownload?: boolean;
 }) {
   return (
     <div className="auth-backdrop relative flex min-h-screen flex-col bg-[var(--surface-page)]">
@@ -53,16 +50,6 @@ export default function AuthLayout({
           <Icon name="shield" size={13} />
           Your workspace. You approve the next step.
         </p>
-        {desktopDownload && (
-          <a
-            href={DESKTOP_DOWNLOAD_URL}
-            title="Windows desktop preview · unsigned installer"
-            className="mt-5 flex items-center gap-2 rounded-xl border border-[var(--border-subtle)] px-4 py-2.5 text-xs text-[var(--text-secondary)] hover:bg-[var(--surface-sunken)]"
-          >
-            <Icon name="download" size={15} />
-            Download for Windows · Preview
-          </a>
-        )}
         <Link
           href="/setup"
           className="mt-4 text-[10px] text-[var(--text-muted)] underline underline-offset-4"

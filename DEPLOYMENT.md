@@ -88,18 +88,9 @@ Application budgets additionally bound previews, reasoning, tests and OCR in SQL
 
 Keep an encrypted/private PostgreSQL export, the GGUF, source, tested dependency versions and encryption keys. On a provider change: restore PostgreSQL elsewhere, redeploy the portable FastAPI/Docker app, update the frontend backend URL and re-test OAuth. Moving Modal accounts also requires transferring the weight volume/credentials and updating the masker URL/token; credits do not transfer.
 
-## Windows desktop preview
-
-The login/signup download link points directly to a GitHub Release asset, not to the Vercel or Supabase bundle. Build from `desktop/` with `npm ci`, `npm test`, `npm run dist`; upload `dist/PersonalPilot-Setup.exe` to the `desktop-v1.0.0` release with a SHA-256 checksum. The app ID is distinct from the preserved old desktop project.
-
-The installed client uses the same hosted web UI and API. Google sign-in opens the system browser and uses the five-minute proof-bound `/auth/desktop/*` exchange. No new Google redirect URI is needed for the custom protocol: Google returns to the registered web callback; the website returns an opaque ticket to Electron. No access/refresh token appears in the URL. See [desktop details](desktop/README.md).
-
-The installer is unsigned and native launch was blocked by automatic approval review (“blocked by policy”). Packaging and protocol tests passed; installation and native GUI/login remain unverified. There is no auto-updater for native changes in this preview.
-
 ## Checks
 
 - Backend: `pytest backend/tests model-deployment-check/test_masking_runtime.py -q`.
 - Frontend: `npm run lint`, `npm run typecheck`, `npm run test:session`, `npm run test:workspace`, `npm run build` from `frontend`.
-- Desktop boundaries: `npm test` from `desktop`; native GUI verification is a separate pending check.
 - Live smoke: `python scripts/smoke_web.py` creates or resumes only its own disposable synthetic owner. Do not run it against an established owner workspace; it refuses that case. Remove synthetic test records with the guarded cleanup procedure after testing.
 - Evidence: `deployment/web-smoke.json`, `deployment/hosted-laptop-result.json` and local model results record synthetic tests without credentials.

@@ -10,13 +10,11 @@ import AuthLayout, {
 } from "@/components/AuthLayout";
 import { api, ApiError } from "@/lib/api";
 import GoogleSignIn from "@/components/GoogleSignIn";
-import { useDesktopTicket } from "@/lib/desktop";
 
 const MIN_PASSWORD_LENGTH = 8;
 
 export default function SignupPage() {
   const router = useRouter();
-  const desktopTicket = useDesktopTicket();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -31,11 +29,7 @@ export default function SignupPage() {
     try {
       // Signup issues the same cookies as login, so there's no second step.
       await api.signup(email, password);
-      router.push(
-        desktopTicket
-          ? `/desktop/connect?ticket=${encodeURIComponent(desktopTicket)}`
-          : "/profile",
-      );
+      router.push("/profile"); // straight to profile: it's what drives everything else
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Something went wrong");
     } finally {
@@ -46,17 +40,12 @@ export default function SignupPage() {
   return (
     <AuthLayout
       title="Create your account"
-      desktopDownload
       subtitle="Keep your documents, resume and applications in one workspace."
       footer={
         <>
           Already have an account?{" "}
           <Link
-            href={
-              desktopTicket
-                ? `/login?desktop_ticket=${encodeURIComponent(desktopTicket)}`
-                : "/login"
-            }
+            href="/login"
             className="font-medium text-[var(--text-primary)] underline"
           >
             Sign in

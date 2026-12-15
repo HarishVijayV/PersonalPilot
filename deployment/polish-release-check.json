@@ -1,0 +1,20 @@
+{
+  "/api/health": 200,
+  "/login": 200,
+  "real_masking": {
+    "provider": "modal",
+    "valid": false,
+    "alias_count": 0,
+    "request_seconds": 30.35,
+    "client_seconds": 34.26,
+    "name_still_visible": true,
+    "blocked_until_correction": true
+  },
+  "no_external_writes": true,
+  "synthetic_account_removed": true,
+  "production_ui": {
+    "technology_map_filter_and_model_detail": true,
+    "separate_private_history": true
+  },
+  "public_desktop_download_withdrawn": true
+}

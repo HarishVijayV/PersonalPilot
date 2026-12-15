@@ -20,3 +20,10 @@ docs
 desktop
 scripts
 Microsoft
+
+backend/app/routers/desktop.py
+backend/tests/test_desktop_login.py
+frontend/src/app/desktop
+frontend/src/lib/desktop.ts
+frontend/src/lib/site.ts
+frontend/public/technology/electron.svg
