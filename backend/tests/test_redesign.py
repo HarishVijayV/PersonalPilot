@@ -671,3 +671,40 @@ def test_github_diff_approval_commits_to_new_branch_only(client, owner, monkeypa
         "create_pull_request",
     ]
     assert calls[1][1]["branch"].startswith("personalpilot/") and calls[2][1]["draft"]
+
+
+def test_cloud_packaging_keeps_runtime_and_explicit_ocr_assets(tmp_path, monkeypatch):
+    import build_assets
+
+    site = tmp_path / "site-packages"
+    (site / "rapidocr" / "models").mkdir(parents=True)
+    (site / "sympy" / "core" / "tests").mkdir(parents=True)
+    (site / "numpy" / "tests").mkdir(parents=True)
+    for name in [
+        "rapidocr/__init__.py",
+        "rapidocr/default_models.yaml",
+        "sympy/__init__.py",
+        "numpy/__init__.py",
+    ]:
+        (site / name).write_text("runtime")
+    (site / "rapidocr" / "models" / "default.onnx").write_bytes(b"unused default")
+    (site / "sympy" / "core" / "tests" / "test.py").write_text("test data")
+    explicit = tmp_path / "ocr_assets"
+    explicit.mkdir()
+    (explicit / "english.onnx.xz").write_bytes(b"explicit verified asset")
+    monkeypatch.setattr(
+        build_assets.rapidocr, "__file__", str(site / "rapidocr" / "__init__.py")
+    )
+    monkeypatch.delenv("VERCEL", raising=False)
+    build_assets.prune_cloud_dependencies()
+    assert (site / "numpy" / "tests").exists()
+    monkeypatch.setenv("VERCEL", "1")
+    build_assets.prune_cloud_dependencies()
+    assert (
+        not (site / "numpy" / "tests").exists()
+        and not (site / "sympy" / "core" / "tests").exists()
+    )
+    assert not (site / "rapidocr" / "models" / "default.onnx").exists()
+    assert (site / "rapidocr" / "default_models.yaml").read_text() == "runtime"
+    assert (site / "sympy" / "__init__.py").read_text() == "runtime"
+    assert (explicit / "english.onnx.xz").exists()

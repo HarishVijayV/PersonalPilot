@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 import lzma
+import os
 import shutil
 from pathlib import Path
 
@@ -14,6 +15,41 @@ import yaml
 from app.services.embedding_runtime import prepare_assets
 
 ROOT = Path(__file__).resolve().parent
+
+
+def prune_cloud_dependencies():
+    """Drop unused wheel test data and default OCR weights in Vercel builds only."""
+    if os.environ.get("VERCEL") != "1":
+        return
+    site = Path(rapidocr.__file__).resolve().parent.parent
+    targets = []
+    for package in ("numpy", "sympy"):
+        folder = site / package
+        if folder.is_dir():
+            targets.extend(path for path in folder.rglob("tests") if path.is_dir())
+    removed = 0
+    for folder in sorted(targets, key=lambda path: len(path.parts), reverse=True):
+        if not folder.exists():
+            continue
+        if not folder.resolve().is_relative_to(site):
+            raise RuntimeError(
+                "Dependency cleanup escaped the installed package directory"
+            )
+        removed += sum(
+            path.stat().st_size for path in folder.rglob("*") if path.is_file()
+        )
+        shutil.rmtree(folder)
+    # RapidOCR's wheel ships Chinese PP-OCRv6 defaults. This application supplies
+    # all three checksum-verified PP-OCRv4 English model paths explicitly.
+    for path in (site / "rapidocr").rglob("*.onnx"):
+        if not path.resolve().is_relative_to(site / "rapidocr"):
+            raise RuntimeError("Unexpected OCR model path")
+        removed += path.stat().st_size
+        path.unlink()
+    print(
+        f"Removed {removed / 1024**2:.1f} MiB of unused dependency tests/default OCR weights",
+        flush=True,
+    )
 
 
 def pack_verified(path):
@@ -113,3 +149,4 @@ if __name__ == "__main__":
         for path in (ROOT / "ocr_assets").glob("*.onnx"):
             path.unlink()
         print("Removed duplicate uncompressed build artifacts", flush=True)
+        prune_cloud_dependencies()
