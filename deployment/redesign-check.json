@@ -12,6 +12,7 @@
     "cited_answer": true,
     "account_model_used": true,
     "tools": [
+      "read_memory",
       "search_documents"
     ]
   },

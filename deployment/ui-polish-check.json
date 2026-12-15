@@ -1,0 +1,30 @@
+{
+  "date": "2026-12-15",
+  "source_commit": "5cd6cd6",
+  "frontend_deployment": "dpl_48oy4pw29GM3gi6JALQmwvoLPj8t",
+  "backend_deployment": "dpl_7Dy62xGzJcsz1uvA7ARKasuCNUoY",
+  "public_health": true,
+  "security_headers": true,
+  "ci_success": true,
+  "ui": {
+    "assistant_history_only_standard": true,
+    "new_open_close_history": true,
+    "friendly_model_label": true,
+    "collection_first_local": true,
+    "drive_link_opens_detail_local": true,
+    "lab_collection_suggestions_local": true,
+    "resume_page_matches_720px_viewport_local": true,
+    "qwen_spinner_in_conversation_live": true,
+    "review_and_send_live": true,
+    "encrypted_map_before_reasoning_live": true,
+    "masked_answer_uses_name_email_aliases_live": true,
+    "python_contact_arguments_restored_live": true,
+    "reasoning_tool_result_keeps_aliases_live": true,
+    "replay_width": 813,
+    "replay_scroll_width": 813,
+    "live_catalogue_count": 19,
+    "model_search_field_removed": true
+  },
+  "synthetic_accounts_removed": true,
+  "no_external_writes": true
+}

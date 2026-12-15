@@ -6,7 +6,7 @@ A privacy-aware personal AI workspace for turning your documents, preferences an
 
 ## What you can do
 
-- **Ask your collections:** group PDF, DOCX, text or images of printed English text into named collections. Type `/collection` in Assistant, attach visible file chips and get cited answers. OCR and embeddings run in Python.
+- **Ask your collections:** group PDF, DOCX, text or images of printed English text into named collections. Type `/collection` in Assistant, attach collection chips and get cited answers. OCR and embeddings run in Python.
 - **Prepare a resume:** keep versions, compare your experience with a job, review AI proposals and export a PDF.
 - **Find and track jobs:** search public job feeds, filter by location, track application stages and explore SQL-backed analytics and CSV exports.
 - **Connect your accounts:** cards for Drive/Docs, Sheets, Gmail/Contacts, Calendar and GitHub. Read selected files, review edits, create reminders and prepare small email batches. Separate delegated grants and exact user approval protect outgoing actions; provider setup and consent are required.
@@ -88,6 +88,7 @@ From `frontend/`, install dependencies with `npm ci`, then run `npm run lint`, `
 - [Release verification and current limits](docs/RELEASE_STATUS.md)
 - [Architecture and interview guide](docs/BUILD_AND_INTERVIEW_GUIDE.md)
 - [50 interview questions with answers](docs/INTERVIEW_50.md)
+- [Security controls and remaining limits](docs/SECURITY.md)
 - [Deployment, local startup and recovery](DEPLOYMENT.md)
 
 Known limits: new Google write/Contacts/Calendar grants and per-user GitHub OAuth need provider setup and real consent verification; the supplied masker has missed entities; OCR covers printed English text rather than general image understanding; PDF export uses a simple template. Use synthetic data for a public demo and review sensitive fields before AI use.
