@@ -94,12 +94,27 @@ export default function JobsPage() {
           Role or keyword
           <input
             className={input + " mt-2"}
+            list="job-role-options"
             aria-label="Search jobs"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Title, company or skill"
           />
         </label>
+        <datalist id="job-role-options">
+          {[
+            "Data Analyst",
+            "Data Scientist",
+            "Data Engineer",
+            "Machine Learning Engineer",
+            "Software Engineer",
+            "Business Analyst",
+            "DevOps Engineer",
+            "Product Manager",
+          ].map((role) => (
+            <option key={role} value={role} />
+          ))}
+        </datalist>
         <label className="min-w-44 flex-1 text-xs font-medium">
           Location
           <input

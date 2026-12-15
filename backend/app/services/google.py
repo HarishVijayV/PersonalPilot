@@ -6,7 +6,7 @@ from fastapi import HTTPException
 from app.core.config import settings
 from app.core.crypto import decrypt, encrypt
 from app.models import GoogleCredential
-from app.workspace_models import DriveCredential
+from app.workspace_models import DriveCredential, ServiceCredential
 from app.routers.settings import saved_setting
 
 
@@ -26,6 +26,8 @@ def google_config(db):
 
 
 def credential(db, user_id, purpose):
+    if purpose not in {"drive", "gmail"}:
+        return db.query(ServiceCredential).filter_by(user_id=user_id, service=purpose).first()
     model = DriveCredential if purpose == "drive" else GoogleCredential
     return db.query(model).filter(model.user_id == user_id).first()
 

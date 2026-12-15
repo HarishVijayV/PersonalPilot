@@ -1,6 +1,16 @@
 from datetime import datetime
 
-from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    DateTime,
+    Float,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
@@ -130,6 +140,26 @@ class DocumentChunk(Base):
     embedding: Mapped[list] = mapped_column(JSON)
 
 
+class Collection(Base):
+    __tablename__ = "document_collections"
+    __table_args__ = (UniqueConstraint("user_id", "name_key"),)
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=_uuid)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    name: Mapped[str] = mapped_column(String(80))
+    name_key: Mapped[str] = mapped_column(String(80))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class CollectionDocument(Base):
+    __tablename__ = "collection_documents"
+    collection_id: Mapped[str] = mapped_column(
+        ForeignKey("document_collections.id", ondelete="CASCADE"), primary_key=True
+    )
+    document_id: Mapped[str] = mapped_column(
+        ForeignKey("workspace_documents.id", ondelete="CASCADE"), primary_key=True
+    )
+
+
 class MemoryNote(Base):
     __tablename__ = "memory_notes"
     id: Mapped[str] = mapped_column(String, primary_key=True, default=_uuid)
@@ -203,3 +233,32 @@ class DriveCredential(Base):
     )
     scopes: Mapped[str] = mapped_column(Text, default="")
     google_email: Mapped[str | None] = mapped_column(String)
+
+
+class ServiceCredential(Base):
+    __tablename__ = "service_credentials"
+    __table_args__ = (UniqueConstraint("user_id", "service"),)
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=_uuid)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    service: Mapped[str] = mapped_column(String)
+    encrypted_refresh_token: Mapped[str] = mapped_column(Text, default="")
+    encrypted_access_token: Mapped[str | None] = mapped_column(Text)
+    access_token_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True)
+    )
+    scopes: Mapped[str] = mapped_column(Text, default="")
+    google_email: Mapped[str | None] = mapped_column(String)
+    encrypted_settings: Mapped[str | None] = mapped_column(Text)
+
+
+class ActionProposal(Base):
+    __tablename__ = "action_proposals"
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=_uuid)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    service: Mapped[str] = mapped_column(String)
+    operation: Mapped[str] = mapped_column(String)
+    encrypted_payload: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String, default="pending")
+    encrypted_result: Mapped[str | None] = mapped_column(Text)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)

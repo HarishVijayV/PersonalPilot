@@ -133,7 +133,7 @@ def retrieve(
             Document.status == "indexed",
         )
     )
-    if document_ids:
+    if document_ids is not None:
         rows = rows.filter(Document.id.in_(document_ids))
     if approved_only:
         rows = rows.filter(Document.approved.is_(True))

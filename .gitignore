@@ -68,3 +68,6 @@ deployment/*.private.txt
 
 deployment/local-tools/
 deployment/legacy/
+
+# Local development instructions
+**/AGENTS.md

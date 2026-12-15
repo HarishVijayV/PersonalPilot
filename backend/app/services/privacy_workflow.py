@@ -40,6 +40,7 @@ def validate_contact(registry, arguments):
 
 
 async def run_reviewed_workflow(db, user_id, preview, model_id=None):
+    model_id = llm.selected_config_id(db, user_id, model_id)
     began = time.monotonic()
     registry = AliasRegistry()
     registry.load_values(preview["mapping"])

@@ -515,7 +515,7 @@ def test_google_oauth_state_and_drive_only_grant(client, owner, monkeypatch):
     result = client.get(callback, follow_redirects=False)
     assert (
         result.status_code == 307
-        and "/documents?google=connected" in result.headers["location"]
+        and "/settings?google=connected" in result.headers["location"]
     )
     assert client.get(callback, follow_redirects=False).status_code == 400
     with SessionLocal() as db:

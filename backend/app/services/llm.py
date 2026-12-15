@@ -8,7 +8,19 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.crypto import decrypt
-from app.workspace_models import LLMConfiguration
+from app.workspace_models import AppSetting, LLMConfiguration
+
+
+def selected_config_id(db, user_id, requested=None):
+    preference = db.get(AppSetting, f"llm:user:{user_id}")
+    choice = requested or (preference.payload.get("config_id") if preference else None)
+    if choice:
+        row = db.get(LLMConfiguration, choice)
+        if row and row.tested_at and row.tool_test_passed:
+            return row.id
+        if requested:
+            raise HTTPException(409, "Choose and test a model in Integrations first")
+    return None
 
 PROVIDERS = {
     "fireworks": {

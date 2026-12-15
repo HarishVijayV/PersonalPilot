@@ -1,145 +1,142 @@
-# PersonalPilot: demo and interview map
+# PersonalPilot: demo and code map
 
-## The problem and a credible pitch
+A personal assistant for documents, career tasks and connected accounts. Its main engineering problem is controlling the boundary between a reasoning model and real private data/actions.
 
-“I built a personal workspace for resumes, private notes and job applications. It retrieves relevant evidence before asking a reasoning model, protects reviewed sensitive values with aliases, and lets trusted Python validate tool calls. Users inspect citations and approve drafts. The same reviewed search functions are available to external clients through MCP.”
+**Interview pitch:** “I built an assistant that retrieves evidence from my collections and uses tools from accounts I connect. Standard mode supports ordinary work. A protected version demonstrates my fine-tuned masking model: Python stores an encrypted alias map, sends reviewed masked context to the LLM, validates its tool calls and restores only approved values. Writes remain review proposals until I approve the exact content.”
 
-The personal use case is comparing a job with a resume and interview notes, preparing an evidence-based draft, and reviewing application updates. The same architecture can support professional document-assistance workflows. This implementation is a personal workspace with user-owned records; it is not an enterprise tenant system or a certified privacy product.
+## Five-minute demo
 
-## Demo in five minutes
+1. **Integrations → AI models:** select a tested model or refresh the live catalogue and test one. The choice is stored against your account in SQL and applies to all AI pages. Owner-only Advanced settings hold shared keys/defaults.
+2. **Documents:** create Interview notes; upload or paste a short synthetic policy. Upload/import also builds its search index. Review extracted OCR text when relevant.
+3. **Assistant:** type `/inter`, choose the collection and ask “What is the retention period? Cite the source.” Open the source and actual tool trace. Standard mode sends original context.
+4. **Privacy Lab:** select the same reviewed collection, enter a task, click send to mask with Qwen, inspect the masked input and approve its coverage. Send again. Replay the actual run. The animation makes no extra inference calls.
+5. **Connected action:** after account consent, ask for a document edit, event or email draft. Open the returned proposal, inspect account/target/content, tick review and approve. GitHub file changes produce a new branch and draft PR. Do not claim a preview/build succeeded until the provider reports it.
+6. **Dashboard → More insights:** show SQL metrics, role/location filters and CSV. Notifications holds pending actions, calendar reminders and results.
 
-1. **Dashboard:** real SQL counts and an activity grid. Empty history stays empty; no demo metrics are invented.
-2. **Documents:** upload a short synthetic policy, interview note or image of printed English text. Images are converted to text in the backend; check/correct extracted text first. Open **Review**, use **Suggest masking with Qwen** for text up to 1,800 characters, check the proposal, approve it and build its index.
-3. **Assistant:** choose **AI model** above the chat. Ask “What is the retention period in my policy? Cite the evidence.” Open its source and tool-call details. Ask a follow-up to show conversation context.
-4. **Resume draft:** choose this task in the chat or open Resume. Show that a proposed version does not replace the active version without approval.
-5. **Privacy lab:** use the synthetic contact example. Run Qwen masking, review the result and run the protected workflow. Replay **How it works** using the completed trace. An illustration is explicitly labelled; replay itself makes no API calls.
-6. **Connections:** open **AI models → Browse available models**. Every signed-in user can refresh the live Fireworks/OpenAI catalogue, search models, and **Test & use this model**. Test success saves a selectable configuration and this browser's user-specific choice without changing workspace primary/backup defaults. MCP keys remain user-owned.
-   The shared catalogue uses the configured server-side key without revealing it. Tests re-check availability, validate both a short chat and a synthetic tool call, and have a persistent limit of 10 attempts per user per UTC day. Key editing and shared primary/backup activation remain owner-only. The chat toolbar and composer stay fixed within the viewport; only the conversation region scrolls, and the prompt grows with its text rather than manual resizing.
+Use synthetic records during a public interview. An approved masking proposal can still miss entities.
 
-Optional: after real Google consent succeeds, demonstrate Drive import and Gmail **Sync inbox → review suggestion → approve**. A Google login alone grants neither mailbox nor file access.
-
-## How the components connect
+## Deployment wiring
 
 ```mermaid
 flowchart TD
-    UI[Next.js website / sidebar / chat] --> Proxy[Same-origin API proxy]
-    Proxy --> API[FastAPI routes and verified identity]
-    API --> DB[(Supabase PostgreSQL)]
-    API --> RAG[Python RAG service / local BGE embeddings]
-    RAG --> DB
-    API --> Planner[Bounded LLM tool loop]
-    Planner --> Tools[Schema-checked Python tools]
-    Tools --> RAG
-    Tools --> DB
-    API --> Masker[Authenticated Modal / fine-tuned Qwen]
-    API --> Google[Google OAuth / Drive and Gmail APIs]
-    MCP[External MCP client + scoped key] --> Server[Our MCP server inside FastAPI]
-    Server --> Tools
+  Browser[Browser] --> Web[Next.js on Vercel]
+  Web -->|server-only API_BACKEND_URL| API[FastAPI on separate Vercel project]
+  API --> DB[(Supabase PostgreSQL)]
+  API --> RAG[Python OCR / chunking / BGE / retrieval]
+  RAG --> DB
+  API --> LLM[Fireworks or OpenAI reasoning]
+  API --> Qwen[Authenticated Modal Qwen masker]
+  API --> Google[Google APIs with user grants]
+  API --> Client[Outbound MCP client]
+  Client --> GitHub[GitHub hosted MCP]
+  External[External MCP client] --> Server[Our read-only MCP server]
+  Server --> API
 ```
 
-| Feature | UI → endpoint | Python implementation |
+Frontend and backend are two projects with two URLs. The frontend proxy calls FastAPI; FastAPI knows the frontend URL for CORS and OAuth redirects. Database/model credentials stay server-side. GitHub-to-Vercel integration only deploys source; FastAPI code makes actual Supabase/Modal calls.
+
+## Buttons, endpoints and Python
+
+All backend paths below start with `/api`.
+
+| UI action | Endpoint | Implementation / storage |
 |---|---|---|
-| Dashboard | `GET /api/workspace/summary` | `routers/workspace.py`: user-scoped counts, 182 UTC activity days in a full-width 26-week grid; no profile creation |
-| Google sign-in | `GET /api/auth/google/signin` → existing `/api/drive/callback` | `routers/google_login.py`: browser-bound state, PKCE, signed ID-token verification, nonce/audience/issuer/expiry checks |
-| Link existing account | Connections → `POST /api/auth/google/link` | Authenticated linking; same verified email; preserves existing user ID and role; no automatic merge by email |
-| Upload / review / index | `/api/documents/upload`, `/{id}/approve`, `/{id}/index` | `routers/documents.py`, `services/privacy.py`, `services/rag.py` |
-| Image text correction | `PATCH /api/documents/{id}/image-text` | `services/ocr.py` extracts text during upload; corrections reset privacy approval and delete the stale index |
-| Chat | `POST /api/agents/ask` | `routers/assistant.py` → `services/llm.py` → `services/tools.py` |
-| Continue chat | `/api/conversations`, `/{id}` and `conversation_id` on ask | Encrypted `AssistantConversation`; owner checks and optimistic revision check |
-| Masking demo | `POST /api/privacy/preview`, `/workflow` | `routers/lab.py`, `services/masking.py`, `services/privacy_workflow.py` |
-| Model choice / tests | `GET /api/settings/llm`, `GET /catalogue`, `POST /test-selection`; owner credentials use `POST /catalogue`, `/{id}/test` | `routers/settings.py`, `services/llm.py`; keys stay server-side |
-| Gmail review | `/api/applications/sync-inbox`, `/inbox-candidates/{id}/review` | `routers/inbox.py`; on-demand read, rules, explicit approval, SQL events |
-| MCP | `/api/mcp` | `mcp_server.py`; real stateless MCP transport and hashed per-user bearer keys |
+| Model list/test/save | `GET /settings/llm/catalogue`, `POST /settings/llm/test-selection`, `PUT /settings/llm/preference` | `routers/settings.py`, `services/llm.py`; tested config + per-user `AppSetting` |
+| Create/rename/remove collection | `/collections`, `/collections/{id}` | `routers/documents.py`, `services/collections.py`; `Collection`, `CollectionDocument` |
+| Upload/import/index | `/documents/upload`, `/drive/import`, `/documents/{id}/index` | parse/OCR → original text + preview → chunk/embedding tables; own-user checks |
+| Review private fields | `POST /documents/{id}/approve` | exact source-span validation; encrypted mapping on `Document` |
+| Ask/continue | `POST /agents/ask`, `/conversations/{id}` | `routers/assistant.py`; shared bounded planner; mode and document scope fixed per conversation |
+| Mask input | `POST /privacy/preview` | `routers/lab.py` → `services/masking.py` → Qwen → alignment validation → encrypted `MaskingPreview` |
+| Connected-service status/grant | `/connectors/status`, `/connectors/google/{service}/connect` | `routers/connectors.py`, existing Google callback, encrypted delegated tokens |
+| Choose permitted Google file | `/drive/picker-token` then official Picker | `drive.file`; Docs/Sheets APIs operate only on app-accessible files |
+| Contact suggestions | `GET /contacts/search?q=...` | Google People API, actual authorized contacts; no invented directory |
+| GitHub connect/choose repos | `/github/connect`, `/github/callback`, `/github/repositories` | OAuth state + encrypted token + enabled repository list |
+| Read/prepare an external action | tool call inside `/agents/ask` | `services/connector_tools.py` → `services/connectors.py` |
+| Review/approve/dismiss | `/actions/{id}`, `POST /actions/{id}/approve`, `DELETE /actions/{id}` | immutable encrypted proposal, owner/expiry/account/CAS checks |
+| Calendar/notifications | `/calendar/events`, `/notifications` | dedicated app-created calendar; alerts refresh while app active |
+| Dashboard/insights | `/workspace/summary`, `/analytics/dashboard`, `/analytics/export` | user-scoped SQL, real cached jobs, normalized role filters |
+| Profile memory | `/memory` | explicit user-owned notes; collapsed Profile section |
+| Feedback/activity | `/feedback`, `/logs` | evaluation ratings and minimized traces; no automatic training |
+| External MCP search | `/mcp` | `mcp_server.py`: reviewed document search and public job search |
 
-FastAPI uses **APIRouter** to organize HTTP routes, **Pydantic** to validate input, and **Depends** to supply a verified identity and a database **Session**. SQLAlchemy ORM classes map Python objects to SQL tables. HTTPX calls the fixed provider and Google endpoints. React updates the UI from returned JSON.
+FastAPI **APIRouter** organizes endpoints. **Pydantic** validates request bodies. **Depends** injects verified identity and SQLAlchemy **Session**. ORM classes map Python objects to SQL tables. HTTPX calls fixed provider endpoints; the MCP SDK handles MCP sessions.
 
-## Agents, tools and MCP: exact scope
+## RAG
 
-There is **one bounded planner implementation**, with two task configurations:
+```mermaid
+flowchart LR
+  File[PDF / DOCX / text / image] --> Parse[Parser or RapidOCR helper]
+  Parse --> Original[Private original text]
+  Original --> Chunk[900-character chunks / 140 overlap]
+  Chunk --> Embed[BGE-small-en-v1.5 / 384 dimensions]
+  Embed --> SQL[(Chunk vectors in SQL)]
+  Question[Question] --> QE[Same local query embedder]
+  QE --> Retrieve[85% cosine + 15% keyword]
+  SQL --> Retrieve
+  Retrieve --> Mode{Mode}
+  Mode --> Standard[Original excerpts]
+  Mode --> Protected[Approved document aliases]
+  Standard --> Reason[Reasoning with citations]
+  Protected --> Reason
+```
 
-- `assistant`: `search_jobs`, `get_job`, `search_documents`, `get_resume`, `application_summary`, `read_memory`.
-- `resume_tailor`: `get_resume`, `get_job`, `search_jobs`, `search_documents`.
+Both embedding and OCR run inside FastAPI. Hugging Face is not called for user text/image inference. RapidOCR is the Python library; `extract_image_text()` is our helper. Printed English PNG/JPEG/WebP works; scanned PDF OCR and direct image chat remain outside this release.
 
-The loop allows at most five LLM iterations and four tool calls per iteration. Function names and JSON schemas are allowlisted, repeated calls are detected, and ownership comes from verified identity rather than model arguments. It cannot execute arbitrary Python or arbitrary SQL.
+An explicit empty collection returns no evidence; it never widens to all documents. Every selected collection/document and every model-requested search is checked against the signed-in user. A scope change starts a new conversation, preventing prior evidence from silently leaking into a different selection.
 
-The Privacy Lab is a separate constrained workflow. Its `validate_contact` tool checks email syntax after resolving approved aliases. It does not verify mailbox existence or send email. If the LLM skips a required check, the workflow fails instead of presenting an unexecuted tool result.
-
-**MCP exposes exactly two read tools:** `search_documents` and `search_jobs`. Our internal agent calls shared Python functions directly. Drive and Gmail use Google's APIs, not a third-party hosted Google MCP server. MCP is useful when another compatible client wants access to this reviewed knowledge; it is not the source of answer quality.
-
-## RAG and the three models
-
-1. Parse text → chunks of about **900 characters**, with **140-character overlap** and source offsets.
-2. Run **BGE-small-en-v1.5** inside the backend: **384-dimensional** vectors. Text is not sent to Hugging Face inference to create embeddings.
-3. Filter ownership in SQL. Agent/MCP document search also filters approval before ranking.
-4. Rank with **85% cosine similarity + 15% keyword overlap**, apply a score threshold and retrieve a small evidence set. This is exact scoring for a capped personal collection, not an ANN index.
-5. Render approved masked spans from the retrieved original passages, send them to the reasoning model and return citations.
-
-The **fine-tuned Qwen3.5-4B GGUF** proposes masking spans; the **reasoning LLM** chooses tools and drafts answers. They have different jobs. Private model weights on Hugging Face are stored artifacts; the active masking runtime is Modal or the configured laptop fallback. For image ingestion, a small public **RapidOCR / PP-OCRv4 English** model runs on the backend CPU; about 12.4 MiB of ONNX weights are bundled and no image pixels are sent to the reasoning LLM.
-
-The BGE adapter uses ONNX Runtime, the original tokenizer, CLS pooling and L2 normalization. It replaced a general-purpose embedding wrapper to reduce deployment dependencies. Lossless archives fit the current Vercel bundle limit; BGE expands into memory rather than exhausting temporary disk. The migration check found identical vectors for 16 representative passage/query inputs, including long truncated text. That verifies compatibility, not general retrieval accuracy.
-
-## Exactly where the alias mapping lives
+## Protected data boundary
 
 ```mermaid
 sequenceDiagram
-    participant U as User
-    participant P as Trusted Python
-    participant Q as Fine-tuned Qwen
-    participant D as Private database
-    participant L as Reasoning LLM
-    participant T as Approved function
-    U->>P: Original text
-    P->>Q: Masking request
-    Q->>P: Masked proposal
-    P->>P: Compare original and proposal; validate exact spans
-    P->>D: Encrypt label ↔ original pairs
-    P->>U: Masked text for review
-    U->>P: Approve and run
-    P->>L: Masked text + allowed tool schemas
-    L->>P: validate_contact(email_alias="[EMAIL_1]")
-    P->>P: Check schema, ownership, expiry and approved alias
-    P->>T: Resolve original email and check its format
-    T->>P: Private result
-    P->>L: Result containing aliases and validation status
-    L->>P: Final answer using aliases
-    P->>U: Restore known aliases for the authorized user
+  participant U as User
+  participant P as FastAPI / Python
+  participant Q as Fine-tuned Qwen
+  participant DB as PostgreSQL
+  participant L as Reasoning LLM
+  U->>P: Original task
+  P->>Q: Request masking proposal
+  Q->>P: Typed aliases
+  P->>P: Validate exact source spans
+  P->>DB: Encrypt original / masked / alias map (20 min)
+  P->>U: Review masked coverage
+  U->>P: Approve this preview
+  P->>DB: Persist complete run registry before reasoning
+  P->>L: Reviewed masked input + tools
+  L->>P: Tool call using aliases
+  P->>P: Validate tool, schema, ownership and aliases
+  P->>P: Resolve only needed approved values
+  P->>L: Masked evidence / proposal status
+  L->>P: Masked answer
+  P->>U: Restore approved aliases + actual trace
 ```
 
-Python has the original text and the masking proposal, so it reconstructs pairs by source alignment **immediately after masking**, before the reviewed text reaches the reasoning LLM. The LLM does not create or receive the private map. Alignment proves correspondence; it does not prove all sensitive entities were found.
+Private values live in Python memory during execution and encrypted SQL records for persistence. They are never put in the LLM’s alias map or browser storage. The authenticated user can inspect their own mapping in the Lab trace. Unknown/expired aliases are rejected. Different document labels are remapped through one run registry to prevent collisions.
 
-| Scope | Storage and lifetime |
+| Record | Lifetime / boundary |
 |---|---|
-| Privacy Lab | `MaskingPreview.encrypted_payload`: original, proposal, validated masked text and mapping; access expires after 20 minutes; later previews remove expired rows |
-| Documents | `Document.encrypted_mapping`: approved values and source spans, retained with the document; original text is in the private database |
-| Conversations | `AssistantConversation.encrypted_payload`: alias map and last 12 exchanges; six exchanges are sent as masked history; access expires 24 hours after the last successful turn; a later new chat removes expired rows |
-| Request execution | `AliasRegistry` holds decrypted approved values in trusted Python memory; unknown aliases fail validation |
-| Activity traces | Masked prompts, masked answers, tool details, latency and model; no alias registry is sent to the reasoning model |
+| `MaskingPreview` | User-scoped access expires after 20 minutes; later previews clean expired rows |
+| Protected conversation | Expires with the reviewed preview; the Lab starts a separately reviewed run for each task |
+| Standard conversation | Original exchanges encrypted at rest; rolling 24-hour access expiry; last 6 exchanges in model context, last 12 retained |
+| Document mapping | Approved spans/values encrypted and retained with the file |
+| `ActionProposal` | Exact immutable target/content, encrypted; expires after 20 minutes; one approval execution |
+| Credentials | Encrypted server-side; never sent to the reasoning model |
 
-Different documents can both use `[EMAIL_1]` internally. When retrieved together, Python imports values into one conversation registry: different values get different labels; identical kind/value pairs reuse a label. Labels remain consistent across follow-up questions.
+New external read results are not automatically privacy-approved. Protected runs use reviewed collections and safe write-proposal tools; fresh Drive/GitHub/Contacts reads are available in Standard mode. To protect new source material, import/review it first. This limitation avoids pretending automatic redaction is perfect.
 
-## Authentication, caching and boundaries
+Masking a number removes the model’s ability to calculate with that value. Keep non-private facts visible or add a specific trusted aggregate tool; do not ask the model to guess hidden amounts. There is no arbitrary Python/SQL execution sandbox.
 
-- Google sign-in requests identity scopes only. Existing signed-in password users can link their matching Google account directly from the Google button or Connections. A logged-out existing account enters its password once, then continues Google linking automatically. Google consent for Drive (`drive.file`) and Gmail (`gmail.readonly`) stays separate. People without a Google account can use email/password.
-- App sessions use short-lived HttpOnly access cookies and rotating hashed refresh tokens. The browser caches verified identity for navigation, not credentials.
-- Public jobs use an hourly database cache. The embedding model stays cached in a warm process. There is no Redis, Kafka, Airflow or Celery requirement.
-- Light/dark preference is stored locally; sidebar and chat use the same theme tokens.
-- Schema setup uses a PostgreSQL transaction-scoped advisory lock when tables or row-security settings need initialization. Ready schemas take a read-only fast path, avoiding duplicate table/type creation and repeated DDL during concurrent serverless cold starts.
-- PDF, DOCX, TXT, Markdown, PNG, JPEG and WebP uploads are supported. Images use text extraction followed by correction, masking review and RAG; original image bytes are not retained in document storage. This supports questions about printed English text in screenshots, not arbitrary scene/chart interpretation. OCR may misread text. Uploads are capped at 3 MiB, images at 12 megapixels, with at most five OCR uploads per normal user per UTC day.
-- Fine-tuned masking can miss entities. Human review and measured detection/answer-quality evaluation remain necessary. Feedback is reviewed evaluation data, not automatic retraining.
-- Modal and the backend/database are trusted infrastructure that receive original values when needed. “Masked before the reasoning provider” does not mean “all data stays on the laptop.”
+## Tools, approvals and MCP
 
-## What makes the project strong
+One planner implementation has General and Resume task configurations, at most five reasoning steps/four tools per step, repeated-call detection, JSON schemas and user-scoped access. Connected tools are included only when that user has the required credential. Keys remain shared owner configuration; model selection remains personal.
 
-Demonstrate one complete task with its source evidence, actual tool trace, privacy boundary and reviewed output. Then show test evidence and measured limitations. Avoid claiming a multi-agent swarm, enterprise compliance, perfect masking, arbitrary SQL generation, general visual reasoning or guaranteed multi-year free hosting.
+Google reads/writes use official APIs through HTTPX, not a claimed Google-hosted MCP. GitHub repository files/search/branch/PR operations use its hosted MCP; repository listing, revision checks, build-status reads and rename use fixed GitHub REST adapters. Our separate MCP server exposes only its two read tools to external clients.
 
-For detailed revision, use [the architecture guide](BUILD_AND_INTERVIEW_GUIDE.md) and [50 interview questions with answers](INTERVIEW_50.md).
+Email proposals allow up to five recipients and send separate messages. A send is logged as uncertain before the request; a timeout stops the batch without a duplicate retry. Docs use required revision IDs, Sheets compare previewed cells before writing (not an atomic transaction across users), and Calendar updates use ETags. GitHub checks source SHA, writes a new branch and opens a draft PR. Partial provider failure is marked Needs review rather than silently retried.
 
-## Verified in this update
+Calendar events/reminders belong to the dedicated PersonalPilot calendar. The website refreshes on focus/while active; Google delivers configured popup reminders when the site is closed. No minute-precision Vercel background scheduler is promised.
 
-- 48 backend tests and 7 browser-session cache tests passed; frontend lint and production build passed.
-- Hosted synthetic tests passed for cited RAG, follow-up context, normal-user model selection, MCP initialize/list/call and the actual Modal Qwen → alias-only LLM → `validate_contact` → restored-answer flow.
-- Hosted image upload → English OCR → privacy approval → embedding/retrieval → cited answer passed. Test accounts were removed.
-- Desktop light/dark layouts, mobile navigation and the visible normal-user model selector were inspected in the deployed browser.
-- Actual Google account consent and Gmail inbox sync remain a separate live-user verification step. Automated login tests validate identity checks and linking rules; they do not replace real consent.
+## Practical limits
 
-Evidence: `deployment/ui-refresh-check.json`, `deployment/image-upload-result.json`, and `deployment/embedding-native-check.json`. These contain synthetic check results, not credentials.
+Free hosts can sleep, pause, throttle or change terms. The backend’s OCR/embedding assets nearly fill the Vercel bundle limit; no new heavy SDK, broker, Redis, GPU daemon or scheduler was added. Current source limits include 30 documents/user, 3 MB uploads, 3,000 chunks/user and 1,800-character Qwen previews. Provider credits and quotas still apply.
+
+See [connector setup](CONNECTOR_SETUP.md) for user authorization steps and [50 interview questions](INTERVIEW_50.md) for concise answers. External write paths are provider-mocked in automated tests; actual account consent and end-to-end write checks remain necessary before claiming them as live-verified.

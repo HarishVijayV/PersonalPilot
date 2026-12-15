@@ -82,6 +82,7 @@ def configurations(claims=Depends(get_current_claims), db: Session = Depends(get
         rows = [r for r in rows if r.tested_at and r.tool_test_passed]
     return {
         "user_id": claims["sub"],
+        "selected_config_id": llm.selected_config_id(db, claims["sub"]),
         "can_manage": claims["role"] == "superadmin",
         "configurations": [llm.public_config(r) for r in rows],
         "env_key_available": bool(settings.fireworks_api_key)
@@ -189,7 +190,27 @@ async def test_selection(
         row = candidate
         db.add(row)
     db.commit()
+    write_setting(db, f"llm:user:{claims['sub']}", {"config_id": row.id})
     return llm.public_config(row)
+
+
+class PreferredModel(BaseModel):
+    config_id: str | None = None
+
+
+@router.put("/llm/preference")
+def preference(
+    payload: PreferredModel,
+    claims=Depends(get_current_claims),
+    db: Session = Depends(get_db),
+):
+    choice = (
+        llm.selected_config_id(db, claims["sub"], payload.config_id)
+        if payload.config_id
+        else None
+    )
+    write_setting(db, f"llm:user:{claims['sub']}", {"config_id": choice})
+    return {"selected_config_id": choice}
 
 
 @router.post("/llm/catalogue")
@@ -287,6 +308,8 @@ def write_setting(db, key, payload):
 
 
 class IntegrationSettings(BaseModel):
+    github_client_id: str = ""
+    github_client_secret: SecretStr | None = None
     google_client_id: str = ""
     google_client_secret: SecretStr | None = None
     google_picker_api_key: str = ""
@@ -300,6 +323,12 @@ class IntegrationSettings(BaseModel):
 def integrations(_=Depends(require_owner), db: Session = Depends(get_db)):
     data = saved_setting(db, "integrations")
     return {
+        "github_client_id": data.get("github_client_id", settings.github_client_id),
+        "github_secret_configured": bool(
+            data.get("encrypted_github_secret") or settings.github_client_secret
+        ),
+        "github_redirect_uri": settings.frontend_url.rstrip("/")
+        + "/api/github/callback",
         "google_client_id": data.get("google_client_id", settings.google_client_id),
         "google_picker_api_key": data.get(
             "google_picker_api_key", settings.google_picker_api_key
@@ -356,11 +385,21 @@ def update_integrations(
             )
     updated = {
         **data,
-        **payload.model_dump(exclude={"google_client_secret", "local_masker_token"}),
+        **payload.model_dump(
+            exclude={
+                "google_client_secret",
+                "local_masker_token",
+                "github_client_secret",
+            }
+        ),
     }
     if payload.google_client_secret and payload.google_client_secret.get_secret_value():
         updated["encrypted_google_secret"] = encrypt(
             payload.google_client_secret.get_secret_value()
+        )
+    if payload.github_client_secret and payload.github_client_secret.get_secret_value():
+        updated["encrypted_github_secret"] = encrypt(
+            payload.github_client_secret.get_secret_value()
         )
     if payload.local_masker_token and payload.local_masker_token.get_secret_value():
         updated["encrypted_local_token"] = encrypt(

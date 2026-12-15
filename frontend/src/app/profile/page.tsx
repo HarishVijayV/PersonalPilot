@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import AppShell from "@/components/AppShell";
+import MemoryNotes from "@/components/MemoryNotes";
 import { button, input as sharedInput } from "@/components/WorkspaceUI";
 import { api, Profile } from "@/lib/api";
 
@@ -135,6 +136,7 @@ export default function ProfilePage() {
         <p className="text-sm text-[var(--text-muted)]">
           {error ?? "Loading profile…"}
         </p>
+        <MemoryNotes />
       </AppShell>
     );
   }
@@ -353,6 +355,7 @@ export default function ProfilePage() {
           )}
         </div>
       </form>
+      <MemoryNotes />
     </AppShell>
   );
 }

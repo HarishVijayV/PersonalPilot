@@ -78,19 +78,10 @@ export default function ModelBrowser({
           body: JSON.stringify({ provider, model }),
         },
       );
-      const identity = await request<{ user_id: string }>("/settings/llm");
-      try {
-        window.localStorage.setItem(
-          `careerlens:model:${identity.user_id}`,
-          selected.id,
-        );
-      } catch {
-        /* The current selection works even without browser storage. */
-      }
       window.dispatchEvent(new Event("careerlens:models-updated"));
       onSelected(selected.id);
       setSuccess(
-        `${selected.name} passed chat and tool tests. Selected for your chats.`,
+        `${selected.name} passed chat and tool tests. Saved for Assistant, Resume and Privacy Lab on every device.`,
       );
     } catch (failure) {
       setError((failure as Error).message);

@@ -186,6 +186,7 @@ export interface ToolCall {
   tool: string;
   arguments: Record<string, unknown>;
   result_preview: string;
+  proposal_id?: string | null;
 }
 
 export interface Delegation {
@@ -196,6 +197,14 @@ export interface Delegation {
 }
 
 export interface AgentAnswer {
+  masked_answer?: string;
+  mapping?: Record<string, string>;
+  private_tool_trace?: {
+    tool: string;
+    arguments: Record<string, string>;
+    resolved_arguments: Record<string, string>;
+    masked_result: unknown;
+  }[];
   conversation_id?: string;
   trace_id?: string;
   model?: string;
@@ -470,6 +479,9 @@ export const api = {
     document_ids?: string[],
     retrieval_mode = "vector",
     conversation_id?: string,
+    collection_ids?: string[],
+    privacy_preview_id?: string,
+    reviewed?: boolean,
   ) =>
     request<AgentAnswer>("/agents/ask", {
       method: "POST",
@@ -482,13 +494,21 @@ export const api = {
         document_ids,
         retrieval_mode,
         conversation_id,
+        collection_ids,
+        privacy_preview_id,
+        reviewed,
       }),
     }),
 };
 
-export async function uploadFile<T>(path: string, file: File): Promise<T> {
+export async function uploadFile<T>(
+  path: string,
+  file: File,
+  fields: Record<string, string> = {},
+): Promise<T> {
   const body = new FormData();
   body.append("file", file);
+  Object.entries(fields).forEach(([key, value]) => body.append(key, value));
   const res = await rawFetch(`${API_BASE_URL}${path}`, {
     method: "POST",
     credentials: "include",

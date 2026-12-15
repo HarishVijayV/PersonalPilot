@@ -1,6 +1,15 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
+const DashboardInsights = dynamic(
+  () => import("@/components/DashboardInsights"),
+  {
+    loading: () => (
+      <p className="py-6 text-sm text-[var(--text-muted)]">Loading insights…</p>
+    ),
+  },
+);
 import AppShell from "@/components/AppShell";
 import Icon from "@/components/Icon";
 import { button, secondary } from "@/components/WorkspaceUI";
@@ -16,6 +25,13 @@ interface Snapshot {
   activity: { date: string; count: number }[];
 }
 export default function DashboardPage() {
+  const [insights, setInsights] = useState(false);
+  useEffect(() => {
+    void Promise.resolve().then(() => {
+      if (new URLSearchParams(window.location.search).get("insights") === "1")
+        setInsights(true);
+    });
+  }, []);
   const [data, setData] = useState<Snapshot | null>(null),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(true);
@@ -89,7 +105,7 @@ export default function DashboardPage() {
             value: data?.documents,
             href: "/documents",
             icon: "file",
-            note: "Reviewed and ready for answers",
+            note: "Ready for document questions",
           },
           {
             label: "Job postings",
@@ -240,6 +256,23 @@ export default function DashboardPage() {
           Open privacy lab
           <Icon name="arrow" size={15} />
         </Link>
+      </section>
+      <section
+        id="insights"
+        className="mt-8 scroll-mt-6 border-t border-[var(--border-subtle)] pt-6"
+      >
+        <button
+          className={secondary}
+          aria-expanded={insights}
+          onClick={() => setInsights(!insights)}
+        >
+          {insights ? "Hide insights −" : "More insights +"}
+        </button>
+        {insights && (
+          <div className="mt-6">
+            <DashboardInsights />
+          </div>
+        )}
       </section>
     </AppShell>
   );

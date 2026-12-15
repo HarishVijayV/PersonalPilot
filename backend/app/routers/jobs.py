@@ -13,6 +13,7 @@ from app.db import get_db
 from app.deps import get_current_claims
 from app.routers.settings import saved_setting, write_setting
 from app.workspace_models import JobPosting
+from app.services.roles import role_predicate
 
 router = APIRouter(tags=["jobs"])
 
@@ -54,7 +55,8 @@ def search_rows(
 ):
     query = db.query(JobPosting)
     if q:
-        query = query.filter(
+        role = role_predicate(JobPosting.title, q)
+        query = query.filter(role if role is not None else
             or_(
                 JobPosting.title.ilike(f"%{q}%"),
                 JobPosting.company_name.ilike(f"%{q}%"),

@@ -6,14 +6,14 @@ A privacy-aware personal AI workspace for turning your documents, preferences an
 
 ## What you can do
 
-- **Ask your documents:** upload PDF, DOCX, text or images of printed English text; review extracted text and masking, then retrieve answers with citations.
+- **Ask your collections:** group PDF, DOCX, text or images of printed English text into named collections. Type `/collection` in Assistant, attach visible file chips and get cited answers. OCR and embeddings run in Python.
 - **Prepare a resume:** keep versions, compare your experience with a job, review AI proposals and export a PDF.
 - **Find and track jobs:** search public job feeds, filter by location, track application stages and explore SQL-backed analytics and CSV exports.
-- **Connect your Google account:** sign in with Google or email/password, import permitted Drive files and review read-only Gmail application-update suggestions. Gmail and Drive require separate consent.
-- **Choose a tested AI model:** every signed-in user can browse live Fireworks/OpenAI catalogues, test chat and tool calling, and select a model. The workspace owner manages provider keys and shared primary/backup defaults.
-- **Inspect the privacy flow:** run the fine-tuned Qwen masker in Privacy Lab, review aliases, watch the actual trace replay, validate an approved tool call in Python and restore the final answer.
-- **Use tools and MCP:** one bounded planner calls permission-checked Python functions. External MCP clients can use account-scoped, read-only document and job search.
-- **Review activity:** inspect masked traces, keep explicit memory notes and give feedback. Feedback is not automatic model retraining.
+- **Connect your accounts:** cards for Drive/Docs, Sheets, Gmail/Contacts, Calendar and GitHub. Read selected files, review edits, create reminders and prepare small email batches. Separate delegated grants and exact user approval protect outgoing actions; provider setup and consent are required.
+- **Choose a tested AI model:** every signed-in user can browse live Fireworks/OpenAI catalogues, test chat and tool calling, and save one account-wide model choice in SQL. The workspace owner manages provider keys and shared primary/backup defaults.
+- **Compare privacy modes:** Assistant and Resume use original context in Standard mode. Privacy Lab shares the task runner, adds reviewed Qwen masking, encrypted per-run alias storage, validated tool calls and a replay of the actual restored result. Fresh external reads require separate privacy review.
+- **Use tools and MCP:** one bounded planner calls schema-checked tools. Our MCP server exposes reviewed document/job search. An outbound client uses GitHub’s hosted MCP for repository reading and approved branch/draft-PR changes. Repository rename uses a validated GitHub API action.
+- **Review progress:** Dashboard expands to SQL-backed insights and CSV exports; Notifications shows reminders and pending actions. Profile holds explicit memory notes. Feedback is saved for review, not automatic retraining.
 
 ## How it fits together
 
@@ -33,7 +33,7 @@ flowchart LR
     MCP[External MCP client] --> API
 ```
 
-Embeddings and OCR run inside the trusted Python backend, without sending document text or pixels to a hosted embedding/vision API. The reasoning provider receives reviewed, masked context. Trusted Python checks source spans, retains encrypted alias mappings, validates tool arguments and restores permitted values. Model output still needs review; complete sensitive-data detection is not guaranteed.
+Embeddings and OCR run inside the trusted Python backend, without sending document text or pixels to a hosted embedding/vision API. Standard mode sends original context to the chosen reasoning provider. Privacy Lab sends reviewed, masked context; unreviewed external read tools are withheld from protected runs. Trusted Python checks source spans, retains encrypted alias mappings, validates tool arguments and restores permitted values. Model output still needs review; complete sensitive-data detection is not guaranteed.
 
 ## Deployment
 
@@ -56,7 +56,7 @@ On Windows, install Python 3.12 and Docker Desktop. The full local launcher also
 .\start-personalpilot.bat -NoTunnel
 ```
 
-Open `http://localhost:3000`. The first run prepares ignored configuration, builds containers and stores the owner setup instructions in `deployment/OWNER_SETUP.private.txt`. Use `/setup` once to create or upgrade the owner account; public signup always creates a normal user. Configure and test your reasoning provider in **Connections**.
+Open `http://localhost:3000`. The first run prepares ignored configuration, builds containers and stores the owner setup instructions in `deployment/OWNER_SETUP.private.txt`. Use `/setup` once to create or upgrade the owner account; public signup always creates a normal user. Configure and test your reasoning provider in **Integrations**.
 
 Run the launcher without `-NoTunnel` to register the authenticated laptop masking fallback for the hosted app. The laptop must stay online and awake. Use `-Cpu` to force CPU or `-Stop` to stop containers while keeping saved data.
 
@@ -84,11 +84,12 @@ python -m pytest backend/tests model-deployment-check/test_masking_runtime.py -q
 From `frontend/`, install dependencies with `npm ci`, then run `npm run lint`, `npm run typecheck`, `npm run test:session` and `npm run build`. GitHub Actions runs these checks for pushes and pull requests targeting `main`.
 
 - [Demo flow, endpoints and privacy mapping](docs/DEMO_AND_WIRING.md)
+- [Remaining provider authorizations](docs/CONNECTOR_SETUP.md)
 - [Architecture and interview guide](docs/BUILD_AND_INTERVIEW_GUIDE.md)
 - [50 interview questions with answers](docs/INTERVIEW_50.md)
 - [Deployment, local startup and recovery](DEPLOYMENT.md)
 
-Known limits: the supplied masker has missed entities; Google consent and real Gmail sync still need account-level verification; OCR covers printed English text rather than general image understanding; PDF export uses a simple template. Use synthetic data for a public demo and review sensitive fields before AI use.
+Known limits: new Google write/Contacts/Calendar grants and per-user GitHub OAuth need provider setup and real consent verification; the supplied masker has missed entities; OCR covers printed English text rather than general image understanding; PDF export uses a simple template. Use synthetic data for a public demo and review sensitive fields before AI use.
 
 ## Repository separation
 

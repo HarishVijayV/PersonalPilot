@@ -5,7 +5,8 @@ import AppShell from "@/components/AppShell";
 import {
   Panel,
   Notice,
-  ModelSelector,
+  ModelBadge,
+  FilePicker,
   FeedbackButtons,
   input,
   button,
@@ -21,8 +22,7 @@ export default function ResumePage() {
     [message, setMessage] = useState(""),
     [pdf, setPdf] = useState(""),
     [question, setQuestion] = useState(""),
-    [answer, setAnswer] = useState<AgentAnswer | null>(null),
-    [model, setModel] = useState("");
+    [answer, setAnswer] = useState<AgentAnswer | null>(null);
   const load = useCallback(async () => {
     const [a, v] = await Promise.all([
       api.getActiveResume(),
@@ -60,7 +60,7 @@ export default function ResumePage() {
     e.preventDefault();
     setBusy(true);
     try {
-      setAnswer(await api.ask(question, "resume_tailor", "auto", true, model));
+      setAnswer(await api.ask(question, "resume_tailor", "auto", false));
       await load();
       setMessage(
         "Draft prepared. Read it and activate its version only if you approve.",
@@ -80,7 +80,7 @@ export default function ResumePage() {
             Upload or edit your resume. Review suggestions before using them.
           </p>
         </div>
-        <ModelSelector value={model} onChange={setModel} />
+        <ModelBadge />
       </div>
       {message && <Notice>{message}</Notice>}
       <div className="mt-6 grid gap-6 xl:grid-cols-[1.5fr_1fr]">
@@ -90,24 +90,20 @@ export default function ResumePage() {
               active?.exists ? `Active: ${active.label}` : "Add your resume"
             }
           >
-            <label className="block text-sm">
-              Upload PDF, DOCX, TXT, Markdown or LaTeX · max 3 MB
-              <input
-                disabled={busy}
-                type="file"
-                accept=".pdf,.docx,.txt,.md,.tex,.latex"
-                className={input + " mt-2"}
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  if (f)
-                    action(
-                      () => api.uploadResume(f),
-                      "Resume uploaded as a new active version.",
-                    );
-                  e.target.value = "";
-                }}
-              />
-            </label>
+            <FilePicker
+              disabled={busy}
+              accept=".pdf,.docx,.txt,.md,.tex,.latex"
+              onChoose={(file) =>
+                void action(
+                  () => api.uploadResume(file),
+                  "Resume uploaded as a new active version.",
+                )
+              }
+            />
+            <p className="mt-2 text-xs text-[var(--text-muted)]">
+              PDF, DOCX or text · 3 MB max. Standard mode shares resume text
+              with your selected AI provider.
+            </p>
             <textarea
               aria-label="Resume text"
               className={input + " mt-4 font-mono"}

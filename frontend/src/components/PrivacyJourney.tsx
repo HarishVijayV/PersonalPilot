@@ -102,6 +102,13 @@ function show(value: unknown): string {
 }
 export default function PrivacyJourney({ trace }: { trace?: WorkflowTrace }) {
   const data = trace || example;
+  const activeNodes = nodes.map((node, index) =>
+    index === 6
+      ? { ...node, detail: data.tool_calls[0]?.tool || "No tool needed" }
+      : index === 7
+        ? { ...node, detail: "Restored for you" }
+        : node,
+  );
   const tool = data.tool_calls[0];
   const mappingText = Object.entries(data.mapping)
     .map(([label, value]) => `${label} ↔ ${value}`)
@@ -152,7 +159,7 @@ export default function PrivacyJourney({ trace }: { trace?: WorkflowTrace }) {
             node: 4,
             x: 87,
             title:
-              "The LLM requests validate_contact using aliases such as [EMAIL_1], without knowing the original address.",
+              "The LLM requests a permitted function using the masked context. Python validates its schema and permissions.",
             label: "Alias-only tool request",
             value: { function: tool.tool, arguments: tool.arguments },
           },
@@ -168,7 +175,7 @@ export default function PrivacyJourney({ trace }: { trace?: WorkflowTrace }) {
             node: 6,
             x: 37,
             title:
-              "The Python function checks the real email’s format. It does not send email or verify mailbox ownership.",
+              "Python runs the permitted function with approved arguments. External writes stop at a review proposal.",
             label: "Run approved function",
             value: tool.resolved_arguments,
           },
@@ -282,7 +289,7 @@ export default function PrivacyJourney({ trace }: { trace?: WorkflowTrace }) {
               strokeOpacity=".35"
             />
           </svg>
-          {nodes.map((node, i) => (
+          {activeNodes.map((node, i) => (
             <div
               key={node.name}
               style={{ left: `${node.x}%`, top: `${node.y}%` }}

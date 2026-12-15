@@ -1,7 +1,7 @@
 import hashlib
 import json
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
@@ -14,7 +14,14 @@ from app.deps import get_current_claims
 from app.models import UserProfile
 from app.services import rag
 from app.services.privacy import contact_preview, validate_masked_source
-from app.workspace_models import Document, DocumentChunk, MemoryNote
+from app.workspace_models import (
+    Collection,
+    CollectionDocument,
+    Document,
+    DocumentChunk,
+    MemoryNote,
+)
+from app.services.collections import own_collection, attach_document, document_scope
 
 router = APIRouter(tags=["documents"])
 
@@ -97,6 +104,7 @@ def list_documents(claims=Depends(get_current_claims), db: Session = Depends(get
 class TextDocument(BaseModel):
     title: str = Field(min_length=1, max_length=180)
     text: str = Field(min_length=1, max_length=200000)
+    collection_id: str | None = None
 
 
 @router.post("/documents/text")
@@ -105,17 +113,23 @@ def create_text(
     claims=Depends(get_current_claims),
     db: Session = Depends(get_db),
 ):
-    return document_out(
-        add_document(db, claims["sub"], payload.title, payload.text, "text")
-    )
+    if payload.collection_id:
+        own_collection(db, claims["sub"], payload.collection_id)
+    row = add_document(db, claims["sub"], payload.title, payload.text, "text")
+    if payload.collection_id:
+        attach_document(db, claims["sub"], payload.collection_id, row.id)
+    return document_out(row)
 
 
 @router.post("/documents/upload")
 async def upload(
     file: UploadFile = File(...),
+    collection_id: str | None = Form(None),
     claims=Depends(get_current_claims),
     db: Session = Depends(get_db),
 ):
+    if collection_id:
+        own_collection(db, claims["sub"], collection_id)
     data = await file.read(settings.max_upload_bytes + 1)
     if len(data) > settings.max_upload_bytes:
         raise HTTPException(413, "Upload limit is 3 MB")
@@ -130,18 +144,132 @@ async def upload(
             15 if claims["role"] == "superadmin" else 5,
         )
         text = await run_in_threadpool(extract_image_text, data)
-        return document_out(
-            add_document(
-                db, claims["sub"], file.filename or "Image text", text, "image_ocr"
-            )
+        row = add_document(
+            db, claims["sub"], file.filename or "Image text", text, "image_ocr"
         )
+        if collection_id:
+            attach_document(db, claims["sub"], collection_id, row.id)
+        return document_out(row)
     try:
         result = parse_upload(file.filename or "document.txt", data)
     except ResumeParseError as error:
         raise HTTPException(422, str(error)) from None
-    return document_out(
-        add_document(db, claims["sub"], file.filename or "Document", result[0])
-    )
+    row = add_document(db, claims["sub"], file.filename or "Document", result[0])
+    if collection_id:
+        attach_document(db, claims["sub"], collection_id, row.id)
+    return document_out(row)
+
+
+class CollectionName(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+
+
+def collection_out(db, row):
+    ids = [
+        item[0]
+        for item in db.query(CollectionDocument.document_id)
+        .join(Document, Document.id == CollectionDocument.document_id)
+        .filter(
+            CollectionDocument.collection_id == row.id, Document.user_id == row.user_id
+        )
+        .all()
+    ]
+    return {"id": row.id, "name": row.name, "document_ids": ids, "count": len(ids)}
+
+
+@router.get("/collections")
+def collections(claims=Depends(get_current_claims), db: Session = Depends(get_db)):
+    return [
+        collection_out(db, row)
+        for row in db.query(Collection)
+        .filter_by(user_id=claims["sub"])
+        .order_by(Collection.created_at)
+        .all()
+    ]
+
+
+@router.post("/collections", status_code=201)
+def create_collection(
+    payload: CollectionName,
+    claims=Depends(get_current_claims),
+    db: Session = Depends(get_db),
+):
+    from sqlalchemy.exc import IntegrityError
+
+    name = " ".join(payload.name.split())
+    if not name:
+        raise HTTPException(422, "Enter a collection name")
+    if db.query(Collection).filter_by(user_id=claims["sub"]).count() >= 30:
+        raise HTTPException(413, "Keep up to 30 collections")
+    row = Collection(user_id=claims["sub"], name=name, name_key=name.casefold())
+    db.add(row)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "A collection with this name already exists") from None
+    return collection_out(db, row)
+
+
+@router.patch("/collections/{collection_id}")
+def rename_collection(
+    collection_id: str,
+    payload: CollectionName,
+    claims=Depends(get_current_claims),
+    db: Session = Depends(get_db),
+):
+    from sqlalchemy.exc import IntegrityError
+
+    row = own_collection(db, claims["sub"], collection_id)
+    name = " ".join(payload.name.split())
+    if not name:
+        raise HTTPException(422, "Enter a collection name")
+    row.name, row.name_key = name, name.casefold()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "A collection with this name already exists") from None
+    return collection_out(db, row)
+
+
+@router.delete("/collections/{collection_id}")
+def remove_collection(
+    collection_id: str,
+    claims=Depends(get_current_claims),
+    db: Session = Depends(get_db),
+):
+    row = own_collection(db, claims["sub"], collection_id)
+    db.query(CollectionDocument).filter_by(collection_id=row.id).delete()
+    db.delete(row)
+    db.commit()
+    return {"deleted": True, "documents_preserved": True}
+
+
+@router.put("/collections/{collection_id}/documents/{document_id}")
+def add_to_collection(
+    collection_id: str,
+    document_id: str,
+    claims=Depends(get_current_claims),
+    db: Session = Depends(get_db),
+):
+    attach_document(db, claims["sub"], collection_id, document_id)
+    return {"saved": True}
+
+
+@router.delete("/collections/{collection_id}/documents/{document_id}")
+def remove_from_collection(
+    collection_id: str,
+    document_id: str,
+    claims=Depends(get_current_claims),
+    db: Session = Depends(get_db),
+):
+    own_collection(db, claims["sub"], collection_id)
+    db.query(CollectionDocument).filter_by(
+        collection_id=collection_id, document_id=document_id
+    ).delete()
+    db.commit()
+    return {"removed": True}
 
 
 @router.get("/documents/{document_id}")
@@ -243,6 +371,9 @@ def delete(
     document_id: str, claims=Depends(get_current_claims), db: Session = Depends(get_db)
 ):
     row = own_document(db, claims["sub"], document_id)
+    db.query(CollectionDocument).filter(
+        CollectionDocument.document_id == row.id
+    ).delete()
     db.query(DocumentChunk).filter(DocumentChunk.document_id == row.id).delete()
     db.delete(row)
     db.commit()
@@ -252,6 +383,7 @@ def delete(
 class RetrievalQuery(BaseModel):
     query: str = Field(min_length=1, max_length=1000)
     document_ids: list[str] = Field(default_factory=list, max_length=30)
+    collection_ids: list[str] = Field(default_factory=list, max_length=30)
     mode: str = "vector"
 
 
@@ -268,7 +400,9 @@ async def search(
         db,
         claims["sub"],
         payload.query,
-        payload.document_ids,
+        document_scope(db, claims["sub"], payload.document_ids, payload.collection_ids)
+        if payload.collection_ids
+        else (payload.document_ids or None),
         5,
         payload.mode,
     )

@@ -249,7 +249,7 @@ async def contact_demo(
         },
     ]
     message, config = await llm.chat(
-        db, messages, [tool], payload.model_id, claims["role"]
+        db, messages, [tool], llm.selected_config_id(db, claims["sub"], payload.model_id), claims["role"]
     )
     calls = message.get("tool_calls", [])
     try:

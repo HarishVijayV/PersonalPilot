@@ -18,7 +18,12 @@ from app.core.resume_parser import parse_upload, ResumeParseError
 from app.db import get_db
 from app.deps import get_current_claims
 from app.models import GoogleCredential
-from app.workspace_models import DriveCredential, OAuthState, GoogleLoginState
+from app.workspace_models import (
+    DriveCredential,
+    OAuthState,
+    GoogleLoginState,
+    ServiceCredential,
+)
 from app.services.google import google_config, credential, access_token
 from app.routers.documents import add_document, document_out
 
@@ -26,6 +31,9 @@ router = APIRouter(tags=["google-drive"])
 SCOPES = {
     "drive": "https://www.googleapis.com/auth/drive.file",
     "gmail": "https://www.googleapis.com/auth/gmail.readonly",
+    "gmail_send": "https://www.googleapis.com/auth/gmail.send",
+    "contacts": "https://www.googleapis.com/auth/contacts.readonly",
+    "calendar": "https://www.googleapis.com/auth/calendar.app.created",
 }
 
 
@@ -123,7 +131,9 @@ async def callback(
     )
     db.delete(row)
     db.commit()
-    destination = "/documents" if purpose == "drive" else "/applications"
+    if purpose not in SCOPES:
+        raise HTTPException(400, "Unknown Google service")
+    destination = "/settings"
     if error or not code:
         return RedirectResponse(
             settings.frontend_url + destination + "?google=cancelled"
@@ -168,9 +178,21 @@ async def callback(
             "https://www.googleapis.com/oauth2/v3/userinfo",
             headers={"Authorization": "Bearer " + tokens["access_token"]},
         )
-    model = DriveCredential if purpose == "drive" else GoogleCredential
+        if info.status_code != 200 or not info.json().get("email"):
+            raise HTTPException(
+                502, "Google account identity could not be verified. Connect again"
+            )
+    model = (
+        DriveCredential
+        if purpose == "drive"
+        else GoogleCredential
+        if purpose == "gmail"
+        else ServiceCredential
+    )
     if existing is None:
         existing = model(user_id=user_id, encrypted_refresh_token=encrypt(refresh))
+        if purpose not in {"drive", "gmail"}:
+            existing.service = purpose
         db.add(existing)
     if refresh:
         existing.encrypted_refresh_token = encrypt(refresh)
@@ -237,6 +259,7 @@ async def picker_token(
 
 class FileSelection(BaseModel):
     file_id: str
+    collection_id: str | None = None
 
 
 @router.post("/drive/import")
@@ -245,6 +268,10 @@ async def import_file(
     claims=Depends(get_current_claims),
     db: Session = Depends(get_db),
 ):
+    from app.services.collections import own_collection, attach_document
+
+    if payload.collection_id:
+        own_collection(db, claims["sub"], payload.collection_id)
     if not re.fullmatch(r"[A-Za-z0-9_-]{8,200}", payload.file_id):
         raise HTTPException(400, "Invalid Drive file identifier")
     token = await access_token(db, claims["sub"])
@@ -286,11 +313,12 @@ async def import_file(
             422,
             "Unsupported or unreadable Drive document; use Google Docs, PDF, DOCX, TXT or Markdown",
         ) from error
-    return document_out(
-        add_document(
-            db, claims["sub"], item["name"], text, "google_drive", payload.file_id
-        )
+    row = add_document(
+        db, claims["sub"], item["name"], text, "google_drive", payload.file_id
     )
+    if payload.collection_id:
+        attach_document(db, claims["sub"], payload.collection_id, row.id)
+    return document_out(row)
 
 
 @router.post("/drive/upload")

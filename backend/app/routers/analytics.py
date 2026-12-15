@@ -18,6 +18,7 @@ from app.deps import get_current_claims
 from app.models import Application, ApplicationEvent
 from app.workspace_models import JobPosting
 from app.routers.applications import funnel, resume_performance
+from app.services.roles import role_predicate
 
 router = APIRouter(prefix="/analytics", tags=["analytics"])
 
@@ -39,6 +40,9 @@ def market_query(db, source="", work_mode="all", q="", location=""):
         )
         query = query.filter(JobPosting.location.ilike(place, escape="\\"))
     if q.strip():
+        role = role_predicate(JobPosting.title, q)
+        if role is not None:
+            return query.filter(role)
         term = (
             "%"
             + q.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")

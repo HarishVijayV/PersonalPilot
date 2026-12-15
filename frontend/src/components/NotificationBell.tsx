@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AppNotification, api } from "@/lib/api";
+import { AppNotification, api, request } from "@/lib/api";
+import Link from "next/link";
 
 /** Own-user inbox-review and draft-save alerts. Refresh on focus/open, without an idle polling timer. */
 
@@ -14,6 +15,7 @@ export default function NotificationBell() {
 
   const refreshCount = useCallback(async () => {
     try {
+      await request("/calendar/events").catch(() => {});
       const { unread } = await api.unreadCount();
       setUnread(unread);
     } catch {
@@ -25,7 +27,13 @@ export default function NotificationBell() {
   useEffect(() => {
     Promise.resolve().then(refreshCount);
     window.addEventListener("focus", refreshCount);
-    return () => window.removeEventListener("focus", refreshCount);
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") void refreshCount();
+    }, 60000);
+    return () => {
+      window.removeEventListener("focus", refreshCount);
+      clearInterval(timer);
+    };
   }, [refreshCount]);
 
   // Close on an outside click or Escape — expected of any dropdown, and conspicuous when
@@ -86,7 +94,8 @@ export default function NotificationBell() {
       );
       api.markRead(n.id).catch(() => refreshCount());
     }
-    if (n.link) window.open(n.link, "_blank", "noopener,noreferrer");
+    if (n.link && /^(https:\/\/|\/(?!\/))/.test(n.link))
+      window.open(n.link, "_blank", "noopener,noreferrer");
   }
 
   return (
@@ -120,9 +129,14 @@ export default function NotificationBell() {
       </button>
 
       {open && (
-        <div className="absolute right-0 z-30 mt-2 w-96 overflow-hidden rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] shadow-lg">
+        <div className="absolute right-0 z-30 mt-2 w-[min(24rem,calc(100vw-2rem))] overflow-hidden rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] shadow-lg">
           <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-4 py-2.5">
-            <span className="text-sm font-medium">Notifications</span>
+            <Link
+              href="/notifications"
+              className="text-sm font-medium hover:underline"
+            >
+              Notifications ↗
+            </Link>
             {unread > 0 && (
               <button
                 onClick={markAllRead}

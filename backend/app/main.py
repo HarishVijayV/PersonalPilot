@@ -30,6 +30,7 @@ from app.routers import (
     analytics,
     workspace,
     google_login,
+    connectors,
 )
 from app.mcp_server import mcp, mcp_asgi, router as mcp_keys_router
 
@@ -126,6 +127,7 @@ for router in (
     documents.router,
     assistant.router,
     drive.router,
+    connectors.router,
     lab.router,
     bridge.router,
 ):

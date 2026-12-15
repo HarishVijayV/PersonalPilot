@@ -1,153 +1,153 @@
-# 50 interview questions — short answers for this implementation
+# 50 interview questions and answers
 
-Use [the code-flow guide](BUILD_AND_INTERVIEW_GUIDE.md) to open the relevant files. These answers describe implemented behavior, with limitations stated plainly.
+These describe implemented source behavior. Provider-mocked tests do not replace real consent and end-to-end connector verification. See [the code map](DEMO_AND_WIRING.md).
 
-1. **What problem does this project solve?**
-   It brings personal documents, resumes and application tracking into one assistant. Users can inspect the evidence and tool calls instead of trusting an unsupported chat answer.
+1. **What problem does PersonalPilot solve?**
+   It brings private documents, resumes, applications and connected services into one assistant, with evidence and explicit action review.
 
-2. **What is its main technical theme?**
-   Controlled use of private context: retrieve evidence inside the trusted backend, mask reviewed fields before external reasoning, and resolve approved aliases only in trusted Python.
+2. **What is the central technical achievement?**
+   A fine-tuned masking model proposes aliases; trusted Python validates source spans, stores encrypted mappings and uses aliases across reasoning and tool execution.
 
-3. **Why reuse the existing application?**
-   Authentication, resume versions, tracking and useful UI work already existed. Consolidation preserves useful behavior while removing infrastructure unnecessary for a personal deployment.
+3. **Why have Standard and Protected modes?**
+   Ordinary tasks can use original context by user choice. Privacy Lab demonstrates the same runner with reviewed masking, without forcing that cost into every task.
 
-4. **Why a monolith instead of many microservices?**
-   One FastAPI codebase is easier to deploy, test and explain at this scale. Model inference remains separate because its memory and runtime requirements differ.
+4. **How many agents are there?**
+   One bounded planner implementation with General and Resume task configurations. Connected tools are added based on that user’s grants.
 
-5. **Where does each part run?**
-   Next.js and FastAPI use separate Vercel projects; PostgreSQL is in Supabase. The GGUF masker runs on Modal, with an authenticated laptop fallback.
+5. **Where does it run?**
+   Next.js and FastAPI use separate Vercel projects, SQL data is in Supabase, and Qwen inference runs on authenticated Modal or a configured laptop fallback.
 
-6. **What are the three models?**
-   BGE-small creates retrieval embeddings. The supplied fine-tuned GGUF proposes masking. The selected reasoning LLM plans tools and writes answers; those roles are separate.
+6. **How do the two Vercel URLs connect?**
+   Frontend API_BACKEND_URL points to FastAPI. Backend FRONTEND_URL controls allowed browser origin and OAuth redirects. The browser uses a same-origin API proxy.
 
-7. **Does Hugging Face receive user text for embeddings?**
-   No HF inference API is called. Public embedding weights are bundled and executed inside our Python backend.
+7. **Does GitHub connect the app to Supabase and Modal?**
+   GitHub-to-Vercel deploys source. FastAPI code and server-side configuration make the actual database and model calls.
 
-8. **What embedding model is used?**
-   BGE-small-en-v1.5, with 384-dimensional output, through FastEmbed/ONNX Runtime. It is a practical English CPU baseline, not a universal retrieval-quality guarantee.
+8. **Which three models are used?**
+   BGE-small-en-v1.5 for embeddings, the supplied fine-tuned Qwen3.5-4B GGUF for masking, and the selected Fireworks/OpenAI model for reasoning.
 
-9. **What happens after document upload?**
-   The backend parses text, stores an initial contact-masking preview and creates a user-owned document. Review/approval and embedding/indexing are explicit actions.
+9. **What is RAG here?**
+   Parse or OCR files, chunk the text, embed it, retrieve relevant passages and provide evidence to the reasoning model with citations.
 
-10. **How is chunking implemented?**
-    It uses approximately 900 characters per chunk with 140-character overlap and tries to end at a word boundary. Original start/end offsets support precise masking later.
+10. **What is the embedding size?**
+   BGE-small-en-v1.5 produces 384-dimensional vectors through the local ONNX adapter.
 
-11. **Why overlap?**
-    A useful fact can cross a chunk boundary. Overlap preserves nearby context, though it also increases storage and duplicate evidence.
+11. **Does Hugging Face receive document text for embeddings?**
+   No. Public weights are downloaded during packaging; inference runs inside FastAPI.
 
-12. **Where are vectors stored?**
-    As JSON arrays on `DocumentChunk` rows in PostgreSQL, or SQLite locally. The small collection uses exact Python scoring; this implementation does not claim pgvector/ANN indexing.
+12. **How are chunks created?**
+   Roughly 900 characters with 140-character overlap, preferring word boundaries and retaining original offsets.
 
-13. **How does retrieval rank results?**
-    SQL first restricts rows to the authenticated user and selected documents. Vector mode combines cosine similarity with keyword overlap; explicit keyword-only mode is also available.
+13. **Why retain original offsets?**
+   They let Python mask a private span accurately even when a retrieved chunk starts or ends inside that entity.
 
-14. **What does cosine similarity measure?**
-    The angle between two vectors, normalized for their lengths. A high score suggests semantic similarity, not factual correctness or permission to reveal the passage.
+14. **How does retrieval rank results?**
+   Vector mode combines 85% cosine similarity with 15% keyword overlap. Explicit keyword-only mode is available if embedding inference fails.
 
-15. **Why embed original text before masking?**
-    Original terms can improve private retrieval, especially names or exact identifiers. This is acceptable only because embeddings run in trusted infrastructure; external reasoning receives reviewed masked excerpts.
+15. **Where are vectors stored?**
+   JSON vectors on SQL document-chunk rows. This is simple for the bounded personal corpus; a dedicated vector index would be a scaling change.
 
-16. **Are embedding vectors anonymous?**
-    No. Vectors can retain information about the source and need private storage and access control alongside the original text.
+16. **What prevents another user’s documents being retrieved?**
+   Every query is filtered by verified user ID, and selected collection/document ownership is checked before tools execute.
 
-17. **How do citations work?**
-    Each excerpt carries a document ID and chunk ordinal. The LLM is instructed to use exact source IDs, and the UI exposes the retrieved excerpts for verification.
+17. **What happens when an empty collection is selected?**
+   The resolved scope is an explicit empty list, so retrieval returns no evidence. It cannot silently search all files.
 
-18. **How would you evaluate RAG quality?**
-    Prepare representative questions with known supporting passages. Measure retrieval recall/ranking, citation correctness and answer faithfulness; include unanswerable questions and cross-user isolation tests.
+18. **How does /collection selection work?**
+   The UI suggests existing collections and stores real IDs in removable chips. Python resolves memberships and enforces scope independently of the LLM.
 
-19. **What retrieval testing has actually been done?**
-    Real local embeddings ranked the correct policy ahead of an unrelated passage. A deployed upload/review/index/retrieve/answer flow produced a cited answer; this is smoke evidence, not a broad benchmark.
+19. **Why start a new chat when document selection changes?**
+   Old conversation history may contain evidence outside the new scope. Mode/scope checks stop silent context mixing.
 
-20. **What makes the assistant agentic?**
-    The LLM can choose approved tools, inspect results and take another bounded step. Python validates each call, enforces ownership and limits iterations and tool counts.
+20. **How do images work?**
+   RapidOCR 3.10.1 runs PP-OCRv4 English in Python through extract_image_text(). Extracted text is reviewed, chunked and embedded; raw pixels are not sent to the reasoning model.
 
-21. **What does the planner actually do?**
-    `assistant.py:ask` sends tool schemas and context to `llm.chat`. It executes permitted calls, adds tool results to the conversation, then requests the next step or final answer.
+21. **What image features are excluded?**
+   Direct vision chat, general image understanding and scanned-PDF page OCR are not claimed. Normal PDF text extraction uses pypdf.
 
-22. **Why limit tool calls?**
-    Limits bound cost, latency and repeated actions. Duplicate calls are detected, and unsupported tools or malformed arguments are rejected.
+22. **When is the alias map created?**
+   Immediately after Python validates Qwen’s masked proposal against the original text, before reasoning. The complete run registry is persisted before each reasoning call.
 
-23. **Can the model execute arbitrary SQL or code?**
-    No. Tools call predefined Python functions and parameterized SQLAlchemy queries. There is no general code-execution sandbox or unrestricted SQL tool.
+23. **Where is the map stored?**
+   Encrypted SQL in MaskingPreview for Lab, encrypted approved spans on Document, and encrypted conversation payloads. Decrypted values exist only in trusted Python execution memory.
 
-24. **What is MCP used for here?**
-    It exposes read-only reviewed document search and public job search to compatible external clients. It uses an actual stateless Streamable HTTP MCP server.
+24. **How long does a protected map last?**
+   Lab access expires after 20 minutes. Protected conversations expire with the reviewed preview; later preview requests clean expired records.
 
-25. **Does the internal agent call the MCP transport?**
-    The internal planner calls the shared Python tool layer directly. MCP exposes those permission-checked capabilities to external clients; direct calls are not mislabeled as MCP network calls.
+25. **What does the reasoning model see?**
+   Original context in Standard mode. In protected runs it sees reviewed masked input, approved masked document excerpts, tool schemas and masked results/statuses, never the alias registry.
 
-26. **Are Google APIs themselves MCP?**
-    No. Our Python integration calls Google’s APIs using delegated OAuth. Imported Drive documents become available through our reviewed knowledge tools, including MCP search.
+26. **Can users inspect their own map?**
+   Yes, the authenticated Lab response can show it for the trace. It is not placed in browser storage or sent to the reasoning model.
 
-27. **How is an MCP client authenticated?**
-    A user creates a read-only bearer key; only its hash is stored. Every request resolves that key’s user, and every query still filters ownership.
+27. **What if two documents both have EMAIL_1?**
+   Python imports approved values into one run registry. Different values get distinct aliases; identical type/value pairs can reuse a label.
 
-28. **What is an alias registry?**
-    A trusted-Python map between approved values and labels such as `[EMAIL_1]`. Continued chats reload their encrypted user-owned map; a new request registry creates consistent labels and rejects unknown labels during restoration or tool argument resolution.
+28. **What does source alignment prove?**
+   That each proposed replacement maps to an exact source span without rewriting ordinary text. It does not prove all private entities were detected.
 
-29. **How do you avoid label collisions across documents?**
-    Stored document aliases are imported by their approved original values into one conversation registry. Two different values receive different labels even if each source document initially called something `[PERSON_NAME_1]`.
+29. **Does masking give perfect privacy?**
+   No. The model has missed entities. Coverage requires review, new external reads require separate approval, and the project makes no compliance guarantee.
 
-30. **When are original values restored?**
-    Approved tool arguments are resolved only inside Python after validation and ownership checks. Tool results are re-masked before LLM use; final known aliases are restored for the authorized user.
+30. **How can the model calculate a masked salary?**
+   It cannot infer a hidden number. Preserve non-private numeric facts or use a specific trusted aggregation tool; do not ask the model to guess.
 
-31. **Why not ask the LLM to remember the mapping?**
-    That would disclose the original values and make correctness depend on model memory. The mapping belongs to trusted application code, not the external prompt.
+31. **How are function calls controlled?**
+   Allowlisted names, JSON schemas, verified ownership, repository/file scope, approved alias resolution, tool budgets and an immutable proposal step before writes.
 
-32. **What happens to a private span crossing a chunk boundary?**
-    The stored source offsets identify the intersecting private span. Rendering replaces that visible portion with an approved alias instead of leaking a partial email or name.
+32. **Can it execute arbitrary generated Python or SQL?**
+   No. Tools invoke fixed Python functions and parameterized SQL operations. Code changes are proposed as repository file edits, not run inside FastAPI.
 
-33. **Does your masking model detect everything?**
-    No. Tests found missed names and an email case. Deterministic known-contact coverage, exact alignment and human approval provide safeguards, but do not establish universal PII protection.
+33. **How is model choice saved?**
+   Integrations tests chat and tool calling, then stores a configuration ID in a per-user SQL AppSetting. All LLM pages resolve that choice server-side.
 
-34. **What does source alignment validate?**
-    It proves that non-masked source text was preserved and that proposed labels map to actual source spans. It cannot prove that all sensitive entities were detected.
+34. **How are retired Fireworks models handled?**
+   Refresh the live catalogue, choose and test another model. A tested backup may be tried on failure, but a dropdown cannot guarantee future availability or credits.
 
-35. **How is the fine-tuned masker wired into the lab?**
-    Qwen proposes replacements, Python validates source alignment and stores the mapping encrypted for 20 minutes. The user reviews the masked text before the LLM receives it. The workflow reloads only that user’s unexpired mapping.
+35. **Who manages API keys?**
+   The workspace owner manages encrypted server-side provider keys and shared primary/backup defaults. Every user can choose a tested model without seeing keys.
 
-36. **What useful action does the lab demonstrate?**
-    An alias-only contact-format check and answer/draft preparation. Python validates and resolves tool arguments locally, re-masks the tool result and restores the final answer. Syntax validity is not mailbox verification, and no email is sent.
+36. **What is MCP used for?**
+   Our server exposes reviewed document/job search to external clients. Our outbound MCP client uses GitHub’s hosted repository tools. Internal Google tools call official HTTP APIs.
 
-37. **How do you control writes?**
-    AI resume drafts are inactive proposals. Inbox suggestions need review, and follow-up drafts need a separate user approval; the commit route checks ownership and prevents repeated saves.
+37. **What does GitHub repository assistance do?**
+   List enabled repositories, search/read relevant files in bounded steps, cite paths/lines and prepare a reviewed file diff rather than sending the entire repository.
 
-38. **What would you fine-tune a masking model for?**
-    Typed sensitive-span replacement while preserving ordinary source text. Start with supervised examples, evaluate leakage/false positives and alignment, and split evaluation data to avoid repeated entities inflating results.
+38. **How are GitHub writes applied?**
+   Check current source SHA, create a new branch, push the approved text and open a draft PR through hosted MCP. No direct main-branch write or unverified build claim.
 
-39. **Would reinforcement learning be necessary?**
-    Not as a starting point for this bounded masking task. Supervised fine-tuning with a strong held-out evaluation is simpler; preference tuning requires reviewed preference data, and RL needs a trustworthy reward and a clear benefit.
+39. **How does repository rename work?**
+   A separate validated GitHub REST proposal requires admin rights and approval, verifies repository identity and updates the app’s enabled list.
 
-40. **Do thumbs down automatically retrain the model?**
-    No. Feedback is stored for review and evaluation. Training should use curated, de-identified examples with consent and a separate validation process.
+40. **Is Google login enough for Gmail or Drive?**
+   No. Identity login and delegated service scopes are separate. Password users can also authorize service accounts.
 
-41. **How does login work?**
-    Passwords use SHA-256 pre-hashing plus bcrypt; a short-lived signed JWT is stored in an HttpOnly cookie. Hashed refresh tokens rotate in the database, and the frontend shares one refresh attempt across requests.
+41. **How does Drive file access stay limited?**
+   The drive.file grant limits operations to files created or selected for the app. Official Picker enables access to an existing selected file.
 
-42. **Does logout immediately revoke every access JWT?**
-    No. It removes cookies and revokes the refresh token; an already copied access JWT remains valid until its short expiry. This is a stated limitation of this implementation.
+42. **Can it edit Docs and Sheets?**
+   Yes, through reviewed proposals. Docs use a required revision ID; Sheets recheck previewed cells before writing RAW values, with a documented race limitation.
 
-43. **How is superadmin enforced?**
-    The backend verifies the token and reloads the active user’s role from SQL. UI hiding is convenience; spoofed user/role headers do not grant access.
+43. **How does @contact work?**
+   It queries the connected user’s actual Google Contacts through the People API after contacts.readonly consent, and displays real selectable addresses.
 
-44. **How are provider models configured?**
-    Every signed-in user can browse the live catalogue, test chat/tool calling and choose a model. The backend uses an encrypted/shared provider key, checks current availability and limits tests to 10 per user per UTC day. A failed user test does not invalidate the workspace primary. Only the owner changes keys or shared primary/backup settings. Availability does not guarantee free credits.
+44. **How are email batches controlled?**
+   Up to five reviewed recipients, separate messages, immutable sender/subject/body preview and per-recipient results. No email goes out just because an LLM requests it.
 
-45. **How does Google authorization work?**
-    Identity login verifies Google's signed ID token, issuer, audience, nonce and expiry, using browser-bound state and PKCE. Existing password accounts link explicitly while signed in. Drive uses `drive.file`; Gmail uses a separate read-only grant and separate encrypted credential storage. Signing in does not grant either data permission automatically.
+45. **What happens after a send timeout?**
+   The delivery remains uncertain and the batch stops. The action cannot be automatically replayed, avoiding duplicate sends.
 
-46. **What does inbox sync actually do?**
-    It fetches up to 50 job-related messages from the last 30 days, uses deterministic status proposals, and stores encrypted review candidates. Snippets are not sent to the reasoning LLM, and users approve updates.
+46. **How do reminders work?**
+   Events use a dedicated app-created Google calendar. In-app reminders refresh while active/on focus, while Google delivers configured popup reminders when the website is closed.
 
-47. **Why are Redis, Kafka and Airflow unnecessary here?**
-    This personal app has on-demand ingestion and small workloads. Database caching, a warm-process embedding cache and synchronous/threadpool work cover the current need without always-on infrastructure.
+47. **What analytics are shown?**
+   Real SQL counts, application stages/outcomes, response cohorts, skill/location demand, data coverage and CSV exports. Canonical role aliases normalize case and spacing.
 
-48. **What happens if Modal is unavailable?**
-    The app reports the issue and can use its registered authenticated laptop tunnel. The launcher starts the local stack and registers its current URL; the laptop must remain awake and online.
+48. **What is cached?**
+   Session identity and one in-flight token refresh in the browser, job feeds through persisted settings, and loaded embedding/OCR models within a warm backend instance. There is no Redis requirement.
 
-49. **What are the major tests and remaining limits?**
-    Tests cover auth/ownership, model-test gating, fallback, span boundaries, MCP, inbox review/deduplication and controlled writes. Real Google consent still needs user testing; masking accuracy and broader answer quality need more evaluation, and the current GPU image requires a newer driver than this laptop has.
+49. **Do thumbs-down ratings automatically train the model?**
+   No. Feedback is saved for reviewed evaluation. Training needs a curated, consented dataset and measured held-out improvements.
 
-50. **Can you guarantee three years of free deployment?**
-    No. Free tiers can pause, hit quotas or change policy. The fallback is portable source/Docker, private weight backups, stable encryption-key backups and regular database exports, followed by migration when necessary.
+50. **Can the deployment stay free for three years?**
+   No provider guarantees that here. It uses current free tiers within quotas, with Docker/local startup, database exports and model backups as migration options. External grants and provider policies still require maintenance.

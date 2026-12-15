@@ -1,6 +1,11 @@
 import type { ReactNode } from "react";
 
 const paths: Record<string, ReactNode> = {
+  code: (
+    <>
+      <path d="m8 7-5 5 5 5m8-10 5 5-5 5M14 4l-4 16" />
+    </>
+  ),
   grid: (
     <>
       <rect x="3" y="3" width="7" height="7" rx="1.5" />

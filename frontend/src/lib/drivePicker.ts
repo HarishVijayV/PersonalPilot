@@ -53,7 +53,10 @@ function loadPicker() {
     });
   return loading;
 }
-export async function pickDriveFile(onPick: (id: string) => void) {
+export async function pickDriveFile(
+  onPick: (id: string) => void,
+  mimeTypes?: string,
+) {
   await loadPicker();
   const data = await request<{
     access_token: string;
@@ -66,7 +69,8 @@ export async function pickDriveFile(onPick: (id: string) => void) {
     .setIncludeFolders(false)
     .setSelectFolderEnabled(false)
     .setMimeTypes(
-      "application/vnd.google-apps.document,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,text/markdown",
+      mimeTypes ||
+        "application/vnd.google-apps.document,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,text/markdown",
     );
   new picker.PickerBuilder()
     .setDeveloperKey(data.developer_key)

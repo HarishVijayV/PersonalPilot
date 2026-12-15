@@ -46,7 +46,7 @@ TOOL_SCHEMAS = [
     },
     {
         "name": "get_resume",
-        "description": "Read the current user's resume with contact values replaced by aliases",
+        "description": "Read the current user's active resume in the current privacy mode",
         "parameters": {
             "type": "object",
             "properties": {},
@@ -80,7 +80,14 @@ def known_names(db, user_id):
 
 
 def run_tool(
-    db, user_id, name, arguments, registry, document_ids=None, retrieval_mode="vector"
+    db,
+    user_id,
+    name,
+    arguments,
+    registry,
+    document_ids=None,
+    retrieval_mode="vector",
+    mask_pii=True,
 ):
     schema = next((s for s in TOOL_SCHEMAS if s["name"] == name), None)
     if not schema or not isinstance(arguments, dict):
@@ -95,7 +102,7 @@ def run_tool(
     sources = []
     if name == "search_jobs":
         # Only approved aliases can be dereferenced; possession grants no extra access.
-        query = registry.restore(arguments["query"])
+        query = registry.restore(arguments["query"]) if mask_pii else arguments["query"]
         result = search_rows(
             db, query[:200], remote_only=arguments.get("remote_only", False), limit=8
         )
@@ -115,7 +122,9 @@ def run_tool(
         )
         result = (
             {
-                "text": registry.mask_known(row.content_text[:12000], names),
+                "text": registry.mask_known(row.content_text[:12000], names)
+                if mask_pii
+                else row.content_text[:12000],
                 "label": row.label,
             }
             if row
@@ -126,7 +135,7 @@ def run_tool(
     elif name == "read_memory":
         result = {
             "notes": [
-                registry.mask_known(r.content, names)
+                registry.mask_known(r.content, names) if mask_pii else r.content
                 for r in db.query(MemoryNote)
                 .filter(MemoryNote.user_id == user_id)
                 .limit(30)
@@ -134,22 +143,30 @@ def run_tool(
             ]
         }
     elif name == "search_documents":
-        query = registry.restore(arguments["query"])
+        query = registry.restore(arguments["query"]) if mask_pii else arguments["query"]
         matches = rag.retrieve(
-            db, user_id, query, document_ids, mode=retrieval_mode, approved_only=True
+            db,
+            user_id,
+            query,
+            document_ids,
+            mode=retrieval_mode,
+            approved_only=mask_pii,
         )
         result = {"evidence": []}
         for value in matches:
             doc, chunk = value["document"], value["chunk"]
-            if not doc.approved or not doc.encrypted_mapping:
+            if mask_pii and (not doc.approved or not doc.encrypted_mapping):
                 raise HTTPException(
                     409,
                     "Review and approve retrieved documents on the Documents page before external LLM use",
                 )
-            mapping = json.loads(decrypt(doc.encrypted_mapping))
-            excerpt = render_private_excerpt(
-                doc.content_text, mapping, chunk.start, chunk.end, registry
-            )
+            if mask_pii:
+                mapping = json.loads(decrypt(doc.encrypted_mapping))
+                excerpt = render_private_excerpt(
+                    doc.content_text, mapping, chunk.start, chunk.end, registry
+                )
+            else:
+                excerpt = doc.content_text[chunk.start : chunk.end]
             citation = f"D:{doc.id}:{chunk.ordinal}"
             result["evidence"].append(
                 {"citation": citation, "text": excerpt, "score": value["score"]}
@@ -166,7 +183,7 @@ def run_tool(
     else:
         raise ValueError("Unsupported tool")
     # Job descriptions, source titles and all tool outputs cross the same contact boundary.
-    safe_result = registry.mask_known(
-        json.dumps(result, ensure_ascii=False, default=str), names
-    )
+    safe_result = json.dumps(result, ensure_ascii=False, default=str)
+    if mask_pii:
+        safe_result = registry.mask_known(safe_result, names)
     return json.loads(safe_result), sources

@@ -23,6 +23,8 @@ class Settings(BaseSettings):
     google_client_secret: str = ""
     google_picker_api_key: str = ""
     google_project_number: str = ""
+    github_client_id: str = ""
+    github_client_secret: str = ""
     google_redirect_uri: str = "http://localhost:3000/api/drive/callback"
     fireworks_api_key: str = ""
     openai_api_key: str = ""

@@ -50,9 +50,7 @@ def summary(claims=Depends(get_current_claims), db: Session = Depends(get_db)):
         "applications": db.query(Application)
         .filter(Application.user_id == user_id)
         .count(),
-        "documents": docs.filter(
-            Document.status == "indexed", Document.approved.is_(True)
-        ).count(),
+        "documents": docs.filter(Document.status == "indexed").count(),
         "awaiting_review": docs.filter(Document.approved.is_(False)).count(),
         "jobs": db.query(JobPosting).filter(JobPosting.is_real.is_(True)).count(),
         "has_resume": db.query(ResumeVersion)

@@ -19,18 +19,17 @@ const NAV = [
   { href: "/resume", label: "Resume", icon: "user" },
   { href: "/jobs", label: "Job search", icon: "briefcase" },
   { href: "/applications", label: "Applications", icon: "tracker" },
-  { href: "/analytics", label: "Analytics", icon: "chart" },
 ];
 const TOOLS = [
   { href: "/privacy", label: "Privacy lab", icon: "shield" },
   { href: "/logs", label: "Activity", icon: "clock" },
-  { href: "/settings", label: "Connections", icon: "settings" },
+  { href: "/settings", label: "Integrations", icon: "settings" },
 ];
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter(),
     pathname = usePathname();
-  const isChat = pathname === "/copilot";
+  const isChat = pathname === "/copilot" || pathname === "/privacy";
   const { user, expired } = useSyncExternalStore(
     subscribeSession,
     getSessionSnapshot,

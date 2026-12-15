@@ -1,8 +1,11 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import AppShell from "@/components/AppShell";
+import Icon from "@/components/Icon";
+import DocumentReview from "@/components/DocumentReview";
 import {
-  Panel,
+  FilePicker,
   Notice,
   input,
   button,
@@ -10,6 +13,13 @@ import {
 } from "@/components/WorkspaceUI";
 import { request, uploadFile } from "@/lib/api";
 import { pickDriveFile } from "@/lib/drivePicker";
+
+interface Collection {
+  id: string;
+  name: string;
+  document_ids: string[];
+  count: number;
+}
 interface Doc {
   id: string;
   title: string;
@@ -17,614 +27,449 @@ interface Doc {
   status: string;
   approved: boolean;
   characters: number;
-  error: string | null;
-  embedding_model: string | null;
-  text?: string;
-  masked_text?: string;
+  error?: string;
 }
 interface Drive {
-  configured: boolean;
   connected: boolean;
-  google_email: string | null;
   picker_available: boolean;
 }
-interface Search {
-  mode: string;
-  results: {
-    document_id: string;
-    title: string;
-    ordinal: number;
-    score: number;
-    text: string;
-  }[];
-}
 export default function DocumentsPage() {
-  const [savedImageText, setSavedImageText] = useState("");
-  const [docs, setDocs] = useState<Doc[]>([]),
-    [drive, setDrive] = useState<Drive | null>(null),
-    [notes, setNotes] = useState<{ id: string; content: string }[]>([]),
-    [note, setNote] = useState(""),
-    [selected, setSelected] = useState<Doc | null>(null),
-    [names, setNames] = useState("");
-  const [title, setTitle] = useState(""),
-    [text, setText] = useState(""),
-    [message, setMessage] = useState(""),
+  const [collections, setCollections] = useState<Collection[]>([]),
+    [docs, setDocs] = useState<Doc[]>([]);
+  const [current, setCurrent] = useState<string | null>(null),
+    [review, setReview] = useState("");
+  const [name, setName] = useState(""),
+    [creating, setCreating] = useState(false),
     [busy, setBusy] = useState(false),
-    [files, setFiles] = useState<{ id: string; name: string }[]>([]),
-    [fileId, setFileId] = useState(""),
-    [query, setQuery] = useState(""),
-    [mode, setMode] = useState("vector"),
-    [results, setResults] = useState<Search | null>(null);
+    [message, setMessage] = useState("");
+  const [drive, setDrive] = useState<Drive | null>(null),
+    [driveFiles, setDriveFiles] = useState<{ id: string; name: string }[]>([]);
+  const [text, setText] = useState(""),
+    [title, setTitle] = useState("");
   const load = useCallback(async () => {
-    const [a, b, c] = await Promise.all([
+    const values = await Promise.all([
+      request<Collection[]>("/collections"),
       request<Doc[]>("/documents"),
-      request<Drive>("/drive/status"),
-      request<{ id: string; content: string }[]>("/memory"),
     ]);
-    setDocs(a);
-    setDrive(b);
-    setNotes(c);
+    setCollections(values[0]);
+    setDocs(values[1]);
   }, []);
   useEffect(() => {
-    Promise.resolve()
+    void Promise.resolve()
       .then(load)
       .catch((e) => setMessage(e.message));
+    void request<Drive>("/drive/status")
+      .then(setDrive)
+      .catch(() => {});
   }, [load]);
   async function action(work: () => Promise<unknown>, success: string) {
     setBusy(true);
+    setMessage("");
     try {
       await work();
-      setMessage(success);
       await load();
-    } catch (e) {
-      setMessage((e as Error).message);
+      setMessage(success);
+    } catch (error) {
+      setMessage((error as Error).message);
     } finally {
       setBusy(false);
     }
   }
-  async function open(id: string) {
-    try {
-      const document = await request<Doc>(`/documents/${id}`);
-      setSelected(document);
-      setSavedImageText(document.text || "");
-      setNames("");
-    } catch (e) {
-      setMessage((e as Error).message);
-    }
+  async function prepare(row: Doc) {
+    if (row.status !== "indexed")
+      await request(`/documents/${row.id}/index`, { method: "POST" });
   }
-  async function importDrive(id: string) {
-    await action(
-      () =>
-        request("/drive/import", {
-          method: "POST",
-          body: JSON.stringify({ file_id: id }),
-        }),
-      "Imported. Review privacy and build its search index below.",
-    );
+  async function upload(file: File) {
+    await action(async () => {
+      const row = await uploadFile<Doc>(
+        "/documents/upload",
+        file,
+        current ? { collection_id: current } : {},
+      );
+      await prepare(row);
+      if (row.source === "image_ocr") setReview(row.id);
+    }, "Ready for Standard chat. Review private details before using Privacy Lab.");
   }
+  async function importFile(id: string) {
+    await action(async () => {
+      const row = await request<Doc>("/drive/import", {
+        method: "POST",
+        body: JSON.stringify({ file_id: id, collection_id: current }),
+      });
+      await prepare(row);
+      setDriveFiles([]);
+    }, "Imported and searchable.");
+  }
+  const collection = collections.find((item) => item.id === current);
+  const shown = current
+    ? docs.filter((doc) => collection?.document_ids.includes(doc.id))
+    : docs;
   return (
     <AppShell>
-      <h1 className="text-2xl font-semibold">Documents</h1>
-      <p className="mt-1 text-sm text-[var(--text-muted)]">
-        Upload a file, review its privacy settings and make it searchable.
-      </p>
-      {message && <Notice>{message}</Notice>}
-      {busy && (
-        <Notice>Preparing your document… this can take a moment.</Notice>
+      <div className="mb-7 flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-semibold">Documents</h1>
+          <p className="mt-2 text-sm text-[var(--text-secondary)]">
+            Organize your files. Ask questions with /collection in Assistant.
+          </p>
+        </div>
+        <button className={secondary} onClick={() => setCreating(!creating)}>
+          + New collection
+        </button>
+      </div>
+      {creating && (
+        <form
+          className="mb-5 flex max-w-lg gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void action(async () => {
+              const row = await request<Collection>("/collections", {
+                method: "POST",
+                body: JSON.stringify({ name }),
+              });
+              setCurrent(row.id);
+              setName("");
+              setCreating(false);
+            }, "Collection created.");
+          }}
+        >
+          <input
+            autoFocus
+            aria-label="Collection name"
+            className={input}
+            value={name}
+            maxLength={80}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Interview notes"
+          />
+          <button disabled={busy || !name.trim()} className={button}>
+            Create
+          </button>
+        </form>
       )}
-      <div className="mt-6 grid gap-6 lg:grid-cols-2">
-        <Panel title="Add a document">
-          <div className="space-y-3">
-            <label className="block text-sm">
-              PDF, DOCX, text or image · max 3 MB
+      {message && <Notice>{message}</Notice>}
+      <div className="grid gap-5 md:grid-cols-[220px_minmax(0,1fr)]">
+        <nav aria-label="Document collections" className="space-y-1">
+          <button
+            onClick={() => {
+              setCurrent(null);
+              setReview("");
+            }}
+            className={`flex w-full items-center justify-between rounded-xl px-3 py-3 text-sm ${current === null ? "bg-[var(--surface-sunken)] font-semibold" : "hover:bg-[var(--surface-sunken)]"}`}
+          >
+            <span>All files</span>
+            <span className="text-xs text-[var(--text-muted)]">
+              {docs.length}
+            </span>
+          </button>
+          {collections.map((item) => (
+            <button
+              key={item.id}
+              onClick={() => {
+                setCurrent(item.id);
+                setReview("");
+              }}
+              className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-3 text-left text-sm ${current === item.id ? "bg-[var(--surface-sunken)] font-semibold" : "hover:bg-[var(--surface-sunken)]"}`}
+            >
+              <span className="truncate">{item.name}</span>
+              <span className="text-xs text-[var(--text-muted)]">
+                {item.count}
+              </span>
+            </button>
+          ))}
+          {!collections.length && (
+            <p className="px-3 pt-4 text-xs leading-6 text-[var(--text-muted)]">
+              Create a collection for each topic, such as projects or interview
+              notes.
+            </p>
+          )}
+        </nav>
+        <section className="min-w-0 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-5">
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+            <h2 className="font-semibold">{collection?.name || "All files"}</h2>
+            <div className="flex flex-wrap gap-2">
+              <FilePicker
+                disabled={busy}
+                accept=".pdf,.docx,.txt,.md,.png,.jpg,.jpeg,.webp"
+                label="Upload"
+                onChoose={(file) => void upload(file)}
+              />
+              {drive?.connected ? (
+                <button
+                  className={secondary}
+                  disabled={busy}
+                  onClick={() => {
+                    if (drive.picker_available)
+                      void pickDriveFile((id) => void importFile(id)).catch(
+                        (e) => setMessage(e.message),
+                      );
+                    else
+                      void request<{ files: { id: string; name: string }[] }>(
+                        "/drive/files",
+                      )
+                        .then((value) => setDriveFiles(value.files))
+                        .catch((e) => setMessage(e.message));
+                  }}
+                >
+                  Import from Drive
+                </button>
+              ) : (
+                <Link href="/settings#google-drive" className={secondary}>
+                  Connect Drive
+                </Link>
+              )}
+            </div>
+          </div>
+          {busy && (
+            <p role="status" className="mb-4 text-xs text-[var(--accent)]">
+              Preparing file… OCR and indexing can take a moment.
+            </p>
+          )}
+          {driveFiles.map((file) => (
+            <button
+              disabled={busy}
+              key={file.id}
+              onClick={() => void importFile(file.id)}
+              className="mb-2 block w-full rounded-lg border border-[var(--border-subtle)] p-3 text-left text-sm"
+            >
+              Import {file.name}
+            </button>
+          ))}
+          {!shown.length && (
+            <div className="py-12 text-center">
+              <Icon
+                name="file"
+                size={28}
+                className="mx-auto mb-3 text-[var(--text-muted)]"
+              />
+              <p className="text-sm font-medium">Add your first file</p>
+              <p className="mt-2 text-xs text-[var(--text-muted)]">
+                PDF, DOCX, text or image · up to 3 MB
+              </p>
+            </div>
+          )}
+          <div className="divide-y divide-[var(--border-subtle)]">
+            {shown.map((doc) => (
+              <div
+                key={doc.id}
+                className="flex flex-wrap items-center justify-between gap-3 py-4"
+              >
+                <div className="flex min-w-0 flex-1 items-center gap-3">
+                  <Icon
+                    name="file"
+                    size={18}
+                    className="shrink-0 text-[var(--text-muted)]"
+                  />
+                  <div className="min-w-0">
+                    <button
+                      className="block max-w-full truncate text-left text-sm font-medium hover:underline"
+                      onClick={() => setReview(doc.id)}
+                    >
+                      {doc.title}
+                    </button>
+                    <p className="mt-1 text-xs text-[var(--text-muted)]">
+                      {doc.error
+                        ? "Needs attention"
+                        : doc.status === "indexed"
+                          ? "Ready"
+                          : "Processing"}
+                      {!doc.approved && " · Review private details for Lab"}
+                    </p>
+                    {doc.error && (
+                      <p className="mt-1 text-xs text-red-500">{doc.error}</p>
+                    )}
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    className="text-xs text-[var(--accent)]"
+                    onClick={() => setReview(doc.id)}
+                  >
+                    Review
+                  </button>
+                  {doc.status !== "indexed" && (
+                    <button
+                      disabled={busy}
+                      className={secondary}
+                      onClick={() =>
+                        void action(() => prepare(doc), "Search ready.")
+                      }
+                    >
+                      Retry
+                    </button>
+                  )}
+                  <details className="relative">
+                    <summary
+                      className="cursor-pointer list-none px-2 text-[var(--text-muted)]"
+                      aria-label={`Manage ${doc.title}`}
+                    >
+                      •••
+                    </summary>
+                    <div className="absolute right-0 z-10 mt-2 w-52 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-2 shadow-lg">
+                      <select
+                        aria-label="Add to collection"
+                        className={input}
+                        value=""
+                        disabled={busy}
+                        onChange={(e) => {
+                          if (e.target.value)
+                            void action(
+                              () =>
+                                request(
+                                  `/collections/${e.target.value}/documents/${doc.id}`,
+                                  { method: "PUT" },
+                                ),
+                              "Added to collection.",
+                            );
+                        }}
+                      >
+                        <option value="">Add to collection…</option>
+                        {collections.map((item) => (
+                          <option key={item.id} value={item.id}>
+                            {item.name}
+                          </option>
+                        ))}
+                      </select>
+                      {current && (
+                        <button
+                          className="mt-2 p-2 text-xs"
+                          onClick={() =>
+                            void action(
+                              () =>
+                                request(
+                                  `/collections/${current}/documents/${doc.id}`,
+                                  { method: "DELETE" },
+                                ),
+                              "Removed from collection. File kept.",
+                            )
+                          }
+                        >
+                          Remove from collection
+                        </button>
+                      )}
+                      <button
+                        className="mt-2 p-2 text-xs text-red-500"
+                        onClick={() => {
+                          if (
+                            window.confirm(`Delete ${doc.title} permanently?`)
+                          )
+                            void action(
+                              () =>
+                                request(`/documents/${doc.id}`, {
+                                  method: "DELETE",
+                                }),
+                              "File deleted.",
+                            );
+                        }}
+                      >
+                        Delete file
+                      </button>
+                    </div>
+                  </details>
+                </div>
+              </div>
+            ))}
+          </div>
+          <details className="mt-5 border-t border-[var(--border-subtle)] pt-4">
+            <summary className="cursor-pointer text-xs text-[var(--text-secondary)]">
+              Paste text instead
+            </summary>
+            <div className="mt-3 space-y-3">
               <input
                 className={input}
-                type="file"
-                accept=".pdf,.docx,.txt,.md,.png,.jpg,.jpeg,.webp"
-                disabled={busy}
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (file)
-                    action(
-                      () => uploadFile("/documents/upload", file),
-                      "Uploaded. Select it below to review.",
-                    );
-                  e.target.value = "";
-                }}
+                aria-label="Document title"
+                placeholder="Title"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
               />
-            </label>
-            <details className="border-t border-[var(--border-subtle)] pt-3">
-              <summary className="cursor-pointer text-sm text-[var(--text-secondary)]">
-                Paste text instead
+              <textarea
+                className={input}
+                aria-label="Document text"
+                placeholder="Paste your notes…"
+                rows={5}
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+              />
+              <button
+                className={button}
+                disabled={busy || !text.trim() || !title.trim()}
+                onClick={() =>
+                  void action(async () => {
+                    const row = await request<Doc>("/documents/text", {
+                      method: "POST",
+                      body: JSON.stringify({
+                        title,
+                        text,
+                        collection_id: current,
+                      }),
+                    });
+                    await prepare(row);
+                    setTitle("");
+                    setText("");
+                  }, "Text saved and searchable.")
+                }
+              >
+                Save text
+              </button>
+            </div>
+          </details>
+          {collection && (
+            <details className="mt-4">
+              <summary className="cursor-pointer text-xs text-[var(--text-muted)]">
+                Collection settings
               </summary>
-              <div className="mt-3 space-y-3">
-                <input
-                  aria-label="Document title"
-                  className={input}
-                  placeholder="Document title"
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                />
-                <textarea
-                  aria-label="Document content"
-                  className={input}
-                  rows={5}
-                  value={text}
-                  onChange={(e) => setText(e.target.value)}
-                  placeholder="A policy, interview notes, job requirements…"
-                />
+              <div className="mt-3 flex gap-3">
                 <button
-                  disabled={busy || !title || !text}
-                  className={button}
-                  onClick={() =>
-                    action(async () => {
-                      await request("/documents/text", {
-                        method: "POST",
-                        body: JSON.stringify({ title, text }),
-                      });
-                      setText("");
-                      setTitle("");
-                    }, "Document added.")
-                  }
+                  className={secondary}
+                  onClick={() => {
+                    const value = window.prompt(
+                      "Collection name",
+                      collection.name,
+                    );
+                    if (value)
+                      void action(
+                        () =>
+                          request(`/collections/${collection.id}`, {
+                            method: "PATCH",
+                            body: JSON.stringify({ name: value }),
+                          }),
+                        "Collection renamed.",
+                      );
+                  }}
                 >
-                  Add text
+                  Rename
+                </button>
+                <button
+                  className={secondary}
+                  onClick={() => {
+                    if (
+                      window.confirm(
+                        "Remove collection? Your files will be kept.",
+                      )
+                    )
+                      void action(async () => {
+                        await request(`/collections/${collection.id}`, {
+                          method: "DELETE",
+                        });
+                        setCurrent(null);
+                      }, "Collection removed. Files kept.");
+                  }}
+                >
+                  Remove collection
                 </button>
               </div>
             </details>
-          </div>
-        </Panel>
-        <Panel title="Google Drive">
-          <p className="mb-3 text-sm">
-            {drive?.connected
-              ? `Connected: ${drive.google_email}`
-              : "Connect your own account to select documents or upload files to your Drive."}
-          </p>
-          <p className="mb-3 text-xs text-[var(--text-muted)]">
-            Only files you select or create through this app are accessible.
-          </p>
-          {!drive?.connected ? (
-            <button
-              className={button}
-              disabled={busy || !drive?.configured}
-              onClick={() =>
-                action(async () => {
-                  const r = await request<{ authorization_url: string }>(
-                    "/drive/connect",
-                  );
-                  window.location.href = r.authorization_url;
-                }, "Opening Google…")
-              }
-            >
-              Connect Google Drive
-            </button>
-          ) : (
-            <div className="space-y-3">
-              <div className="flex flex-wrap gap-2">
-                <button
-                  className={button}
-                  disabled={busy || !drive.picker_available}
-                  onClick={() =>
-                    action(
-                      () => pickDriveFile((id) => void importDrive(id)),
-                      "Picker opened. Select a file to import.",
-                    )
-                  }
-                >
-                  Choose with Google Picker
-                </button>
-                <button
-                  className={secondary}
-                  onClick={() =>
-                    action(
-                      async () =>
-                        setFiles(
-                          (
-                            await request<{
-                              files: { id: string; name: string }[];
-                            }>("/drive/files")
-                          ).files,
-                        ),
-                      "Showing files already permitted to this app.",
-                    )
-                  }
-                >
-                  List permitted files
-                </button>
-                <button
-                  className={secondary}
-                  onClick={() =>
-                    action(
-                      () => request("/drive/disconnect", { method: "DELETE" }),
-                      "Drive disconnected.",
-                    )
-                  }
-                >
-                  Disconnect
-                </button>
-              </div>
-              {!drive.picker_available && (
-                <p className="text-xs">
-                  Owner must configure the Picker key/project number in Settings
-                  to select existing files.
-                </p>
-              )}
-              {files.map((f) => (
-                <div
-                  key={f.id}
-                  className="flex items-center justify-between gap-2 text-sm"
-                >
-                  <span>{f.name}</span>
-                  <button
-                    className={secondary}
-                    disabled={busy}
-                    onClick={() => importDrive(f.id)}
-                  >
-                    Import
-                  </button>
-                </div>
-              ))}
-              <details className="text-xs">
-                <summary className="cursor-pointer">Import by file ID</summary>
-                <div className="mt-3 flex gap-2">
-                  <input
-                    className={input}
-                    placeholder="Already-permitted Drive file ID"
-                    aria-label="Drive file ID"
-                    value={fileId}
-                    onChange={(e) => setFileId(e.target.value)}
-                  />
-                  <button
-                    className={secondary}
-                    disabled={busy || !fileId}
-                    onClick={() => importDrive(fileId)}
-                  >
-                    Import
-                  </button>
-                </div>
-              </details>
-              <label className="block text-sm">
-                Upload a file to your Drive
-                <input
-                  type="file"
-                  className={input}
-                  disabled={busy}
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    if (file)
-                      action(
-                        () => uploadFile("/drive/upload", file),
-                        "Uploaded to your Drive.",
-                      );
-                    e.target.value = "";
-                  }}
-                />
-              </label>
-            </div>
           )}
-          {!drive?.configured && (
-            <p className="mt-3 text-xs">
-              The owner needs to save Google OAuth credentials in Settings.
-            </p>
-          )}
-        </Panel>
-        <Panel title="Documents">
-          <div className="space-y-3">
-            {!docs.length && (
-              <p className="text-sm">
-                No documents yet. Try a short policy or interview notes.
-              </p>
-            )}
-            {docs.map((d) => (
-              <div
-                key={d.id}
-                className="rounded-lg border border-[var(--border-subtle)] p-3"
-              >
-                <button
-                  className="text-left font-medium underline-offset-4 hover:underline"
-                  onClick={() => open(d.id)}
-                >
-                  {d.title}
-                </button>
-                <p className="my-1 text-xs text-[var(--text-muted)]">
-                  {d.source} · {d.characters.toLocaleString()} characters ·{" "}
-                  {d.status} ·{" "}
-                  {d.approved ? "privacy approved" : "needs privacy review"}
-                </p>
-                {d.error && <p className="text-xs text-red-600">{d.error}</p>}
-                <div className="mt-2 flex gap-2">
-                  <button className={secondary} onClick={() => open(d.id)}>
-                    Review
-                  </button>
-                  <button
-                    className={secondary}
-                    disabled={busy}
-                    onClick={() =>
-                      action(
-                        () =>
-                          request(`/documents/${d.id}/index`, {
-                            method: "POST",
-                          }),
-                        "Search index ready.",
-                      )
-                    }
-                  >
-                    Build index
-                  </button>
-                  <button
-                    className={secondary}
-                    disabled={busy}
-                    onClick={() => {
-                      if (
-                        window.confirm(
-                          `Delete ${d.title} and its search index?`,
-                        )
-                      ) {
-                        if (selected?.id === d.id) setSelected(null);
-                        action(
-                          () =>
-                            request(`/documents/${d.id}`, { method: "DELETE" }),
-                          "Document deleted.",
-                        );
-                      }
-                    }}
-                  >
-                    Delete
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        </Panel>
-        <Panel title="Saved memory">
-          <p className="mb-3 text-sm">
-            Only notes you explicitly save are remembered. These notes can be
-            read by the assistant; avoid secrets.
-          </p>
-          <textarea
-            className={input}
-            aria-label="Saved preference"
-            rows={3}
-            maxLength={1000}
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            placeholder="I prefer remote Python / SQL roles…"
-          />
-          <button
-            className={button + " mt-2"}
-            disabled={busy || !note}
-            onClick={() =>
-              action(async () => {
-                await request("/memory", {
-                  method: "POST",
-                  body: JSON.stringify({ content: note }),
-                });
-                setNote("");
-              }, "Note saved.")
-            }
-          >
-            Remember
-          </button>
-          <div className="mt-4 space-y-3">
-            {notes.map((n) => (
-              <div
-                key={n.id}
-                className="flex items-start justify-between gap-3 text-sm"
-              >
-                <p className="whitespace-pre-wrap">{n.content}</p>
-                <button
-                  className={secondary}
-                  onClick={() =>
-                    action(
-                      () => request(`/memory/${n.id}`, { method: "DELETE" }),
-                      "Note removed.",
-                    )
-                  }
-                >
-                  Forget
-                </button>
-              </div>
-            ))}
-          </div>
-        </Panel>
+        </section>
       </div>
-      {selected && (
-        <div className="mt-6">
-          <Panel title={`Privacy review · ${selected.title}`}>
-            <p className="mb-3 text-sm">
-              Contact masking finds known profile names, emails and phones.
-              Review all other sensitive content yourself. Replace exact
-              sensitive spans with labels such as [PERSON_NAME_1] or [SALARY_1];
-              keep ordinary text unchanged.
-            </p>
-            {selected.source === "image_ocr" && (
-              <div className="mb-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-sunken)] p-3">
-                <p className="text-xs leading-6">
-                  Text was extracted from your image inside the workspace. Check
-                  names and numbers against your image. Save corrections before
-                  reviewing masking; corrections reset approval and the search
-                  index. Image pixels are not sent to the reasoning model.
-                </p>
-                <button
-                  className={secondary + " mt-2"}
-                  disabled={
-                    busy ||
-                    selected.text === savedImageText ||
-                    !selected.text?.trim()
-                  }
-                  onClick={() =>
-                    action(async () => {
-                      await request(`/documents/${selected.id}/image-text`, {
-                        method: "PATCH",
-                        body: JSON.stringify({ text: selected.text }),
-                      });
-                      await open(selected.id);
-                    }, "Corrected text saved. Review masking and rebuild the index.")
-                  }
-                >
-                  Save corrected text
-                </button>
-              </div>
-            )}
-            <div className="grid gap-4 md:grid-cols-2">
-              <label className="text-sm">
-                {selected.source === "image_ocr"
-                  ? "Extracted image text · editable"
-                  : "Original"}
-                <textarea
-                  readOnly={selected.source !== "image_ocr"}
-                  className={input + " mt-1 font-mono text-xs"}
-                  rows={14}
-                  value={selected.text || ""}
-                  onChange={(e) =>
-                    setSelected({ ...selected, text: e.target.value })
-                  }
-                />
-              </label>
-              <label className="text-sm">
-                Masked version sent to the LLM
-                <textarea
-                  className={input + " mt-1 font-mono text-xs"}
-                  rows={14}
-                  value={selected.masked_text || ""}
-                  onChange={(e) =>
-                    setSelected({ ...selected, masked_text: e.target.value })
-                  }
-                />
-              </label>
-            </div>
-            <label className="mt-3 block text-sm">
-              Additional full names (comma-separated)
-              <input
-                className={input}
-                value={names}
-                onChange={(e) => setNames(e.target.value)}
-              />
-            </label>
-            <div className="mt-3 flex flex-wrap gap-2">
-              <button
-                disabled={
-                  busy ||
-                  (selected.source === "image_ocr" &&
-                    selected.text !== savedImageText)
-                }
-                className={button}
-                onClick={() =>
-                  action(
-                    () =>
-                      request(`/documents/${selected.id}/approve`, {
-                        method: "POST",
-                        body: JSON.stringify({
-                          masked_text: selected.masked_text,
-                          known_names: names
-                            .split(",")
-                            .map((n) => n.trim())
-                            .filter(Boolean),
-                        }),
-                      }),
-                    "Privacy review approved. The agent can use its masked excerpts.",
-                  )
-                }
-              >
-                Approve reviewed masking
-              </button>
-              <button
-                disabled={
-                  busy ||
-                  (selected.text?.length || 0) > 1800 ||
-                  (selected.source === "image_ocr" &&
-                    selected.text !== savedImageText)
-                }
-                className={secondary}
-                onClick={() =>
-                  action(async () => {
-                    const r = await request<{
-                      valid: boolean;
-                      masked_text: string;
-                      message: string;
-                    }>("/privacy/preview", {
-                      method: "POST",
-                      body: JSON.stringify({
-                        text: selected.text,
-                        known_names: names
-                          .split(",")
-                          .map((n) => n.trim())
-                          .filter(Boolean),
-                      }),
-                    });
-                    if (!r.valid) throw new Error(r.message);
-                    setSelected({ ...selected, masked_text: r.masked_text });
-                  }, "Model proposal ready. Check it before approval.")
-                }
-              >
-                Suggest masking with Qwen · max 1,800 characters
-              </button>
-              <button className={secondary} onClick={() => setSelected(null)}>
-                Close review
-              </button>
-            </div>
-          </Panel>
-        </div>
+      {review && (
+        <DocumentReview
+          key={review}
+          id={review}
+          onClose={() => setReview("")}
+          onSaved={() => void load()}
+        />
       )}
-      <div className="mt-6">
-        <Panel title="Search documents">
-          <form
-            className="flex flex-wrap gap-3"
-            onSubmit={(e) => {
-              e.preventDefault();
-              action(
-                async () =>
-                  setResults(
-                    await request<Search>("/documents/search", {
-                      method: "POST",
-                      body: JSON.stringify({ query, mode }),
-                    }),
-                  ),
-                "Retrieval complete.",
-              );
-            }}
-          >
-            <input
-              className={input + " flex-1"}
-              aria-label="Retrieval query"
-              placeholder="What is the retention period?"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-            <select
-              className={input + " w-auto"}
-              aria-label="Retrieval mode"
-              value={mode}
-              onChange={(e) => setMode(e.target.value)}
-            >
-              <option value="vector">Vector + keyword</option>
-              <option value="keyword">Keyword only</option>
-            </select>
-            <button disabled={busy || !query} className={button}>
-              Search
-            </button>
-          </form>
-          {results && (
-            <div className="mt-4 space-y-3">
-              <p className="text-xs">
-                Mode: {results.mode} · these original excerpts are visible only
-                to you.
-              </p>
-              {!results.results.length && <p>No matching indexed evidence.</p>}
-              {results.results.map((r) => (
-                <div
-                  key={`${r.document_id}:${r.ordinal}`}
-                  className="rounded-lg bg-[var(--surface-sunken)] p-3"
-                >
-                  <p className="text-xs font-medium">
-                    {r.title} · chunk {r.ordinal} · score {r.score}
-                  </p>
-                  <p className="mt-2 whitespace-pre-wrap text-sm">{r.text}</p>
-                </div>
-              ))}
-            </div>
-          )}
-        </Panel>
-      </div>
     </AppShell>
   );
 }

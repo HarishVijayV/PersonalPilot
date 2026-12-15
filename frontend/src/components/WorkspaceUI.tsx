@@ -45,110 +45,72 @@ export interface ModelConfig {
   backup_priority: number;
   last_error: string | null;
 }
-export function ModelSelector({
-  value,
-  onChange,
-}: {
-  value: string;
-  onChange: (id: string) => void;
-}) {
-  const [models, setModels] = useState<ModelConfig[]>([]);
-  const [preferenceKey, setPreferenceKey] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+export function ModelBadge() {
+  const [name, setName] = useState("AI model");
   useEffect(() => {
-    let active = true;
-    let revision = 0;
-    const load = () => {
-      const current = ++revision;
-      setLoading(true);
-      setError("");
-      request<{ user_id: string; configurations: ModelConfig[] }>(
-        "/settings/llm",
-      )
-        .then((r) => {
-          if (!active || current !== revision) return;
-          const approved = r.configurations.filter(
-            (c) => c.tested_at && c.tool_test_passed,
-          );
-          setModels(approved);
-          const key = `careerlens:model:${r.user_id}`;
-          setPreferenceKey(key);
-          try {
-            const saved = window.localStorage.getItem(key);
-            if (saved && approved.some((model) => model.id === saved))
-              onChange(saved);
-            else {
-              window.localStorage.removeItem(key);
-              onChange("");
-            }
-          } catch {
-            /* Browser storage may be disabled. Selection still works. */
-          }
+    const load = () =>
+      request<{
+        selected_config_id: string | null;
+        configurations: ModelConfig[];
+      }>("/settings/llm")
+        .then((data) => {
+          const chosen =
+            data.configurations.find(
+              (row) => row.id === data.selected_config_id,
+            ) || data.configurations.find((row) => row.is_primary);
+          setName(chosen?.name || "Choose AI model");
         })
-        .catch((e) => {
-          if (active && current === revision) setError(e.message);
-        })
-        .finally(() => {
-          if (active && current === revision) setLoading(false);
-        });
-    };
-    load();
+        .catch(() => setName("AI model settings"));
+    void load();
     window.addEventListener("careerlens:models-updated", load);
-    return () => {
-      active = false;
-      window.removeEventListener("careerlens:models-updated", load);
-    };
-  }, [onChange]);
-  const primary = models.find((m) => m.is_primary);
-  if (error) return <p className="text-xs text-red-600">{error}</p>;
+    return () => window.removeEventListener("careerlens:models-updated", load);
+  }, []);
   return (
-    <label className="flex w-full min-w-0 flex-col gap-1.5 text-xs font-medium text-[var(--text-secondary)] sm:w-72">
-      <span className="flex items-center justify-between gap-3">
-        AI model
-        <Link
-          href="/settings#ai-models"
-          className="text-[var(--accent)] underline underline-offset-2"
-        >
-          Browse live models
-        </Link>
+    <Link
+      href="/settings#ai-models"
+      className="max-w-64 truncate rounded-full border border-[var(--border-subtle)] px-3 py-1.5 text-xs text-[var(--text-secondary)]"
+      title="Change model in Integrations"
+    >
+      {name} ↗
+    </Link>
+  );
+}
+
+export function FilePicker({
+  onChoose,
+  disabled,
+  accept,
+  label = "Choose file",
+}: {
+  onChoose: (file: File) => void;
+  disabled?: boolean;
+  accept?: string;
+  label?: string;
+}) {
+  const [filename, setFilename] = useState("");
+  return (
+    <label
+      className={`inline-flex max-w-full cursor-pointer items-center gap-3 rounded-xl border border-[var(--border-strong)] px-3 py-2.5 text-sm ${disabled ? "pointer-events-none opacity-40" : "hover:bg-[var(--surface-sunken)]"}`}
+    >
+      <span aria-hidden="true">▤</span>
+      <span className="shrink-0 font-medium">{label}</span>
+      <span className="max-w-64 truncate text-xs text-[var(--text-muted)]">
+        {filename}
       </span>
-      <select
-        aria-label="Tested model"
-        disabled={loading || !models.length}
-        value={value}
-        onChange={(e) => {
-          onChange(e.target.value);
-          try {
-            if (e.target.value)
-              window.localStorage.setItem(preferenceKey, e.target.value);
-            else window.localStorage.removeItem(preferenceKey);
-          } catch {
-            /* This preference is optional. */
+      <input
+        type="file"
+        className="sr-only"
+        disabled={disabled}
+        accept={accept}
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          if (file) {
+            setFilename(file.name);
+            onChoose(file);
           }
+          event.target.value = "";
         }}
-        className={input}
-      >
-        <option value="">
-          {loading
-            ? "Loading models…"
-            : primary
-              ? `Default · ${primary.model.split("/").pop()}`
-              : models.length
-                ? "Choose a tested model"
-                : "No tested model available"}
-        </option>
-        {models.map((m) => (
-          <option key={m.id} value={m.id}>
-            {m.name} · {m.model.split("/").pop()}
-          </option>
-        ))}
-      </select>
-      {!loading && !models.length && (
-        <span className="max-w-64 text-[10px] leading-4 text-[var(--text-muted)]">
-          Open Connections to browse and test a provider model.
-        </span>
-      )}
+      />
     </label>
   );
 }

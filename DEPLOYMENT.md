@@ -18,6 +18,10 @@ After Git connections are enabled, a push to `main` triggers production builds. 
 
 The backend's `vercel.json` runs `python build_assets.py --bundle` after Python dependency installation. It downloads only public, checksum-verified BGE and PP-OCRv4 artifacts, creates lossless archives and removes duplicate generated originals before bundling. This lets a clean Git checkout deploy without uploading model assets from this laptop. Private Qwen weights remain on Modal and are never downloaded by the web build.
 
+## New service permissions
+
+See [connector setup](docs/CONNECTOR_SETUP.md) for Google API/scopes, GitHub OAuth setup and the separate Vercel Git installation permission. Shared model keys remain owner-managed; personal model choice is now SQL-persisted. Vercel project settings disable commit and pull-request comments for both services. New tables are additive and created with existing schema-lock/RLS handling; no legacy data reset is required.
+
 ## Private configuration
 
 `deployment/.env` holds database credentials, stable JWT/encryption/setup secrets, model credentials and scoped laptop pairing keys. `backend/.env` is the ignored local configuration. Examples contain no credentials. Keep the encryption key stable or existing encrypted connections/mappings will become unreadable.
