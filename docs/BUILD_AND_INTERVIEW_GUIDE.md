@@ -111,7 +111,7 @@ The endpoint map in section 12 names the specific helpers used by UI actions. `d
 | `/notifications`, `/logs` | Notifications, action status, traces and feedback | `routers/notifications.py`, `assistant.py`, `connectors.py` |
 | `/analytics` | Compatibility route for analytics; main experience is Dashboard → More insights | Redirects to `/dashboard?insights=1#insights`; `DashboardInsights.tsx` |
 | `/privacy/example` | Always-available synthetic animation; live tasks continue in account-scoped memory during this visit | `PrivacyJourney.tsx`; no inference/tool calls |
-| `/technology` | Account menu/Profile → logo/category explorer, actual purpose/host/code for 39 components | `lib/technology.ts`; no extra backend or 3D library |
+| `/technology` | Account menu/Profile → logo/category explorer for 39 components, plus a tool/workspace availability matrix, internal/Google/GitHub/MCP transport boundaries and the write-approval path | `lib/technology.ts`; no extra backend or 3D library |
 
 Files are uploaded inside a collection in the UI. Earlier unfiled files are preserved and can be assigned from their menu. The API still accepts an omitted collection for older clients; this is compatibility, not an ownership bypass. Collections may contain the same file. Removing a collection keeps files.
 

@@ -28,6 +28,53 @@ function Mark({ item, size = 30 }: { item: Technology; size?: number }) {
     </span>
   );
 }
+const toolRoutes = [
+  {
+    name: "Document questions", tools: "search_documents",
+    transport: "Direct Python → local BGE retrieval + SQL",
+    assistant: "Yes", privacy: "Reviewed collections only", resume: "Yes",
+  },
+  {
+    name: "Job search", tools: "search_jobs · get_job",
+    transport: "Direct Python → cached public jobs in SQL",
+    assistant: "Yes", privacy: "Yes", resume: "Yes",
+  },
+  {
+    name: "Contact checks & application summary", tools: "validate_contact · application_summary",
+    transport: "Direct Python → validation / user-scoped SQL",
+    assistant: "Yes", privacy: "Yes; approved aliases restored in Python", resume: "—",
+  },
+  {
+    name: "Saved notes", tools: "read_memory",
+    transport: "Direct Python → explicitly saved SQL notes",
+    assistant: "Yes", privacy: "Hidden", resume: "—",
+  },
+  {
+    name: "Active resume", tools: "get_resume",
+    transport: "Direct Python → owned resume version in SQL",
+    assistant: "—", privacy: "—", resume: "Yes; AI drafts need activation",
+  },
+  {
+    name: "Google reads", tools: "Drive · Docs · Sheets · Contacts · Calendar",
+    transport: "Our Python adapters → Google-hosted REST APIs",
+    assistant: "Connected services", privacy: "Fresh reads hidden; import/review documents first", resume: "—",
+  },
+  {
+    name: "Google write proposals", tools: "Send mail · edit Docs/Sheets · create/update events",
+    transport: "Python → Google REST APIs after exact approval",
+    assistant: "Connected services", privacy: "Connected; reviewed aliases and exact targets required", resume: "—",
+  },
+  {
+    name: "GitHub reads", tools: "Repositories · files · code search · build status",
+    transport: "GitHub-hosted MCP + selected GitHub REST calls",
+    assistant: "Enabled repositories", privacy: "Fresh reads hidden", resume: "—",
+  },
+  {
+    name: "GitHub write proposals", tools: "File edit → branch/draft PR · repository rename",
+    transport: "Hosted MCP for file changes; REST for rename",
+    assistant: "Enabled repositories", privacy: "Reviewed proposal path; exact target checks apply", resume: "—",
+  },
+];
 export default function TechnologyPage() {
   const [group, setGroup] = useState("all"),
     [selected, setSelected] = useState(technologies[0]);
@@ -211,6 +258,68 @@ export default function TechnologyPage() {
             </section>
           ))}
       </div>
+      <section aria-labelledby="tool-routing-title" className="mt-8 min-w-0 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4 sm:p-6">
+        <h2 id="tool-routing-title" className="text-lg font-semibold">How tools reach each workspace</h2>
+        <p className="mt-2 text-sm leading-6 text-[var(--text-secondary)]">
+          Assistant is /copilot, Privacy Lab is /privacy, and Resume is /resume.
+          The same FastAPI application runs the planner and validates every tool call.
+        </p>
+        <div className="mt-5 overflow-x-auto">
+          <table className="w-full min-w-[700px] table-fixed text-left text-xs leading-5">
+            <caption className="sr-only">Tool transports and availability by application workspace</caption>
+            <thead className="border-b border-[var(--border-subtle)] text-[var(--text-muted)]">
+              <tr>
+                <th scope="col" className="w-[23%] px-2 pb-3 font-medium">Functionality / tools</th>
+                <th scope="col" className="w-[25%] px-2 pb-3 font-medium">How it is called / hosted</th>
+                <th scope="col" className="w-[15%] px-2 pb-3 font-medium">Assistant</th>
+                <th scope="col" className="w-[25%] px-2 pb-3 font-medium">Privacy Lab</th>
+                <th scope="col" className="w-[12%] px-2 pb-3 font-medium">Resume</th>
+              </tr>
+            </thead>
+            <tbody>
+              {toolRoutes.map((row) => (
+                <tr key={row.name} className="border-b border-[var(--border-subtle)] align-top last:border-0">
+                  <th scope="row" className="break-words px-2 py-3 font-medium">
+                    {row.name}
+                    <span className="mt-1 block break-words text-[10px] font-normal text-[var(--text-muted)] [overflow-wrap:anywhere]">{row.tools}</span>
+                  </th>
+                  <td className="break-words px-2 py-3 text-[var(--text-secondary)]">{row.transport}</td>
+                  <td className="break-words px-2 py-3">{row.assistant}</td>
+                  <td className="break-words px-2 py-3">{row.privacy}</td>
+                  <td className="break-words px-2 py-3">{row.resume}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div className="mt-5 space-y-3 rounded-xl bg-[var(--surface-sunken)] p-4 text-xs leading-6 text-[var(--text-secondary)]">
+          <p><strong className="text-[var(--text-primary)]">Our hosted MCP:</strong>{" "}
+            /api/mcp/ lives inside FastAPI and exposes only search_documents and
+            search_jobs to external MCP clients using a revocable personal key.
+            Our own chat calls these internal Python functions directly.
+          </p>
+          <p><strong className="text-[var(--text-primary)]">Other pages:</strong>{" "}
+            Documents uses Drive import/upload; Applications uses Gmail inbox sync;
+            Notifications shows app-calendar reminders; Integrations manages grants
+            and the account-wide model choice. These buttons call our FastAPI endpoints.
+          </p>
+        </div>
+        <div className="mt-5 border-t border-[var(--border-subtle)] pt-5">
+          <h3 className="text-sm font-semibold">How write approvals work</h3>
+          <p className="mt-2 text-xs leading-6 text-[var(--text-secondary)]">
+            LLM proposal → approval card with account, exact target and content →
+            your approval → Python checks permissions/current state and calls the provider.
+            Connecting an account does not execute a write.
+          </p>
+          <p className="mt-2 break-words font-mono text-[10px] leading-5 text-[var(--text-muted)] [overflow-wrap:anywhere]">
+            ActionReview.tsx → POST /api/actions/&#123;id&#125;/approve → execute_proposal()
+          </p>
+          <p className="mt-3 text-[11px] leading-5 text-[var(--text-muted)]">
+            Connector tools require the relevant user grants and file/repository access.
+            Provider setup and live write verification still apply; the table describes supported wiring.
+          </p>
+        </div>
+      </section>
       <p className="mt-6 text-xs leading-6 text-[var(--text-muted)]">
         Three cloud compute components: website, FastAPI and masker. Connections
         require user grants; free tiers and model credits have limits.
