@@ -2,7 +2,7 @@
 
 ## Current layout
 
-- Website: `https://careerlens-workspace-hv.vercel.app`
+- Website: `https://personalpilot-hv.vercel.app`
 - FastAPI: `https://careerlens-api-hv.vercel.app` (Vercel Python, PostgreSQL persistence)
 - Masker: Modal app `private-masker`, private GGUF Volume; HTTP bridge requires a server-only bearer token.
 - Embeddings: public BGE-small weights bundled into FastAPI; no HF inference API receives documents/questions.
@@ -11,12 +11,14 @@ Source repository: [HarishVijayV/PersonalPilot](https://github.com/HarishVijayV/
 
 | Vercel project | Root directory | Framework | Production branch |
 |---|---|---|---|
-| `careerlens-workspace-hv` | `frontend` | Next.js | `main` |
+| `personalpilot-hv` | `frontend` | Next.js | `main` |
 | `careerlens-api-hv` | `backend` | FastAPI | `main` |
 
 After Git connections are enabled, a push to `main` triggers production builds. GitHub Actions independently runs the source checks; Vercel does not wait for those checks unless a deployment gate is explicitly configured. Existing production credentials stay in Vercel environment settings, not GitHub or the README. Preview deployments need separately configured preview credentials and a separate test database before authenticated testing; do not reuse production secrets for untrusted branches.
 
 The backend's `vercel.json` runs `python build_assets.py --bundle` after Python dependency installation. It downloads only public, checksum-verified BGE and PP-OCRv4 artifacts, creates lossless archives and removes duplicate generated originals before bundling. This lets a clean Git checkout deploy without uploading model assets from this laptop. Private Qwen weights remain on Modal and are never downloaded by the web build.
+
+The PersonalPilot site is now branded `personalpilot-hv`. The old CareerLens website URL remains a legacy alias. Backend `FRONTEND_URL` is the branded website and `FRONTEND_ALIASES` keeps the explicitly allowed old website; no wildcard origin is used. Google OAuth state binds each flow to the website that started it. New Google Cloud redirect/origin entries are still required for the new domain.
 
 ## New service permissions
 
@@ -63,7 +65,7 @@ Stopping does not delete volumes. Old legacy application containers were stopped
 
 ## Google connections
 
-In your own Google Cloud project enable Drive API, Gmail API and (for arbitrary file selection) Google Picker API. Use a Web OAuth client and add the exact callback shown in Settings: `https://careerlens-workspace-hv.vercel.app/api/drive/callback`. Add the website as an allowed origin and restrict the Picker browser key to that origin/API.
+In your own Google Cloud project enable Drive API, Gmail API and (for arbitrary file selection) Google Picker API. Use a Web OAuth client and add the exact callback shown in Settings: `https://personalpilot-hv.vercel.app/api/drive/callback`. Add the website as an allowed origin and restrict the Picker browser key to that origin/API.
 
 Both Gmail and Drive reuse the existing OAuth client ID. Localhost callbacks do not automatically authorize the hosted callback. For `redirect_uri_mismatch`, open Google Cloud → APIs & Services → Credentials → that Web client → Authorized redirect URIs. Add the exact hosted URI above, retain the local URI, then retry Connect from the app because old OAuth state expires. Linking the second service suggests the already connected Google account while requesting a separate scoped consent.
 

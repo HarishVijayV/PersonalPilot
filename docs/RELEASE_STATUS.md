@@ -1,9 +1,9 @@
 # Release verification — 15 December 2026
 
-Production: https://careerlens-workspace-hv.vercel.app
+Production: https://personalpilot-hv.vercel.app
 Source: https://github.com/HarishVijayV/PersonalPilot
 
-- 78 Python tests and four subtests passed; frontend lint, typecheck, seven session tests and production build passed. GitHub Actions also runs on the pushed source.
+- 80 Python tests and four subtests passed; frontend lint, typecheck, seven session tests and production build passed. GitHub Actions also runs on the pushed source.
 - Live synthetic tests passed: SQL model preference, collection membership, empty collection isolation, local BGE indexing/retrieval, Standard cited answer, protected reviewed answer/remapping and account isolation. Disposable cloud accounts were removed after testing.
 - The real Modal Qwen proposal failed source alignment on the tested task. The application blocked it. A reviewed correction then passed alignment and the shared protected runner returned a cited answer. This is evidence for the guard/review workflow, not a claim of perfect masking accuracy.
 - Real image upload extracted the synthetic 45-day policy using bundled PP-OCRv4 English; retrieval scored 0.7686 and produced a cited answer. No raw image vision call was used.

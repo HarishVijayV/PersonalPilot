@@ -127,6 +127,8 @@ Masking a number removes the model’s ability to calculate with that value. Kee
 
 ## Tools, approvals and MCP
 
+The shared `validate_contact` tool provides an immediate alias-remapping demo without needing a Google grant: Python restores the approved email, checks syntax and returns only aliases/status to the protected model. It is also usable in Standard mode, and never sends email or verifies mailbox existence.
+
 One planner implementation has General and Resume task configurations, at most five reasoning steps/four tools per step, repeated-call detection, JSON schemas and user-scoped access. Connected tools are included only when that user has the required credential. Keys remain shared owner configuration; model selection remains personal.
 
 Google reads/writes use official APIs through HTTPX, not a claimed Google-hosted MCP. GitHub repository files/search/branch/PR operations use its hosted MCP; repository listing, revision checks, build-status reads and rename use fixed GitHub REST adapters. Our separate MCP server exposes only its two read tools to external clients.

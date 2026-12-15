@@ -13,6 +13,16 @@ from app.workspace_models import Document, JobPosting, MemoryNote
 
 TOOL_SCHEMAS = [
     {
+        "name": "validate_contact",
+        "description": "Check email syntax in trusted Python before preparing a contact or email draft. This never sends mail or verifies mailbox existence. In protected mode pass approved email/name aliases.",
+        "parameters": {
+            "type": "object",
+            "properties": {"email": {"type": "string"}, "name": {"type": "string"}},
+            "required": ["email"],
+            "additionalProperties": False,
+        },
+    },
+    {
         "name": "search_jobs",
         "description": "Search cached real job postings",
         "parameters": {
@@ -101,7 +111,26 @@ def run_tool(
         raise ValueError("Tool arguments do not match the approved schema") from None
     names = known_names(db, user_id)
     sources = []
-    if name == "search_jobs":
+    if name == "validate_contact":
+        from app.services.privacy_workflow import validate_contact
+        from app.services.privacy import AliasRegistry
+
+        contact_registry = registry if mask_pii else AliasRegistry()
+        email = (
+            arguments["email"]
+            if mask_pii
+            else contact_registry.alias("EMAIL", arguments["email"])
+        )
+        person = arguments.get("name")
+        if person and not mask_pii:
+            person = contact_registry.alias("PERSON_NAME", person)
+        resolved, result = validate_contact(
+            contact_registry,
+            {"email_alias": email, **({"name_alias": person} if person else {})},
+        )
+        if not mask_pii:
+            result.update(resolved)
+    elif name == "search_jobs":
         # Only approved aliases can be dereferenced; possession grants no extra access.
         query = registry.restore(arguments["query"]) if mask_pii else arguments["query"]
         result = search_rows(

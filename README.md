@@ -2,7 +2,7 @@
 
 A privacy-aware personal AI workspace for turning your documents, preferences and career information into grounded answers and reviewed drafts.
 
-[Live application](https://careerlens-workspace-hv.vercel.app) · [FastAPI API docs](https://careerlens-api-hv.vercel.app/docs) · [Demo and code map](docs/DEMO_AND_WIRING.md)
+[Live application](https://personalpilot-hv.vercel.app) · [FastAPI API docs](https://careerlens-api-hv.vercel.app/docs) · [Demo and code map](docs/DEMO_AND_WIRING.md)
 
 ## What you can do
 

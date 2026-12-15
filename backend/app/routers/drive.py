@@ -13,6 +13,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
+from app.core.origins import trusted_frontend
 from app.core.crypto import encrypt, decrypt
 from app.core.resume_parser import parse_upload, ResumeParseError
 from app.db import get_db
@@ -50,8 +51,10 @@ def status(claims=Depends(get_current_claims), db: Session = Depends(get_db)):
     }
 
 
-def begin_connect(db, user_id, purpose):
-    config = google_config(db)
+def begin_connect(db, user_id, purpose, frontend=None):
+    config = dict(google_config(db))
+    frontend = trusted_frontend(saved=frontend)
+    config["redirect_uri"] = frontend + "/api/drive/callback"
     if not config["client_id"] or not config["client_secret"]:
         raise HTTPException(
             503, "The owner must configure Google OAuth in Settings first"
@@ -68,7 +71,9 @@ def begin_connect(db, user_id, purpose):
             state_hash=hashlib.sha256(state.encode()).hexdigest(),
             user_id=user_id,
             purpose=purpose,
-            encrypted_verifier=encrypt(verifier),
+            encrypted_verifier=encrypt(
+                json.dumps({"verifier": verifier, "frontend_url": frontend})
+            ),
             expires_at=datetime.now(timezone.utc) + timedelta(minutes=10),
         )
     )
@@ -95,8 +100,10 @@ def begin_connect(db, user_id, purpose):
 
 
 @router.get("/drive/connect")
-def connect(claims=Depends(get_current_claims), db: Session = Depends(get_db)):
-    return begin_connect(db, claims["sub"], "drive")
+def connect(
+    request: Request, claims=Depends(get_current_claims), db: Session = Depends(get_db)
+):
+    return begin_connect(db, claims["sub"], "drive", trusted_frontend(request))
 
 
 @router.get("/drive/callback")
@@ -129,16 +136,23 @@ async def callback(
         row.purpose,
         decrypt(row.encrypted_verifier),
     )
+    frontend = trusted_frontend(request)
+    try:
+        stored = json.loads(verifier)
+        if isinstance(stored, dict):
+            verifier = stored["verifier"]
+            frontend = trusted_frontend(request, stored.get("frontend_url"))
+    except (ValueError, TypeError):
+        pass
     db.delete(row)
     db.commit()
     if purpose not in SCOPES:
         raise HTTPException(400, "Unknown Google service")
     destination = "/settings"
     if error or not code:
-        return RedirectResponse(
-            settings.frontend_url + destination + "?google=cancelled"
-        )
-    config = google_config(db)
+        return RedirectResponse(frontend + destination + "?google=cancelled")
+    config = dict(google_config(db))
+    config["redirect_uri"] = frontend + "/api/drive/callback"
     async with httpx.AsyncClient(timeout=25) as client:
         response = await client.post(
             "https://oauth2.googleapis.com/token",
@@ -205,7 +219,7 @@ async def callback(
         info.json().get("email") if info.status_code == 200 else None
     )
     db.commit()
-    return RedirectResponse(settings.frontend_url + destination + "?google=connected")
+    return RedirectResponse(frontend + destination + "?google=connected")
 
 
 @router.delete("/drive/disconnect")

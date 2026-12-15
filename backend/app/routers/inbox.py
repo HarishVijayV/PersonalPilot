@@ -6,7 +6,7 @@ from typing import Literal
 from email.utils import parsedate_to_datetime
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -23,6 +23,7 @@ from app.models import (
 from app.workspace_models import InboxCandidate
 from app.services.google import credential, access_token, google_config
 from app.routers.drive import begin_connect
+from app.core.origins import trusted_frontend
 
 router = APIRouter(tags=["inbox"])
 Status = Literal[
@@ -45,8 +46,8 @@ def status(claims=Depends(get_current_claims), db: Session = Depends(get_db)):
 
 
 @router.get("/auth/google/connect")
-def connect(claims=Depends(get_current_claims), db: Session = Depends(get_db)):
-    return begin_connect(db, claims["sub"], "gmail")
+def connect(request: Request, claims=Depends(get_current_claims), db: Session = Depends(get_db)):
+    return begin_connect(db, claims["sub"], "gmail", trusted_frontend(request))
 
 
 @router.delete("/auth/google/disconnect")

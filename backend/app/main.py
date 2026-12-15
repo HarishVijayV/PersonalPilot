@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.core.config import settings
+from app.core.origins import allowed_frontends
 from app.db import engine
 from app.schema import initialize_schema
 from app import models, workspace_models  # register all tables
@@ -56,7 +57,7 @@ async def lifespan(app):
 app = FastAPI(title="PersonalPilot Workspace", version="2.0.0", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[settings.frontend_url.rstrip("/")],
+    allow_origins=sorted(allowed_frontends()),
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
     allow_headers=["Content-Type", "Authorization"],
@@ -72,7 +73,7 @@ async def browser_boundaries(request: Request, call_next):
         "DELETE",
     } and not request.url.path.startswith("/api/mcp"):
         origin = request.headers.get("origin")
-        if origin and origin.rstrip("/") != settings.frontend_url.rstrip("/"):
+        if origin and origin.rstrip("/") not in allowed_frontends():
             return JSONResponse(
                 {"detail": "Request origin is not allowed"}, status_code=403
             )

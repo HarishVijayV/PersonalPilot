@@ -757,3 +757,116 @@ def test_protected_resume_requires_review_and_memory_is_not_silently_shared(
             "Example Company" not in result["text"]
             and "person@example.com" not in result["text"]
         )
+
+
+def test_shared_contact_tool_resolves_alias_only_inside_python(client, owner):
+    from app.services.tools import run_tool
+
+    registry = AliasRegistry()
+    email = registry.alias("EMAIL", "synthetic@example.com")
+    with SessionLocal() as db:
+        result, _ = run_tool(
+            db, owner["id"], "validate_contact", {"email": email}, registry
+        )
+        assert result["email"] == email and result["format_valid"] is True
+        assert "synthetic@example.com" not in json.dumps(result)
+        with pytest.raises(ValueError):
+            run_tool(
+                db, owner["id"], "validate_contact", {"email": "[EMAIL_99]"}, registry
+            )
+        standard, _ = run_tool(
+            db,
+            owner["id"],
+            "validate_contact",
+            {"email": "synthetic@example.com"},
+            AliasRegistry(),
+            mask_pii=False,
+        )
+        assert (
+            standard["email"] == "synthetic@example.com"
+            and standard["format_valid"] is True
+        )
+
+
+def test_branded_and_legacy_origins_keep_google_callbacks_bound(
+    client, owner, monkeypatch
+):
+    import httpx
+    from urllib.parse import parse_qs, urlsplit
+    from app.core.config import settings
+    from app.routers import drive
+
+    monkeypatch.setattr(settings, "frontend_url", "https://personalpilot-hv.vercel.app")
+    monkeypatch.setattr(settings, "frontend_aliases", "http://localhost:3000")
+    monkeypatch.setattr(settings, "google_client_id", "test-client")
+    monkeypatch.setattr(settings, "google_client_secret", "test-secret")
+    legacy = {"X-Workspace-Origin": "http://localhost:3000"}
+    params = parse_qs(
+        urlsplit(
+            client.get("/api/drive/connect", headers=legacy).json()["authorization_url"]
+        ).query
+    )
+    assert params["redirect_uri"] == ["http://localhost:3000/api/drive/callback"]
+    current = client.get(
+        "/api/auth/google/signin",
+        headers={"X-Workspace-Origin": "https://personalpilot-hv.vercel.app"},
+        follow_redirects=False,
+    )
+    assert parse_qs(urlsplit(current.headers["location"]).query)["redirect_uri"] == [
+        "https://personalpilot-hv.vercel.app/api/drive/callback"
+    ]
+    malicious = client.get(
+        "/api/auth/google/signin",
+        headers={"X-Workspace-Origin": "https://evil.example"},
+        follow_redirects=False,
+    )
+    assert "evil.example" not in malicious.headers["location"]
+
+    def transport(request):
+        if request.url.host == "oauth2.googleapis.com":
+            assert parse_qs(request.content.decode())["redirect_uri"] == [
+                "http://localhost:3000/api/drive/callback"
+            ]
+            return httpx.Response(
+                200,
+                json={
+                    "access_token": "token",
+                    "refresh_token": "refresh",
+                    "scope": "openid email https://www.googleapis.com/auth/drive.file",
+                },
+            )
+        return httpx.Response(200, json={"email": "synthetic@example.com"})
+
+    original = httpx.AsyncClient
+    monkeypatch.setattr(
+        drive.httpx,
+        "AsyncClient",
+        lambda **kwargs: original(transport=httpx.MockTransport(transport), **kwargs),
+    )
+    callback = client.get(
+        "/api/drive/callback",
+        params={"state": params["state"][0], "code": "test-code"},
+        headers=legacy,
+        follow_redirects=False,
+    )
+    assert (
+        callback.status_code == 307
+        and callback.headers["location"]
+        == "http://localhost:3000/settings?google=connected"
+    )
+    assert (
+        client.post(
+            "/api/collections",
+            json={"name": "New branded origin"},
+            headers={"Origin": "https://personalpilot-hv.vercel.app"},
+        ).status_code
+        == 201
+    )
+    assert (
+        client.post(
+            "/api/collections",
+            json={"name": "Blocked"},
+            headers={"Origin": "https://evil.example"},
+        ).status_code
+        == 403
+    )

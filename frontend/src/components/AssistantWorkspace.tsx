@@ -521,7 +521,17 @@ export default function AssistantWorkspace({
                 Find answers in your documents. Make progress on your career.
               </p>
               <div className="mt-6 grid w-full max-w-2xl grid-cols-2 gap-2.5">
-                {suggestions.map((item) => (
+                {(protectedMode
+                  ? [
+                      {
+                        icon: "link",
+                        title: "Validate a contact",
+                        text: "Check the email format for Maya Patel at maya@example.com. Use validate_contact, without sending an email.",
+                      },
+                      ...suggestions.slice(1),
+                    ]
+                  : suggestions
+                ).map((item) => (
                   <button
                     key={item.title}
                     className="group flex items-start gap-2.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-3 text-left transition hover:border-[var(--border-strong)] hover:bg-[var(--surface-sunken)] sm:p-4"

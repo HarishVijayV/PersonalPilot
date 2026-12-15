@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 
 from app.core.config import settings
+from app.core.origins import trusted_frontend
 from app.core.crypto import decrypt, encrypt
 from app.core.security import hash_password
 from app.db import get_db
@@ -34,8 +35,10 @@ def signin_status(db: Session = Depends(get_db)):
     return {"configured": bool(config["client_id"] and config["client_secret"])}
 
 
-def start_login(db, link_user_id=None):
-    config = google_config(db)
+def start_login(db, link_user_id=None, frontend=None):
+    config = dict(google_config(db))
+    frontend = trusted_frontend(saved=frontend)
+    config["redirect_uri"] = frontend + "/api/drive/callback"
     if not config["client_id"] or not config["client_secret"]:
         raise HTTPException(503, "Google sign-in is not configured yet")
     now = datetime.now(timezone.utc)
@@ -48,7 +51,12 @@ def start_login(db, link_user_id=None):
             state_hash=hashlib.sha256(state.encode()).hexdigest(),
             encrypted_payload=encrypt(
                 json.dumps(
-                    {"verifier": verifier, "nonce": nonce, "link_user_id": link_user_id}
+                    {
+                        "verifier": verifier,
+                        "nonce": nonce,
+                        "link_user_id": link_user_id,
+                        "frontend_url": frontend,
+                    }
                 )
             ),
             expires_at=now + timedelta(minutes=10),
@@ -96,12 +104,14 @@ def signin(request: Request, db: Session = Depends(get_db)):
             link_user_id = user.id
     except HTTPException:
         pass
-    return start_login(db, link_user_id)
+    return start_login(db, link_user_id, trusted_frontend(request))
 
 
 @router.post("/link")
-def link(claims=Depends(get_current_claims), db: Session = Depends(get_db)):
-    response = start_login(db, claims["sub"])
+def link(
+    request: Request, claims=Depends(get_current_claims), db: Session = Depends(get_db)
+):
+    response = start_login(db, claims["sub"], trusted_frontend(request))
     # JSON lets the signed-in UI initiate with a same-origin POST before navigating.
     from fastapi.responses import JSONResponse
 
@@ -154,9 +164,11 @@ async def verify_identity(encoded, audience, nonce):
 
 
 async def finish_login(db, row, request, code, error):
+    frontend = trusted_frontend(request)
+
     def failed(reason):
         response = RedirectResponse(
-            settings.frontend_url + "/login?google=" + reason, status_code=303
+            frontend + "/login?google=" + reason, status_code=303
         )
         response.delete_cookie(LOGIN_COOKIE)
         return response
@@ -172,13 +184,15 @@ async def finish_login(db, row, request, code, error):
         else row.expires_at
     )
     payload = json.loads(decrypt(row.encrypted_payload))
+    frontend = trusted_frontend(request, payload.get("frontend_url"))
     db.delete(row)
     db.commit()
     if expires <= datetime.now(timezone.utc):
         return failed("expired")
     if error or not code:
         return failed("cancelled")
-    config = google_config(db)
+    config = dict(google_config(db))
+    config["redirect_uri"] = frontend + "/api/drive/callback"
     async with httpx.AsyncClient(timeout=25) as client:
         result = await client.post(
             "https://oauth2.googleapis.com/token",
@@ -246,8 +260,7 @@ async def finish_login(db, row, request, code, error):
         db.rollback()
         return failed("link_conflict")
     response = RedirectResponse(
-        settings.frontend_url
-        + ("/settings?google=linked" if link_id else "/dashboard"),
+        frontend + ("/settings?google=linked" if link_id else "/dashboard"),
         status_code=303,
     )
     _issue_tokens(db, user, response)

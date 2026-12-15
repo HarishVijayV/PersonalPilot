@@ -22,6 +22,7 @@ async function proxy(
     suffix +
     request.nextUrl.search;
   const headers = new Headers();
+  headers.set("x-workspace-origin", request.nextUrl.origin);
   for (const key of [
     "authorization",
     "cookie",

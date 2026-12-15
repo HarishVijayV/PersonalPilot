@@ -5,13 +5,14 @@ from datetime import datetime, timedelta, timezone
 from urllib.parse import urlencode
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 
 from app.core.config import settings
+from app.core.origins import trusted_frontend
 from app.core.crypto import encrypt, decrypt
 from app.core.usage import reserve
 from app.db import get_db
@@ -62,11 +63,14 @@ def status(claims=Depends(get_current_claims), db: Session = Depends(get_db)):
 
 @router.get("/connectors/google/{purpose}/connect")
 def google_connect(
-    purpose: str, claims=Depends(get_current_claims), db: Session = Depends(get_db)
+    purpose: str,
+    request: Request,
+    claims=Depends(get_current_claims),
+    db: Session = Depends(get_db),
 ):
     if purpose not in SCOPES:
         raise HTTPException(404, "Service not supported")
-    return begin_connect(db, claims["sub"], purpose)
+    return begin_connect(db, claims["sub"], purpose, trusted_frontend(request))
 
 
 @router.delete("/connectors/{name}")

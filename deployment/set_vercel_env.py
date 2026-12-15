@@ -12,7 +12,7 @@ private = ROOT / "deployment/.env"
 values = dotenv_values(private)
 local = dotenv_values(ROOT / "backend/.env")
 backend_url = "https://careerlens-api-hv.vercel.app"
-frontend_url = "https://careerlens-workspace-hv.vercel.app"
+frontend_url = "https://personalpilot-hv.vercel.app"
 set_key(private, "DEPLOYED_BACKEND_URL", backend_url)
 set_key(private, "DEPLOYED_FRONTEND_URL", frontend_url)
 if sys.argv[1] == "backend":
@@ -35,6 +35,7 @@ if sys.argv[1] == "backend":
         APP_ENV="production",
         COOKIE_SECURE="true",
         FRONTEND_URL=frontend_url,
+        FRONTEND_ALIASES="https://careerlens-workspace-hv.vercel.app",
         REGISTRATION_OPEN="true",
         MAX_USERS="10",
         MASKING_PROVIDER="http",

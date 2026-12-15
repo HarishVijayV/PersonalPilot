@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { pickDriveFile } from "@/lib/drivePicker";
 import AppShell from "@/components/AppShell";
-import Icon from "@/components/Icon";
+import ServiceLogo from "@/components/ServiceLogo";
 import GoogleAccount from "@/components/GoogleAccount";
 import ModelBrowser from "@/components/ModelBrowser";
 import {
@@ -193,7 +193,23 @@ export default function SettingsPage() {
           >
             <div className="mb-4 flex items-center justify-between">
               <span className="rounded-xl bg-[var(--surface-sunken)] p-2.5 text-[var(--accent)]">
-                <Icon name={card.icon} size={21} />
+                <span className="relative block">
+                  <ServiceLogo
+                    service={
+                      card.id === "models"
+                        ? activeModel?.provider || "fireworks"
+                        : card.id
+                    }
+                  />
+                  {(card.id === "drive" || card.id === "gmail") && (
+                    <span className="absolute -bottom-1.5 -right-2 rounded bg-[var(--surface-card)] p-0.5">
+                      <ServiceLogo
+                        service={card.id === "drive" ? "docs" : "contacts"}
+                        size={13}
+                      />
+                    </span>
+                  )}
+                </span>
               </span>
               <span className="text-xs text-[var(--text-muted)]">
                 {open === card.id ? "Close −" : "Manage ↗"}

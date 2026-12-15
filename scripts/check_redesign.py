@@ -15,7 +15,7 @@ sys.path.insert(0, str(ROOT / "backend"))
 from app.db import Base
 from app import models, workspace_models
 
-URL = "https://careerlens-workspace-hv.vercel.app"
+URL = "https://personalpilot-hv.vercel.app"
 email = "personalpilot-release-" + secrets.token_hex(5) + "@example.com"
 password = secrets.token_urlsafe(32)
 account_id = None
@@ -128,7 +128,7 @@ try:
         }
         print(json.dumps({stage: report[stage]}), flush=True)
         stage = "protected_assistant"
-        private_question = "Maya Patel at maya@example.com asks: use search_documents to find how long customer event logs are retained. Cite the policy."
+        private_question = "Maya Patel at maya@example.com asks: use search_documents to find how long customer event logs are retained. Cite the policy. Also use validate_contact to check this email format without sending mail."
         preview = checked(
             client.post(
                 "/api/privacy/preview",
@@ -190,12 +190,21 @@ try:
             and protected["mapping"]
         )
         assert protected["model"] == selected["model"]
+        contact_call = next(
+            item
+            for item in protected["private_tool_trace"]
+            if item["tool"] == "validate_contact"
+        )
+        assert contact_call["resolved_arguments"]["email"] == "maya@example.com"
+        assert contact_call["arguments"]["email"].startswith("[EMAIL_")
+        assert "maya@example.com" not in json.dumps(contact_call["masked_result"])
         report[stage] = {
             "qwen_masker": preview["provider"],
             "qwen_proposal_valid": qwen_valid,
             "review_corrected_synthetic_proposal": corrected,
             "cited_answer": True,
             "mapping_scoped": True,
+            "real_alias_argument_resolution": True,
             "actual_trace": True,
             "tools": [item["tool"] for item in protected["tool_calls"]],
         }

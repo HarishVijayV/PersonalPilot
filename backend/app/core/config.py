@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     cookie_secure: bool = False
     cookie_domain: str = "localhost"
     frontend_url: str = "http://localhost:3000"
+    frontend_aliases: str = ""
     registration_open: bool = True
     max_users: int = 50
     google_client_id: str = ""
