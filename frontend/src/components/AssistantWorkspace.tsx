@@ -588,6 +588,12 @@ export default function AssistantWorkspace({
                                 <p className="whitespace-pre-wrap leading-6">
                                   {source.excerpt}
                                 </p>
+                                <Link
+                                  href={`/documents?document=${encodeURIComponent(source.document_id)}`}
+                                  className="mt-3 inline-block text-[var(--accent)] underline"
+                                >
+                                  Open source file ↗
+                                </Link>
                               </details>
                             ))}
                             {turn.result && (

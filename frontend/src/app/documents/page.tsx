@@ -57,6 +57,10 @@ export default function DocumentsPage() {
   useEffect(() => {
     void Promise.resolve()
       .then(load)
+      .then(() => {
+        const id = new URLSearchParams(window.location.search).get("document");
+        if (id) setReview(id);
+      })
       .catch((e) => setMessage(e.message));
     void request<Drive>("/drive/status")
       .then(setDrive)
