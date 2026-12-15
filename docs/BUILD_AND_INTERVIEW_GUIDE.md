@@ -527,7 +527,7 @@ The previously identified installation configuration is https://github.com/setti
 
 | Evidence as of 15 December 2026 | What it supports |
 |---|---|
-| 90 Python tests and four subtests; seven session and two workspace tests; Ruff, frontend lint/types/build; GitHub CI passed for `0f68d15` | Specific auth, scope, tool, approval, masking, cache and ingestion regressions. It is not a general security audit or an overall model-accuracy benchmark. |
+| 90 Python tests and four subtests; seven session and two workspace tests; Ruff, frontend lint/types/build; GitHub CI passed for `171b6d6` | Specific auth, scope, tool, approval, masking, cache and ingestion regressions. It is not a general security audit or an overall model-accuracy benchmark. |
 | Hosted RAG/reasoning check | SQL model preference; collection membership and empty-scope isolation; real BGE retrieval; cited Standard/protected answers; approved alias restoration; account isolation. |
 | Actual protected tool trace | `search_documents` and `validate_contact` ran. Python restored the approved email internally and returned masked tool output to reasoning. No email was sent. |
 | Image RAG check | PP-OCRv4 extracted a synthetic 45-day policy; retrieval score 0.7686 and a cited answer. A relevance score is not a correctness probability. |
@@ -536,7 +536,7 @@ The previously identified installation configuration is https://github.com/setti
 | Provider checks | A normal account saw 19 catalogue models at that time; a read-only GitHub hosted MCP probe discovered tools and read README content. Counts/provider availability can change. |
 | External writes | Provider-mocked tests only. Google/GitHub consent and controlled real end-to-end writes remain necessary. No real mail, document edit, event, repo rename or PR was created for release testing. |
 
-Synthetic cloud test accounts were removed. Sanitized evidence is in `deployment/polish-release-check.json`, `redesign-check.json`, `image-upload-result.json` and related check files. Runtime `0f68d15` was deployed to both Vercel projects; public health/login returned 200. The cancelled desktop page/API and withdrawn public installer returned 404. PersonalPilot is web-only. The separate original `electron-careerlens` folder/repository is preserved; it is not part of the runtime.
+Synthetic cloud test accounts were removed. Sanitized evidence is in `deployment/polish-release-check.json`, `redesign-check.json`, `image-upload-result.json` and related check files. Runtime `171b6d6` is deployed to both Vercel projects; public health/login returned 200. The cancelled desktop page/API and withdrawn public installer returned 404. PersonalPilot is web-only. The separate original `electron-careerlens` folder/repository is preserved; it is not part of the runtime.
 
 ### How to run the checks
 
@@ -634,6 +634,8 @@ Secrets and real private documents do not belong in a public bug report. An unex
 7. **Account menu → Technology map:** select a category/logo to explain where each component runs and find its source.
 
 Use synthetic records during a public interview. An approved masking proposal can still miss entities. Lab calls it a source-aligned proposal, not a guarantee of privacy coverage. Qwen missed “vikram” in an informal introduction; a narrow guard now blocks selected unchanged self-introductions until corrected. Other entities still require review. Request timings are measured in the UI; earlier real samples took roughly 41–57 seconds including startup, not a measured average.
+
+For an interview, run a short synthetic example on the day and keep a screen recording as backup. Protected maps/conversations have a 20-minute access window; saved history is not a durable copy of the full masking/remapping replay. A greeting such as “hi” contains no private span to replace and is not a useful masking-quality demonstration.
 
 **How to explain the connection:** RAG supplies evidence; the planner chooses bounded tools; MCP is used only at useful external boundaries; the masking model protects selected private fields before reasoning. Python retains authority over identity, aliases and actions. The protected contact-format task makes restoration useful without pretending an external message was sent. Ordinary tasks stay in Assistant/Resume so every request does not pay masking latency.
 
