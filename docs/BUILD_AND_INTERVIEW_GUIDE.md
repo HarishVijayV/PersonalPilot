@@ -536,7 +536,7 @@ The previously identified installation configuration is https://github.com/setti
 
 | Evidence as of 15 December 2026 | What it supports |
 |---|---|
-| 93 Python tests and four subtests; seven session and two workspace tests; Ruff, frontend lint/types/build; CI runs these checks on pushes (the previous runtime `171b6d6` passed) | Specific auth, scope, tool, approval, masking, cache and ingestion regressions. It is not a general security audit or an overall model-accuracy benchmark. |
+| 93 Python tests and four subtests; seven session and two workspace tests; Ruff, frontend lint/types/build; GitHub CI passed for replay runtime `009dd1e` | Specific auth, scope, tool, approval, masking, cache and ingestion regressions. It is not a general security audit or an overall model-accuracy benchmark. |
 | Hosted RAG/reasoning check | SQL model preference; collection membership and empty-scope isolation; real BGE retrieval; cited Standard/protected answers; approved alias restoration; account isolation. |
 | Actual protected tool trace | `search_documents` and `validate_contact` ran. Python restored the approved email internally and returned masked tool output to reasoning. No email was sent. |
 | Image RAG check | PP-OCRv4 extracted a synthetic 45-day policy; retrieval score 0.7686 and a cited answer. A relevance score is not a correctness probability. |
@@ -544,9 +544,10 @@ The previously identified installation configuration is https://github.com/setti
 | Browser checks | Focus/viewport, separate private history, category/logo details on Technology Map and route-change persistence were checked previously. The saved replay reopened after a full reload, and masking/reasoning both completed while visiting the synthetic Example flow page. These checks used local delayed fixtures, not a Qwen speed claim. |
 | Archive regression checks | Complete originals/mapping/tool arguments/restored text encrypted, available after live expiry; owner isolation, authentication, expiry/deletion, opt-out and a size bound. Opening history never invokes the model or revives expired execution. |
 | Provider checks | A normal account saw 19 catalogue models at that time; a read-only GitHub hosted MCP probe discovered tools and read README content. Counts/provider availability can change. |
+| Hosted full-replay check | Real Modal masking took 45.7 seconds on the synthetic contact sample, with no correction. Fireworks Inkling 2 Mini called `validate_contact`; the full encrypted PostgreSQL snapshot remained readable after live expiry, old execution was rejected with 410 and owner deletion was verified. The synthetic account was removed. |
 | External writes | Provider-mocked tests only. Google/GitHub consent and controlled real end-to-end writes remain necessary. No real mail, document edit, event, repo rename or PR was created for release testing. |
 
-Synthetic cloud test accounts were removed. Sanitized evidence is in `deployment/polish-release-check.json`, `redesign-check.json`, `image-upload-result.json` and related check files. Runtime `171b6d6` is deployed to both Vercel projects; public health/login returned 200. The cancelled desktop page/API and withdrawn public installer returned 404. PersonalPilot is web-only. The separate original `electron-careerlens` folder/repository is preserved; it is not part of the runtime.
+Synthetic cloud test accounts were removed. Sanitized evidence is in `deployment/replay-live-check.json`, `polish-release-check.json`, `redesign-check.json`, `image-upload-result.json` and related check files. Replay runtime `009dd1e` is deployed to both Vercel projects; public health/login returned 200. The cancelled desktop page/API and withdrawn public installer returned 404. PersonalPilot is web-only. The separate original `electron-careerlens` folder/repository is preserved; it is not part of the runtime.
 
 ### How to run the checks
 

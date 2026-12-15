@@ -1,0 +1,19 @@
+{
+  "masking": {
+    "provider": "modal",
+    "seconds": 45.7,
+    "review_corrected": false
+  },
+  "archive": {
+    "real_provider_run": true,
+    "model": "accounts/fireworks/models/inkling-2-mini",
+    "full_snapshot_preserved": true,
+    "encrypted_in_postgres": true,
+    "available_after_live_expiry": true,
+    "old_execution_rejected": true,
+    "own_delete_verified": true,
+    "no_external_write": true
+  },
+  "success": true,
+  "synthetic_account_removed": true
+}

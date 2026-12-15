@@ -39,6 +39,11 @@
     "example_navigation_during_masking_and_reasoning": true,
     "reopen_after_browser_reload": true,
     "ui_test_provider": "local delayed fixture",
-    "horizontal_overflow": false
+    "horizontal_overflow": false,
+    "runtime_source": "009dd1e15e6c9a114a27f949a333cb32e33b2ff6",
+    "frontend_deployment": "dpl_Ae58Yyft7WYDsaw7xrah2Rf8KYEN",
+    "backend_deployment": "dpl_7eHJQHJ4zNyA1annD1Q8vjwtEXmf",
+    "ci": "success",
+    "hosted_full_replay_verified": true
   }
 }
