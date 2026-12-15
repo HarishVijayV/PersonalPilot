@@ -645,6 +645,20 @@ async def execute_proposal(db, user_id, proposal_id):
                     "from_branch": data["base_branch"],
                 },
             )
+            # The default branch can move between the first check and branch
+            # creation. Recheck the actual new branch before replacing its file.
+            branch_file = await github_request(
+                db,
+                user_id,
+                "GET",
+                f"repos/{owner}/{repo}/contents/{quote(data['path'], safe='/')}",
+                params={"ref": branch},
+            )
+            if branch_file.get("sha") != data["source_sha"]:
+                raise HTTPException(
+                    409,
+                    "Source changed while creating the branch. No file was pushed; prepare a new diff",
+                )
             await github_mcp(
                 db,
                 user_id,
