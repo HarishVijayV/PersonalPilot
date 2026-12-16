@@ -4,6 +4,7 @@ import { request } from "@/lib/api";
 
 export type MaskerSource = "auto" | "modal" | "laptop";
 interface Sources {
+  default_source: MaskerSource;
   laptop: {
     available: boolean;
     state: string;
@@ -62,7 +63,7 @@ export default function MaskerSourceControl({ source, onChange, disabled }: {
         </button>
       </div>
       <p className="mt-1 text-[10px] leading-5 text-[var(--text-muted)]">
-        {source === "auto" ? "Auto tries Modal, then a paired laptop if Modal fails." : source === "modal" ? "Modal only. Laptop fallback is off for this request." : "Laptop only. Start start-masker.bat on the paired laptop; keep it awake."}
+        {source === "auto" ? sources?.default_source === "laptop" ? "Auto uses this localhost server’s laptop model." : "Auto tries Modal, then a paired laptop if Modal fails." : source === "modal" ? "Modal only. Laptop fallback is off for this request." : "Laptop only. Start start-masker.bat on the paired laptop; keep it awake."}
         {" "}Connection checks do not run inference. GPU names appear only after verified use.
       </p>
       {error && <p role="alert" className="mt-1 text-xs text-amber-600 dark:text-amber-400">{error}</p>}

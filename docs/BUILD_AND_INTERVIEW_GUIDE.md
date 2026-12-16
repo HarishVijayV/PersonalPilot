@@ -572,9 +572,9 @@ The previously identified installation configuration is https://github.com/setti
 
 ## 16. Tested behaviour and known limits
 
-| Evidence as of 15 December 2026 | What it supports |
+| Evidence as of 16 December 2026 | What it supports |
 |---|---|
-| 93 Python tests and four subtests; seven session and two workspace tests; Ruff, frontend lint/types/build; GitHub CI passed for replay runtime `009dd1e` | Specific auth, scope, tool, approval, masking, cache and ingestion regressions. It is not a general security audit or an overall model-accuracy benchmark. |
+| 102 Python tests and four subtests; seven session and two workspace tests; Ruff, frontend lint/types/build; GitHub CI passed for source routing `189d8e8` and container exclusions `4af0fcf` | Specific auth, scope, tool, approval, masking, cache and ingestion regressions. It is not a general security audit or an overall model-accuracy benchmark. |
 | Hosted RAG/reasoning check | SQL model preference; collection membership and empty-scope isolation; real BGE retrieval; cited Standard/protected answers; approved alias restoration; account isolation. |
 | Actual protected tool trace | `search_documents` and `validate_contact` ran. Python restored the approved email internally and returned masked tool output to reasoning. No email was sent. |
 | Image RAG check | PP-OCRv4 extracted a synthetic 45-day policy; retrieval score 0.7686 and a cited answer. A relevance score is not a correctness probability. |
@@ -583,9 +583,12 @@ The previously identified installation configuration is https://github.com/setti
 | Archive regression checks | Complete originals/mapping/tool arguments/restored text encrypted, available after live expiry; owner isolation, authentication, expiry/deletion, opt-out and a size bound. Opening history never invokes the model or revives expired execution. |
 | Provider checks | A normal account saw 19 catalogue models at that time; a read-only GitHub hosted MCP probe discovered tools and read README content. Counts/provider availability can change. |
 | Hosted full-replay check | Real Modal masking took 45.7 seconds on the synthetic contact sample, with no correction. Fireworks Inkling 2 Mini called `validate_contact`; the full encrypted PostgreSQL snapshot remained readable after live expiry, old execution was rejected with 410 and owner deletion was verified. The synthetic account was removed. |
+| Deployed laptop route | An isolated normal account hit its synthetic cloud cap (429), then Laptop-only masking succeeded through the registered tunnel in **24.56 seconds**, with two aligned aliases and **Laptop CPU** metadata. No Modal call was needed for that local request. Health, both startup modes and local UI/API returned success. This is one short synthetic sample, not a latency average or verified RTX benchmark. |
+| Source UI and Technology Map | Browser verified Auto/Modal/Laptop controls, CPU reachability and the distinct Assistant/Privacy Lab/Resume table columns. Connection checks expose no origin/token and do not infer. |
+| Frontend dependency maintenance | Updated Next.js/eslint-config-next to 16.5.2 and compatible transitive fixes. `npm audit` reported **0 known vulnerabilities** on 16 December 2026. This is a registry advisory check, not proof of complete security. |
 | External writes | Provider-mocked tests only. Google/GitHub consent and controlled real end-to-end writes remain necessary. No real mail, document edit, event, repo rename or PR was created for release testing. |
 
-Synthetic cloud test accounts were removed. Sanitized evidence is in `deployment/replay-live-check.json`, `polish-release-check.json`, `redesign-check.json`, `image-upload-result.json` and related check files. Replay runtime `009dd1e` is deployed to both Vercel projects; public health/login returned 200. The cancelled desktop page/API and withdrawn public installer returned 404. PersonalPilot is web-only. The separate original `electron-careerlens` folder/repository is preserved; it is not part of the runtime.
+Synthetic cloud test accounts were removed. Sanitized evidence is in `deployment/replay-live-check.json`, `polish-release-check.json`, `redesign-check.json`, `image-upload-result.json` and related check files. The deployed backend and frontend include source selection and saved replays; public health/login returned 200. The cancelled desktop page/API and withdrawn public installer returned 404. PersonalPilot is web-only. The separate original `electron-careerlens` folder/repository is preserved; it is not part of the runtime.
 
 ### How to run the checks
 
