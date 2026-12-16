@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { secondary } from "./WorkspaceUI";
+import PrivacyFlowDiagram, { FlowPhase, FlowRole } from "./PrivacyFlowDiagram";
 
 export interface WorkflowTrace {
   user_corrected?: boolean;
@@ -184,7 +185,7 @@ export default function PrivacyJourney({ trace, archivedUntil, loop = false }: {
       summary: hasAliases ? "Python checks the labels against this run’s private map and restores approved values for you. Unknown labels are rejected rather than guessed." : "There were no recorded labels to restore, so the answer is returned unchanged.",
     },
   );
-  const [step, setStep] = useState(0), [playing, setPlaying] = useState(!trace);
+  const [step, setStep] = useState(0), [playing, setPlaying] = useState(!trace), [diagram, setDiagram] = useState(!trace);
   const finished = step >= stages.length - 1;
   useEffect(() => {
     if (!playing || (finished && !loop) || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -193,14 +194,22 @@ export default function PrivacyJourney({ trace, archivedUntil, loop = false }: {
   }, [playing, step, stages.length, loop, finished]);
   const active = stages[Math.min(step, stages.length - 1)];
   function goTo(index: number) { setPlaying(false); setStep(index); }
+  const phase: FlowPhase = active.kind === "request" ? "request" : active.kind === "execution" ? "execution" : active.kind === "result" ? "result" : active.id as FlowPhase;
+  function selectRole(role: FlowRole) {
+    const index = role === "llm" ? stages.findIndex((stage) => stage.kind === "request") : role === "python" ? stages.findIndex((stage) => stage.kind === "execution") : role === "tool" ? stages.findIndex((stage) => stage.kind === "result") : stages.findIndex((stage) => stage.id === (role === "answer" ? "restore" : role));
+    goTo(index >= 0 ? index : stages.findIndex((stage) => stage.id === (role === "llm" ? "reply" : "restore")));
+  }
   return (
     <div data-privacy-journey>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3 text-xs">
         <span className="rounded-full bg-teal-500/10 px-3 py-1.5 font-medium">{archivedUntil ? "Saved replay · read-only" : trace ? "Completed run · read-only" : "Synthetic example"}</span>
+        <div role="group" aria-label="Flow view" className="flex rounded-lg bg-[var(--surface-sunken)] p-0.5">
+          {([true, false] as const).map((value) => <button type="button" key={String(value)} aria-pressed={diagram === value} onClick={() => setDiagram(value)} className={`rounded-md px-3 py-1.5 text-[11px] ${diagram === value ? "bg-[var(--surface-card)] font-medium text-[var(--accent)] shadow-sm" : "text-[var(--text-muted)]"}`}>{value ? "Diagram" : "Steps"}</button>)}
+        </div>
         <span className="tabular-nums text-[var(--text-muted)]">Step {step + 1} of {stages.length}</span>
       </div>
-      <div className="grid min-w-0 gap-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-3 sm:p-4 lg:grid-cols-[minmax(220px,.85fr)_minmax(0,1.35fr)]">
-        <nav aria-label="Privacy flow steps" className="grid min-w-0 content-start gap-1 lg:max-h-[390px] lg:overflow-y-auto">
+      <div className={`grid min-w-0 gap-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-3 sm:p-4 ${diagram ? "lg:grid-cols-[1.15fr_1fr]" : "lg:grid-cols-[minmax(220px,.85fr)_minmax(0,1.35fr)]"}`}>
+        {diagram ? <PrivacyFlowDiagram phase={phase} playing={playing} hasTool={data.tool_calls.length > 0} toolLabel={toolName(active.tool?.tool || data.tool_calls[0]?.tool || "No tool needed")} onSelect={selectRole} /> : <nav aria-label="Privacy flow steps" className="grid min-w-0 content-start gap-1 lg:max-h-[390px] lg:overflow-y-auto">
           {stages.map((stage, index) => (
             <button key={stage.id} type="button" aria-current={step === index ? "step" : undefined}
               onClick={() => goTo(index)}
@@ -210,7 +219,7 @@ export default function PrivacyJourney({ trace, archivedUntil, loop = false }: {
               {step === index && <span aria-hidden className="ml-auto shrink-0">→</span>}
             </button>
           ))}
-        </nav>
+        </nav>}
         <section aria-label="Selected flow step" className="flex min-h-80 min-w-0 flex-col rounded-xl bg-[var(--surface-sunken)] p-4 sm:p-5 lg:h-[clamp(380px,50vh,480px)]">
           <h2 className="text-sm font-semibold text-[var(--accent)]">{active.title}</h2>
           <div key={active.id} className="mt-4 min-h-0 min-w-0 flex-1 overflow-y-auto motion-safe:animate-[privacy-reveal_.25s_ease-out]">
@@ -234,7 +243,7 @@ export default function PrivacyJourney({ trace, archivedUntil, loop = false }: {
         <button type="button" className={secondary} disabled={step === 0} onClick={() => goTo(Math.max(0, step - 1))}>Previous</button>
         <button type="button" className={secondary} disabled={finished} onClick={() => goTo(Math.min(stages.length - 1, step + 1))}>Next step</button>
         <button type="button" className={secondary} onClick={() => { if (finished && !loop) { setStep(0); setPlaying(true); } else setPlaying((value) => !value); }}>{playing && (!finished || loop) ? "Pause" : "Play"}</button>
-        <button type="button" className={secondary} onClick={() => { setStep(0); setPlaying(false); }}>Replay</button>
+        <button type="button" className={secondary} onClick={() => { setStep(0); setPlaying(true); }}>Replay</button>
         <span className="text-[11px] text-[var(--text-muted)]">Playback makes no API calls.</span>
       </div>
     </div>
