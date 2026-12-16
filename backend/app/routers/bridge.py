@@ -31,9 +31,9 @@ class ManualConnection(BaseModel):
 
 
 def tunnel_origin(value):
-    match = re.fullmatch(r"https://([a-z0-9-]+\.trycloudflare\.com)(?::443)?/?", value.strip(), re.I)
+    match = re.fullmatch(r"https://([a-z0-9-]+\.(?:trycloudflare\.com|ngrok-free\.app|ngrok-free\.dev))(?::443)?/?", value.strip(), re.I)
     if not match:
-        raise HTTPException(400, "Paste the HTTPS Cloudflare tunnel address only, without a path or query.")
+        raise HTTPException(400, "Paste a supported HTTPS ngrok or Cloudflare tunnel address only, without a path or query.")
     return "https://" + match.group(1).lower()
 
 
@@ -45,14 +45,14 @@ def can_manage(claims, db):
 async def verify_bridge(url, token):
     try:
         async with httpx.AsyncClient(timeout=10, follow_redirects=False) as client:
-            response = await client.get(url + "/health", headers={"Authorization": "Bearer " + token})
+            response = await client.get(url + "/health", headers={"Authorization": "Bearer " + token, "ngrok-skip-browser-warning": "true"})
     except httpx.TimeoutException:
         raise HTTPException(502, "The tunnel timed out. Keep the BAT running and check the latest tunnel address. Nothing was saved.") from None
     except httpx.ConnectError as error:
         cause = error
         for _ in range(8):
             if isinstance(cause, socket.gaierror):
-                raise HTTPException(502, "This tunnel address is not resolving in public DNS. Pasting it cannot repair Cloudflare DNS; use a fresh reachable address. Nothing was saved.") from None
+                raise HTTPException(502, "This tunnel address is not resolving in public DNS. Pasting it cannot repair provider DNS; use a reachable address. Nothing was saved.") from None
             cause = cause.__cause__
             if cause is None:
                 break

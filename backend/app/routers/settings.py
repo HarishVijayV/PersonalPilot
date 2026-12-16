@@ -377,11 +377,13 @@ def update_integrations(
                 400,
                 "The laptop endpoint needs HTTPS and a separate authentication token",
             )
-        if settings.app_env == "production" and not parsed.hostname.endswith(
-            ".trycloudflare.com"
+        import re
+        if settings.app_env == "production" and (
+            not re.fullmatch(r"[a-z0-9-]+\.(?:trycloudflare\.com|ngrok-free\.app|ngrok-free\.dev)", parsed.hostname)
+            or parsed.port not in {None, 443} or parsed.query or parsed.fragment or parsed.path not in {"", "/"}
         ):
             raise HTTPException(
-                400, "Use an authenticated trycloudflare.com laptop tunnel"
+                400, "Use an authenticated HTTPS ngrok-free.app, ngrok-free.dev or trycloudflare.com model tunnel"
             )
     updated = {
         **data,

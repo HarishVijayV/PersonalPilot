@@ -98,6 +98,8 @@ Updated: 17 December 2026. These answers describe the implemented source, not gu
 30. **How do collections prevent accidental scope widening?**
     Python verifies owned collection/document IDs and resolves membership. An attachment requires a first scoped search; selecting an empty collection produces an explicit empty scope, not all files. The reasoning policy requires citations or a clear missing-evidence response. Changing scope starts a new conversation. Without selection, the existing API can search all owned ready documents.
 
+    For local deployment, the configured ngrok alternative reuses a free account-assigned address after restart. Its token is DPAPI-protected outside the project, traffic inspection is disabled, and the backend still verifies signed registration and bridge authentication. Current free limits include 1 GB outgoing traffic and 20,000 HTTP requests/month. `stop-masker.bat` stops this project's model and tunnel; laptop shutdown/sleep makes Local unavailable until restarted.
+
 31. **Why store vectors in SQL JSON rather than a vector database?**
     The personal corpus is bounded to 30 files/3,000 chunks per user, so simple SQL storage plus Python ranking keeps deployment small and portable. Resume history also has a 30-version cap, but originals still use SQL bytes. At larger scale I would measure latency and consider pgvector/indexed search, not claim the current scan scales indefinitely.
 

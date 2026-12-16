@@ -40,7 +40,7 @@ async def laptop_status(db):
         async with httpx.AsyncClient(timeout=8, follow_redirects=False) as client:
             response = await client.get(
                 url.rstrip("/") + "/health",
-                headers={"Authorization": f"Bearer {token}"},
+                headers={"Authorization": f"Bearer {token}", "ngrok-skip-browser-warning": "true"},
             )
         response.raise_for_status()
         data = response.json()
@@ -137,7 +137,7 @@ async def mask_text(
                 response = await client.post(
                     url.rstrip("/") + "/mask",
                     json={"text": text},
-                    headers={"Authorization": f"Bearer {token}"},
+                    headers={"Authorization": f"Bearer {token}", "ngrok-skip-browser-warning": "true"},
                 )
             response.raise_for_status()
             data = response.json()

@@ -1,5 +1,15 @@
 $ErrorActionPreference = 'Stop'
 $taskRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
+$taskNgrokPrivate = Join-Path $env:LOCALAPPDATA 'PersonalPilot'
+$taskNgrokStaged = Join-Path $taskNgrokPrivate 'ngrok-token.txt'
+$taskHasNgrokToken = (Test-Path -LiteralPath (Join-Path $taskNgrokPrivate 'ngrok-token.dpapi'))
+if (-not $taskHasNgrokToken -and (Test-Path -LiteralPath $taskNgrokStaged)) {
+    $taskHasNgrokToken = @(Get-Content -LiteralPath $taskNgrokStaged | Where-Object { $_.Trim() -and -not $_.Trim().StartsWith('#') }).Count -gt 0
+}
+if ($taskHasNgrokToken) {
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'connect-ngrok-masker.ps1')
+    exit $LASTEXITCODE
+}
 $taskPython = Join-Path $taskRoot 'backend/.venv312/Scripts/python.exe'
 $registerScript = Join-Path $PSScriptRoot 'register_laptop.py'
 $cacheDir = Join-Path $taskRoot 'deployment/local-tools'

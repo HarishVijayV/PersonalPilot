@@ -28,7 +28,7 @@ def tunnel_origin(url):
     if (
         len(url) > 300
         or parsed.scheme != "https"
-        or not re.fullmatch(r"[a-z0-9-]+\.trycloudflare\.com", parsed.hostname or "")
+        or not re.fullmatch(r"[a-z0-9-]+\.(?:trycloudflare\.com|ngrok-free\.app|ngrok-free\.dev)", parsed.hostname or "")
         or parsed.username
         or parsed.password
         or parsed.port not in {None, 443}
@@ -36,7 +36,7 @@ def tunnel_origin(url):
         or parsed.fragment
         or parsed.path not in {"", "/"}
     ):
-        raise ValueError("Only a Cloudflare quick-tunnel HTTPS origin is allowed")
+        raise ValueError("Only a supported HTTPS ngrok or Cloudflare model-tunnel origin is allowed")
     return url.rstrip("/")
 
 
@@ -55,7 +55,7 @@ def request_json(request, timeout):
 def check_bridge(origin, values):
     request = urllib.request.Request(
         origin + "/health",
-        headers={"Authorization": "Bearer " + values["LOCAL_MASKER_TOKEN"]},
+        headers={"Authorization": "Bearer " + values["LOCAL_MASKER_TOKEN"], "ngrok-skip-browser-warning": "true"},
     )
     data = request_json(request, timeout=6)
     if data.get("device") != "local-masker" or data.get("weights_available") is not True:

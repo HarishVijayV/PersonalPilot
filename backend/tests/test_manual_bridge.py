@@ -1,4 +1,7 @@
 import socket
+import hashlib
+import hmac
+import time
 from datetime import datetime, timezone
 
 import httpx
@@ -128,3 +131,18 @@ def test_manual_pairing_uses_daily_allowance_without_inference(client, monkeypat
     assert client.put("/api/model-bridge/manual", json={"url": URL}).status_code == 200
     assert client.put("/api/model-bridge/manual", json={"url": URL}).status_code == 429
     assert len(calls) == 1
+
+
+@pytest.mark.parametrize("url", ["https://synthetic.ngrok-free.app", "https://synthetic.ngrok-free.dev"])
+def test_ngrok_manual_and_signed_pairing_keep_bearer_authentication(client, owner, monkeypatch, url):
+    def handler(request):
+        assert request.headers["ngrok-skip-browser-warning"] == "true"
+        assert request.headers["authorization"] == "Bearer synthetic-model-secret"
+        return httpx.Response(200, json={"device": "local-masker", "weights_available": True})
+
+    setup_bridge(monkeypatch, handler)
+    monkeypatch.setattr(settings, "local_pairing_key", "synthetic-pairing-key")
+    assert client.put("/api/model-bridge/manual", json={"url": url}).status_code == 200
+    timestamp = int(time.time())
+    signature = hmac.new(b"synthetic-pairing-key", f"{timestamp}\n{url}".encode(), hashlib.sha256).hexdigest()
+    assert client.post("/api/model-bridge/register", json={"url": url, "timestamp": timestamp, "signature": signature}).status_code == 200

@@ -40,9 +40,9 @@ export default function LocalModelConnection() {
     <summary className="cursor-pointer text-sm font-semibold">Local model connection · paste tunnel URL</summary>
     <p className="mt-3 text-xs leading-6 text-[var(--text-secondary)]">Start <code>start-masker.bat</code> and copy the HTTPS tunnel address printed in its window. Paste it here if automatic pairing fails. Keep the BAT and computer running.</p>
     <form onSubmit={(event) => void connect(event)} className="mt-3 flex flex-wrap gap-3">
-      <label className="min-w-0 flex-1 text-xs text-[var(--text-secondary)]">Cloudflare tunnel URL
+      <label className="min-w-0 flex-1 text-xs text-[var(--text-secondary)]">Model tunnel URL
         <input type="url" required value={url} onChange={(event) => setUrl(event.target.value)} disabled={busy}
-          placeholder="https://your-tunnel.trycloudflare.com" autoComplete="off" spellCheck={false}
+          placeholder="https://your-address.ngrok-free.app" autoComplete="off" spellCheck={false}
           className="mt-1 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-sunken)] px-3 py-2.5 text-sm text-[var(--text-primary)]" />
       </label>
       <button type="submit" className={button + " self-end"} disabled={busy || !state.token || !url.trim()} aria-busy={busy}>{busy && <Spinner />}{busy ? "Checking connection…" : "Check and connect"}</button>

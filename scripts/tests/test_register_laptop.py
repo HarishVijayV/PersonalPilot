@@ -47,6 +47,16 @@ class PairingTests(unittest.TestCase):
             pairing.check_bridge(self.origin, self.values)
             self.assertEqual(request.call_args.args[0].get_header("Authorization"), "Bearer test-bridge-token")
 
+    def test_fixed_ngrok_origins_keep_the_same_credential_boundaries(self):
+        for suffix in ("ngrok-free.app", "ngrok-free.dev"):
+            origin = "https://synthetic-model." + suffix
+            self.assertEqual(pairing.tunnel_origin(origin), origin)
+            with self.assertRaises(ValueError):
+                pairing.tunnel_origin(origin + ".evil.example")
+            with patch.object(pairing, "request_json", return_value={"device": "local-masker", "weights_available": True}) as request:
+                pairing.check_bridge(origin, self.values)
+                self.assertEqual(request.call_args.args[0].get_header("Ngrok-skip-browser-warning"), "true")
+
     def test_signed_registration_binds_the_current_url_and_timestamp(self):
         with patch.object(pairing.time, "time", return_value=1234):
             request = pairing.registration_request(self.origin, self.values)

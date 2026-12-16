@@ -14,19 +14,22 @@ function Test-DockerReady {
     return $LASTEXITCODE -eq 0
 }
 function Stop-NativeMasker {
-    if (Test-Path -LiteralPath $nativePidFile) {
-        $nativeId = [int](Get-Content -LiteralPath $nativePidFile)
-        $nativeInfo = Get-CimInstance Win32_Process -Filter "ProcessId=$nativeId" -ErrorAction SilentlyContinue
-        if ($nativeInfo -and $nativeInfo.ExecutablePath -eq $taskPython -and $nativeInfo.CommandLine -like '*native_masker.py*') {
-            $runtimeRoot = [System.IO.Path]::GetFullPath((Join-Path $taskRoot 'deployment/local-tools/llama-cuda12.4/'))
-            Get-CimInstance Win32_Process -Filter "ParentProcessId=$nativeId" -ErrorAction SilentlyContinue | Where-Object {
-                $_.Name -eq 'llama-server.exe' -and $_.ExecutablePath -and $_.ExecutablePath.StartsWith($runtimeRoot, [System.StringComparison]::OrdinalIgnoreCase)
-            } | ForEach-Object { Stop-Process -Id $_.ProcessId -ErrorAction SilentlyContinue }
-            Stop-Process -Id $nativeId
-        }
+    $taskSnapshot = @(Get-CimInstance Win32_Process)
+    $taskNativePattern = '(?:^|\s)"?' + [regex]::Escape($nativeScript) + '"?(?:\s|$)'
+    $taskNativeProcesses = @($taskSnapshot | Where-Object { $_.Name -in @('python.exe','pythonw.exe') -and $_.CommandLine -match $taskNativePattern })
+    $taskOwnedIds = @($taskNativeProcesses | ForEach-Object ProcessId)
+    $runtimeRoot = [System.IO.Path]::GetFullPath((Join-Path $taskRoot 'deployment/local-tools/llama-cuda12.4/'))
+    $taskSnapshot | Where-Object {
+        $_.ParentProcessId -in $taskOwnedIds -and $_.Name -eq 'llama-server.exe' -and $_.ExecutablePath -and $_.ExecutablePath.StartsWith($runtimeRoot, [System.StringComparison]::OrdinalIgnoreCase)
+    } | ForEach-Object { Stop-Process -Id $_.ProcessId -ErrorAction SilentlyContinue }
+    foreach ($taskNative in ($taskNativeProcesses | Sort-Object CreationDate -Descending)) {
+        Stop-Process -Id $taskNative.ProcessId -ErrorAction SilentlyContinue
     }
+    if (Test-Path -LiteralPath $nativePidFile) { Remove-Item -LiteralPath $nativePidFile }
 }
 if ($Stop) {
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'connect-ngrok-masker.ps1') -Stop
+    if ($LASTEXITCODE -ne 0) { throw 'The PersonalPilot ngrok tunnel could not be stopped.' }
     Stop-NativeMasker
     $stopResult = 0
     if (Test-DockerReady) {
