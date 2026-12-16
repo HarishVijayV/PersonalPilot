@@ -1,4 +1,4 @@
-name: careerlens-local
+name: personalpilot-local
 services:
   backend:
     build: ../backend
@@ -13,7 +13,7 @@ services:
       LOCAL_MASKER_URL: http://host.docker.internal:8011
     ports: ["127.0.0.1:8000:8000"]
     volumes: ["workspace-data:/data"]
-    restart: unless-stopped
+    restart: "no"
   frontend:
     build:
       context: ../frontend
@@ -21,7 +21,7 @@ services:
         API_BACKEND_URL: http://backend:8000
     ports: ["127.0.0.1:3000:3000"]
     depends_on: [backend]
-    restart: unless-stopped
+    restart: "no"
   mask-bridge:
     depends_on:
       model-weights:
@@ -34,7 +34,7 @@ services:
       LOCAL_MASKER_TOKEN: ${LOCAL_MASKER_TOKEN:?Run scripts/configure_local.py first}
     ports: ["127.0.0.1:8011:8011"]
     volumes: ["masker-weights:/models:ro"]
-    restart: unless-stopped
+    restart: "no"
   model-weights:
     image: alpine:3.21
     volumes:
@@ -51,4 +51,8 @@ services:
     restart: "no"
 volumes:
   workspace-data:
+    name: ${PERSONALPILOT_WORKSPACE_VOLUME:-personalpilot-local_workspace-data}
+    external: ${PERSONALPILOT_EXTERNAL_VOLUMES:-false}
   masker-weights:
+    name: ${PERSONALPILOT_MODEL_VOLUME:-personalpilot-local_masker-weights}
+    external: ${PERSONALPILOT_EXTERNAL_VOLUMES:-false}

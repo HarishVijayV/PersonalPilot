@@ -457,7 +457,7 @@ The launcher prepares private local configuration. Model-only GPU mode runs on W
 
 Only the token-protected model bridge is tunneled. Local ports bind to loopback. Registration can update only the approved HTTPS model-tunnel origin. Privacy Lab has Auto / Modal / Local source buttons for every signed-in user. Auto tries Modal then the enabled laptop on provider failure; Modal calls cloud only; Local calls the paired model directly without spending Modal credit or cloud-preview quota. On the fully local backend, Auto uses its local model. An exhausted cloud quota stops Auto before inference; select Local to use the separate local budget. Only the owner or signed registration configures the endpoint; users cannot submit arbitrary URLs/tokens. Switching the source applies to the next masking preview, not an existing reviewed map.
 
-Keep the laptop awake, online and running the model bridge and tunnel for fallback. Docker is needed only for the full local app or CPU mode. If the whole hosted API is unavailable, use the complete localhost website. Local SQLite and cloud PostgreSQL contain separate data; local changes are not automatically synchronized. Reasoning-provider and Google operations still require internet.
+Keep the laptop awake, online and running the model bridge and tunnel for fallback. Signed-in users anywhere can use that registered model through the hosted backend; they do not need the laptop's Wi-Fi network. Docker is needed only for the full local app or CPU mode. The deployed website/API do not need their localhost copies running. Local containers use the `personalpilot-local` Compose project and start only when requested; restarting Docker does not automatically start them. If the whole hosted API is unavailable, use the complete localhost website. Local SQLite and cloud PostgreSQL contain separate data; local changes are not automatically synchronized. Reasoning-provider and Google operations still require internet.
 
 ### How the laptop tunnel is created and maintained
 
@@ -476,7 +476,7 @@ sequenceDiagram
     participant T as Cloudflare Quick Tunnel
     participant B as Hosted FastAPI
     participant L as Authenticated laptop bridge
-    S->>L: Start Docker bridge on loopback 8011
+    S->>L: Start model bridge on loopback 8011
     S->>T: Start cloudflared outbound tunnel
     T-->>S: Temporary HTTPS origin
     S->>B: HMAC-signed URL registration
@@ -535,7 +535,7 @@ Keep an encrypted/private PostgreSQL export, the GGUF, source, tested dependency
 
 Preview reservation happens before the model request, so an attempt that calls Qwen and then fails alignment/coverage review still counts. A request rejected because the counter is already full never reaches Modal. A remaining `$0.95` provider balance does not override the app counter. Conversely, an available app quota does not prove provider credit is available. These limits protect a small shared deployment; do not describe the whole hosted service as unlimited.
 
-Use `start-personalpilot.bat` for all localhost services, or `start-masker.bat` for the model/tunnel only. Both call `scripts/start-local.ps1`; the second supplies `-MaskerOnly`. The duplicate CareerLens-named BAT shortcut was retired from Git/build inputs. Existing internal Docker project/volume identifiers and cloud API hostnames retain their historical names to avoid creating an empty database or breaking saved credentials/OAuth. That naming compatibility does not run the old application.
+Use `start-personalpilot.bat` for all localhost services, or `start-masker.bat` for the model/tunnel only. Both call `scripts/start-local.ps1`; the second supplies `-MaskerOnly`. These are the only root BAT launchers; the duplicate CareerLens shortcut was removed locally and is absent from Git/build inputs. Docker containers now use the `personalpilot-local` project. On the original laptop, `PERSONALPILOT_WORKSPACE_VOLUME` and `PERSONALPILOT_MODEL_VOLUME` in ignored `deployment/.env` reuse the existing SQLite and model volumes under their historical storage names, with `PERSONALPILOT_EXTERNAL_VOLUMES=true`, avoiding an empty database and a second multi-GB model copy. Fresh installations use PersonalPilot volume names. Removing containers with `compose down` keeps volumes; never use `down -v` for routine stopping. Cloud API hostnames retain their established names to preserve saved credentials/OAuth. The separately preserved Electron application is not part of this Compose project.
 
 
 ## 15. Connect your own Google and GitHub accounts

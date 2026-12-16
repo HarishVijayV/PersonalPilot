@@ -3,7 +3,7 @@ $ErrorActionPreference = 'Stop'
 $taskRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 Set-Location -LiteralPath $taskRoot
 if ($Gpu -and $Cpu) { throw 'Choose either -Gpu or -Cpu, not both.' }
-$composeArgs = @('compose', '--project-name', 'careerlens-local', '--env-file', (Join-Path $taskRoot 'deployment/.env'), '-f', (Join-Path $taskRoot 'deployment/compose.yaml'))
+$composeArgs = @('compose', '--project-name', 'personalpilot-local', '--env-file', (Join-Path $taskRoot 'deployment/.env'), '-f', (Join-Path $taskRoot 'deployment/compose.yaml'))
 $taskPython = Join-Path $taskRoot 'backend/.venv312/Scripts/python.exe'
 $nativeScript = Join-Path $taskRoot 'scripts/native_masker.py'
 $nativePidFile = Join-Path $taskRoot 'deployment/local-tools/native-masker.pid'
