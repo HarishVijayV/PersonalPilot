@@ -12,7 +12,10 @@ import remarkGfm from "remark-gfm";
 import AppShell from "@/components/AppShell";
 import Icon from "@/components/Icon";
 import ActionReview from "@/components/ActionReview";
+import AvailableTools from "@/components/AvailableTools";
+import { useConfirmDialog } from "@/components/ConfirmDialog";
 import type { WorkflowReplay, WorkflowTrace } from "@/components/PrivacyJourney";
+import { PrivacyFlowPreview } from "@/components/PrivacyJourney";
 import MaskerSourceControl, { LocalMaskerAvailability, MaskerSource } from "@/components/MaskerSourceControl";
 import {
   ModelBadge,
@@ -117,6 +120,7 @@ export default function AssistantWorkspace({
     getServerSessionSnapshot,
   ).user?.id;
   const workspaceMode = protectedMode ? "private" : "standard";
+  const { confirm, confirmationDialog } = useConfirmDialog();
   const [maskerSource, setMaskerSource] = useWorkspaceState<MaskerSource>(
     workspaceMode, "maskerSource", "auto",
   );
@@ -276,7 +280,11 @@ export default function AssistantWorkspace({
     composerRef.current?.focus();
   }
   async function deleteChat(chat: Recent) {
-    if (!window.confirm(`Delete chat “${chat.title}”?`)) return;
+    if (!(await confirm({
+      title: protectedMode ? "Delete saved demo?" : "Delete this chat?",
+      item: chat.title,
+      description: protectedMode ? "The saved demo details will be removed from your history. This can’t be undone." : "The saved messages in this chat will be removed. This can’t be undone.",
+    }))) return;
     try {
       await request(
         `${protectedMode ? "/privacy/replays" : "/conversations"}/${chat.id}`,
@@ -523,6 +531,7 @@ export default function AssistantWorkspace({
   }
   return (
     <AppShell>
+      {confirmationDialog}
       <div className="relative flex h-full min-h-0 gap-5">
         {historyOpen && (
           <aside
@@ -584,7 +593,7 @@ export default function AssistantWorkspace({
             </div>
           </aside>
         )}
-        <div className="chat-workspace mx-auto flex h-full min-h-0 min-w-0 w-full max-w-4xl flex-col">
+        <div className={`chat-workspace mx-auto flex h-full min-h-0 min-w-0 w-full flex-col ${protectedMode ? "max-w-5xl" : "max-w-4xl"}`}>
           <div className="flex shrink-0 flex-wrap items-start justify-between gap-3 border-b border-[var(--border-subtle)] pb-3">
             <div className="flex items-center gap-3">
               {!historyOpen && (
@@ -615,7 +624,11 @@ export default function AssistantWorkspace({
                 </button>
               )}
             </div>
-            <ModelBadge />
+            <div className="flex items-center gap-1">
+              <ModelBadge />
+              <AvailableTools workspace={protectedMode ? "privacy" : "assistant"} disabled={busy || masking || opening || !!preview}
+                onUseExample={(text) => { setMessage(text); composerRef.current?.focus(); }} />
+            </div>
           </div>
           {notice && (protectedMode ? (
             <p role="status" className="mt-2 max-h-16 shrink-0 overflow-y-auto text-[11px] leading-5 text-[var(--text-secondary)]">{notice}</p>
@@ -635,7 +648,7 @@ export default function AssistantWorkspace({
                   <input type="checkbox" checked={saveReplay} disabled={busy || masking} onChange={(event) => setSaveReplay(event.target.checked)} />
                   Save 30 days
                 </label>
-                <Link href="/privacy/example" onClick={() => setFlowReplay(null)} className="text-[var(--accent)] hover:underline">Example flow ↗</Link>
+                <Link href="/privacy/example" onClick={() => setFlowReplay(null)} className="inline-flex items-center gap-1 rounded-lg border border-teal-600/30 bg-teal-500/10 px-2.5 py-1 font-medium text-[var(--accent)] hover:bg-teal-500/15">Example flow <Icon name="arrow" size={12} /></Link>
               </div>
             </div>
           )}
@@ -691,6 +704,7 @@ export default function AssistantWorkspace({
                     </button>
                   ))}
                 </div>
+                {protectedMode && <div className="mt-5 w-full max-w-2xl"><PrivacyFlowPreview /></div>}
               </div>
             ) : (
               <div className="w-full space-y-7 py-4" aria-live="polite">
@@ -701,8 +715,8 @@ export default function AssistantWorkspace({
                       key={i}
                       ref={i === turns.length - 1 ? latestTurnRef : undefined}
                     >
-                      <div className="mb-6 flex justify-end">
-                        <div className="max-w-[90%] whitespace-pre-wrap break-words [overflow-wrap:anywhere] rounded-2xl rounded-br-md border border-[var(--border-subtle)] bg-[var(--surface-sunken)] px-5 py-3 text-sm leading-7">
+                      <div className={`${protectedMode ? "mb-4" : "mb-6"} flex justify-end`}>
+                        <div className={`max-w-[90%] whitespace-pre-wrap break-words [overflow-wrap:anywhere] rounded-2xl rounded-br-md border border-[var(--border-subtle)] bg-[var(--surface-sunken)] px-5 py-3 text-sm ${protectedMode ? "leading-6" : "leading-7"}`}>
                           {turn.question}
                         </div>
                       </div>
@@ -855,8 +869,8 @@ export default function AssistantWorkspace({
                                     <span className="font-medium text-[var(--accent)]">Masked text preview</span>
                                     <Link href="/privacy/example"
                                       onClick={() => setFlowReplay({ trace: turn.journey!, archivedUntil: turn.replayExpiresAt })}
-                                      className="shrink-0 rounded-md px-2 py-1 font-medium text-[var(--accent)] hover:bg-[var(--surface-sunken)]">
-                                      View flow ↗
+                                      className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-teal-600/30 bg-teal-500/10 px-3 py-1.5 font-medium text-[var(--accent)] hover:bg-teal-500/15">
+                                      View flow <Icon name="arrow" size={12} />
                                     </Link>
                                   </div>
                                   <p className="line-clamp-3 whitespace-pre-wrap break-words text-xs leading-6 text-[var(--text-secondary)] [overflow-wrap:anywhere]">{turn.journey.masked_input}</p>

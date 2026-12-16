@@ -72,6 +72,39 @@ function show(value: unknown): string {
   if (typeof value === "string") return value;
   return JSON.stringify(value, null, 2) ?? "No result recorded";
 }
+function pythonValue(value: unknown): string {
+  if (value === null || value === undefined) return "None";
+  if (typeof value === "boolean") return value ? "True" : "False";
+  if (Array.isArray(value)) return `[${value.map(pythonValue).join(", ")}]`;
+  if (typeof value === "object") return `{${Object.entries(value).map(([key, entry]) => `${JSON.stringify(key)}: ${pythonValue(entry)}`).join(", ")}}`;
+  return JSON.stringify(value);
+}
+function readableCall(name: string, values: Record<string, unknown>) {
+  const args = Object.entries(values).map(([key, value]) => `  ${key}=${pythonValue(value)}`);
+  return args.length ? `${name}(\n${args.join(",\n")}\n)` : `${name}()`;
+}
+export function PrivacyFlowPreview() {
+  const frames = [
+    { title: "Your message", text: example.input },
+    { title: "Qwen masks", text: example.masked_input },
+    { title: "LLM requests", text: readableCall(example.tool_calls[0].tool, example.tool_calls[0].arguments) },
+    { title: "Python calls", text: readableCall(example.tool_calls[0].tool, example.tool_calls[0].resolved_arguments) },
+    { title: "Your answer", text: example.answer },
+  ];
+  const [frame, setFrame] = useState(0);
+  useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const timer = setInterval(() => setFrame((value) => (value + 1) % 5), 3500);
+    return () => clearInterval(timer);
+  }, []);
+  return <div aria-label="Animated synthetic privacy example" className="w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-3 text-left">
+    <p className="mb-2 text-[10px] text-[var(--text-muted)]">Synthetic example · no API calls</p>
+    <div className="grid grid-cols-[105px_minmax(0,1fr)] items-stretch gap-3 sm:grid-cols-[135px_minmax(0,1fr)]">
+      <div className="space-y-1">{frames.map((item, index) => <div key={item.title} className={`flex items-center gap-2 rounded-md px-2 py-0.5 text-[10px] leading-4 transition-colors ${frame === index ? "bg-teal-500/10 font-medium text-[var(--accent)]" : "text-[var(--text-muted)]"}`}><span className="tabular-nums">{index + 1}</span>{item.title}</div>)}</div>
+      <div aria-live="off" className="min-w-0 rounded-xl bg-[var(--surface-sunken)] px-3 py-2"><p className="mb-1.5 text-[11px] font-medium text-[var(--accent)]">{frames[frame].title}</p><pre key={frame} className="max-h-24 overflow-y-auto whitespace-pre-wrap break-words font-mono text-[10px] leading-5 [overflow-wrap:anywhere] motion-safe:animate-[privacy-reveal_.3s_ease-out]">{frames[frame].text}</pre></div>
+    </div>
+  </div>;
+}
 function toolName(name: string) {
   const names: Record<string, string> = {
     validate_contact: "Check email format",
@@ -183,8 +216,11 @@ export default function PrivacyJourney({ trace, archivedUntil, loop = false }: {
           <div key={active.id} className="mt-4 min-h-0 min-w-0 flex-1 overflow-y-auto motion-safe:animate-[privacy-reveal_.25s_ease-out]">
             {active.kind === "text" && <p className="whitespace-pre-wrap break-words text-sm leading-7 [overflow-wrap:anywhere]">{show(active.value)}</p>}
             {active.kind === "mapping" && (hasAliases ? <Fields value={data.mapping} /> : <p className="text-sm">No label pairs were recorded.</p>)}
-            {active.kind === "request" && active.tool && <div className="space-y-3"><p className="text-sm font-medium">{toolName(active.tool.tool)}</p><Fields value={active.tool.arguments} /></div>}
-            {active.kind === "execution" && active.tool && <div><h3 className="mb-2 text-xs font-semibold">Values used by Python · {toolName(active.tool.tool)}</h3><Fields value={active.tool.resolved_arguments} /></div>}
+            {(active.kind === "request" || active.kind === "execution") && active.tool && <div>
+              <h3 className="mb-2 text-xs font-semibold">{toolName(active.tool.tool)} · {active.kind === "request" ? "labels from the LLM" : "original values used by Python"}</h3>
+              <pre className="whitespace-pre-wrap break-words rounded-lg bg-[var(--surface-card)] p-3 font-mono text-xs leading-7 [overflow-wrap:anywhere]">{readableCall(active.tool.tool, active.kind === "request" ? active.tool.arguments : active.tool.resolved_arguments)}</pre>
+              <p className="mt-2 text-[10px] leading-5 text-[var(--text-muted)]">Readable Python notation. The actual LLM request is structured JSON under Technical details.</p>
+            </div>}
             {active.kind === "result" && active.tool && <div><h3 className="mb-2 text-xs font-semibold">{toolName(active.tool.tool)} · result for the LLM</h3><Fields value={active.tool.masked_result} /></div>}
             {active.technical !== undefined && <details className="mt-4 text-[11px] text-[var(--text-muted)]">
               <summary className="cursor-pointer">Technical details</summary>

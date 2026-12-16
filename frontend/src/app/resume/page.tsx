@@ -1,7 +1,9 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import AppShell from "@/components/AppShell";
+import AvailableTools from "@/components/AvailableTools";
+import { useConfirmDialog } from "@/components/ConfirmDialog";
 import {
   Notice,
   ModelBadge,
@@ -13,6 +15,8 @@ import {
 } from "@/components/WorkspaceUI";
 import { api, ActiveResume, ResumeVersion, AgentAnswer } from "@/lib/api";
 export default function ResumePage() {
+  const { confirm, confirmationDialog } = useConfirmDialog();
+  const questionRef = useRef<HTMLTextAreaElement>(null);
   const [active, setActive] = useState<ActiveResume | null>(null),
     [versions, setVersions] = useState<ResumeVersion[]>([]),
     [text, setText] = useState(""),
@@ -75,6 +79,7 @@ export default function ResumePage() {
   }
   return (
     <AppShell>
+      {confirmationDialog}
       <div className="flex shrink-0 flex-wrap justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold">Resume workspace</h1>
@@ -82,7 +87,10 @@ export default function ResumePage() {
             Upload or edit your resume. Review suggestions before using them.
           </p>
         </div>
-        <ModelBadge />
+        <div className="flex items-center gap-1 self-start">
+          <ModelBadge />
+          <AvailableTools workspace="resume" disabled={busy} onUseExample={(text) => { setQuestion(text); questionRef.current?.focus(); }} />
+        </div>
       </div>
       {message && (
         <div className="max-h-24 shrink-0 overflow-y-auto">
@@ -196,6 +204,7 @@ export default function ResumePage() {
             <div className="min-h-0 flex-1 overflow-y-auto pr-1">
               <form onSubmit={ask} className="space-y-3">
                 <textarea
+                  ref={questionRef}
                   className={input}
                   aria-label="Resume instructions"
                   rows={4}
@@ -256,8 +265,8 @@ export default function ResumePage() {
                       <button
                         disabled={busy || v.is_active}
                         className={secondary}
-                        onClick={() => {
-                          if (window.confirm(`Delete version ${v.label}?`))
+                        onClick={async () => {
+                          if (await confirm({ title: "Delete resume version?", item: v.label, description: "This saved version will be removed. Your active resume is kept.", confirmLabel: "Delete version" }))
                             action(
                               () => api.deleteResumeVersion(v.id),
                               "Version removed.",

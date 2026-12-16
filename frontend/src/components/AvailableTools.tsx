@@ -1,0 +1,104 @@
+"use client";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import Link from "next/link";
+import { request } from "@/lib/api";
+import { getSessionSnapshot, getServerSessionSnapshot, subscribeSession } from "@/lib/session";
+
+type Workspace = "assistant" | "resume" | "privacy";
+interface Tool { name: string; description: string; service: string; requires_approval: boolean }
+interface Catalogue { workspace: Workspace; tools: Tool[] }
+interface Hint { title: string; detail: string; example: string; privateExample?: string }
+interface Props { workspace: Workspace; onUseExample: (text: string) => void; disabled?: boolean }
+
+const hints: Record<string, Hint> = {
+  validate_contact: { title: "Check email format", detail: "Check syntax; this does not verify a mailbox exists.", example: "Check the email format of alex@example.com." },
+  search_jobs: { title: "Find jobs", detail: "Search the app’s cached job feed.", example: "Find remote Python jobs and compare the requirements." },
+  get_job: { title: "Read job details", detail: "Inspect a job returned by search.", example: "Find Python roles, then read the details of the first result." },
+  search_documents: { title: "Ask your documents", detail: "Find relevant passages and cite their sources.", example: "Summarize my document collection and cite the supporting passages." },
+  get_resume: { title: "Review your active resume", detail: "Use your actual experience for feedback and tailored drafts.", example: "Review my active resume and suggest specific improvements." },
+  application_summary: { title: "Application progress", detail: "Summarize your tracked application funnel.", example: "Summarize my application funnel and suggest a next step." },
+  read_memory: { title: "Saved preferences", detail: "Read notes and preferences you explicitly saved.", example: "What preferences have I saved in my workspace?" },
+  drive_files: { title: "Find Drive files", detail: "List files shared with this application.", example: "List the Google Drive files available to this app." },
+  google_read_document: { title: "Read a Google Doc", detail: "Read and summarize a selected document.", example: "Find a shared Google Doc and summarize its main points." },
+  google_sheet_info: { title: "Spreadsheet structure", detail: "Inspect spreadsheet titles and tab names.", example: "Find a shared spreadsheet and list its tabs." },
+  google_read_sheet: { title: "Read Sheet data", detail: "Read a small, selected spreadsheet range.", example: "Inspect a shared spreadsheet’s tabs, then summarize a small relevant range." },
+  contacts_search: { title: "Find a contact", detail: "Look up actual connected Google Contacts.", example: "Find my Google contact named Alex." },
+  calendar_events: { title: "Upcoming events", detail: "Read events in your PersonalPilot calendar.", example: "Show upcoming events in my PersonalPilot calendar." },
+  github_repositories: { title: "List repositories", detail: "See the repositories you enabled for the assistant.", example: "List the GitHub repositories I enabled." },
+  github_read_file: { title: "Explain project code", detail: "Read files and folders in an enabled repository.", example: "List my enabled repositories and explain the structure of one." },
+  github_search_code: { title: "Search repository code", detail: "Find relevant code in an enabled repository.", example: "Find where login is handled in one of my enabled repositories." },
+  github_build_status: { title: "Build status and previews", detail: "Check builds and available deployment links.", example: "Show the latest build status and verified deployment links for my enabled repositories." },
+  propose_gmail_send: { title: "Draft an email", detail: "Prepare emails for chosen recipients; sending needs approval.", example: "Draft an introduction email to alex@example.com. Show a proposal for approval before sending." },
+  propose_docs_edit: { title: "Edit a Google Doc", detail: "Propose an append or replacement for review.", example: "Propose appending a short summary to a Google Doc I select. Show the change before editing.", privateExample: "Using the reviewed document content I provide, propose an edit to a Google Doc I select. Show it for approval." },
+  propose_sheets_edit: { title: "Update Sheet values", detail: "Propose values for an exact range before applying them.", example: "Prepare an update to a spreadsheet range I choose and show the proposed values for approval." },
+  propose_calendar_create: { title: "Create an event", detail: "Propose a PersonalPilot calendar event without invitations.", example: "Help me prepare a PersonalPilot calendar event. Ask for the date and time, then show it for approval." },
+  propose_calendar_update: { title: "Update an event", detail: "Propose changes to an existing PersonalPilot event.", example: "Help me reschedule an existing PersonalPilot calendar event and show the change for approval." },
+  propose_github_edit: { title: "Propose a code edit", detail: "Review a diff before creating a branch and draft pull request.", example: "Read a README in an enabled repository and propose a clearer introduction as a draft pull request.", privateExample: "Using reviewed repository content I provide, propose a README edit for approval as a draft pull request." },
+  propose_github_rename: { title: "Rename a repository", detail: "Requires repository admin rights and your approval.", example: "Prepare a repository rename after I supply its current and new name. Show it for approval." },
+};
+const services: Record<string, string> = { workspace: "Workspace", drive: "Google Drive · Docs · Sheets", contacts: "Google Contacts", calendar: "Google Calendar", gmail_send: "Gmail", github: "GitHub" };
+
+function ToolMenu({ workspace, onUseExample, disabled }: Props) {
+  const [data, setData] = useState<Catalogue | null>(null), [loading, setLoading] = useState(false), [error, setError] = useState("");
+  const menu = useRef<HTMLDetailsElement>(null), pending = useRef<AbortController | null>(null);
+  useEffect(() => {
+    const outside = (event: PointerEvent) => { if (menu.current && !menu.current.contains(event.target as Node)) menu.current.open = false; };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && menu.current?.open) { menu.current.open = false; menu.current.querySelector("summary")?.focus(); }
+    };
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", escape);
+    return () => { pending.current?.abort(); document.removeEventListener("pointerdown", outside); document.removeEventListener("keydown", escape); };
+  }, []);
+  async function load() {
+    pending.current?.abort();
+    const controller = new AbortController();
+    pending.current = controller;
+    setLoading(true); setError("");
+    try {
+      const result = await request<Catalogue>(`/agents/tools?workspace=${workspace}`, { signal: controller.signal });
+      if (!controller.signal.aborted) setData(result);
+    } catch (err) {
+      if (!controller.signal.aborted) setError((err as Error).message);
+    } finally { if (!controller.signal.aborted) setLoading(false); }
+  }
+  const groups = new Map<string, Tool[]>();
+  for (const tool of data?.tools || []) groups.set(tool.service, [...(groups.get(tool.service) || []), tool]);
+  return (
+    <details ref={menu} className="relative shrink-0" onToggle={(event) => { if (event.currentTarget.open) void load(); }}>
+      <summary aria-label="Available tools" title="See what you can ask in this workspace" className="flex cursor-pointer list-none items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[11px] text-[var(--text-secondary)] hover:bg-[var(--surface-sunken)]">
+        Tools {data && <span className="text-[var(--text-muted)]">{data.tools.length}</span>} <span aria-hidden>⌄</span>
+      </summary>
+      <div className="absolute right-0 top-full z-40 mt-2 flex max-h-[min(70dvh,520px)] w-[23rem] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] shadow-xl">
+        <div className="flex shrink-0 items-start justify-between gap-3 px-4 pb-2 pt-4">
+          <div><h2 className="text-sm font-semibold">Available tools</h2><p className="mt-1 text-[11px] leading-5 text-[var(--text-muted)]">Choose an example to fill your message. Nothing is sent.</p></div>
+          <button type="button" disabled={loading} onClick={() => void load()} aria-label="Refresh available tools" className="rounded-lg px-2 py-1 text-sm text-[var(--accent)] disabled:opacity-40">↻</button>
+        </div>
+        <div className="min-h-0 overflow-y-auto px-2 pb-2">
+          {loading ? <p role="status" className="p-3 text-xs text-[var(--text-muted)]">Checking this workspace’s tools…</p> : error ? <p role="alert" className="p-3 text-xs text-amber-600 dark:text-amber-400">{error}</p> : [...groups].map(([service, tools]) => (
+            <section key={service} aria-label={services[service] || service}>
+              <h3 className="px-2 pb-1 pt-3 text-[10px] font-medium uppercase tracking-wide text-[var(--text-muted)]">{services[service] || service}</h3>
+              {tools.map((tool) => {
+                const hint = hints[tool.name];
+                return <button type="button" key={tool.name} disabled={disabled || !hint} title={hint ? "Use an example in your message" : tool.description}
+                  onClick={() => { if (!hint) return; if (menu.current) menu.current.open = false; onUseExample(workspace === "privacy" && hint.privateExample ? hint.privateExample : hint.example); }}
+                  className="block w-full rounded-xl px-2 py-2.5 text-left hover:bg-[var(--surface-sunken)] disabled:cursor-default disabled:opacity-60">
+                  <span className="flex items-center justify-between gap-2 text-xs font-medium"><span>{hint?.title || tool.name.replace(/_/g, " ")}</span>{tool.requires_approval && <span className="shrink-0 rounded-full bg-amber-500/10 px-1.5 py-0.5 text-[9px] font-normal text-amber-700 dark:text-amber-300">Approval</span>}</span>
+                  <span className="mt-1 block text-[11px] leading-5 text-[var(--text-secondary)]">{hint?.detail || tool.description}</span>
+                </button>;
+              })}
+            </section>
+          ))}
+        </div>
+        <div className="shrink-0 border-t border-[var(--border-subtle)] px-4 py-3 text-[10px] leading-5 text-[var(--text-muted)]">
+          {workspace === "privacy" ? "Use reviewed collections for private context. Live external reads and saved memory stay in Assistant." : workspace === "resume" ? "Start with an active resume. Ask for feedback or a tailored draft; new drafts stay inactive until you activate them." : "Connected-service permissions apply. Sending or changing external data always needs your approval."}
+          {workspace !== "resume" && <Link href="/settings" className="mt-1 block text-[var(--accent)] hover:underline">Manage connections ↗</Link>}
+        </div>
+      </div>
+    </details>
+  );
+}
+export default function AvailableTools(props: Props) {
+  const userId = useSyncExternalStore(subscribeSession, getSessionSnapshot, getServerSessionSnapshot).user?.id;
+  return userId ? <ToolMenu key={`${userId}:${props.workspace}`} {...props} /> : null;
+}

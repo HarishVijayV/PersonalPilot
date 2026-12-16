@@ -1,6 +1,7 @@
 import json
 import time
 from datetime import datetime, timedelta, timezone
+from typing import Literal
 from sqlalchemy import update
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -14,7 +15,13 @@ from app.models import ResumeVersion
 from app.services import llm
 from app.services.privacy import AliasRegistry
 from app.services.collections import document_scope
-from app.services.connector_tools import available_tools, connector_names, run_connector
+from app.services.connector_tools import (
+    READ_TOOLS,
+    WRITE_TOOLS,
+    available_tools,
+    connector_names,
+    run_connector,
+)
 from app.core.crypto import decrypt, encrypt
 from app.services.tools import TOOL_SCHEMAS, known_names, run_tool
 from app.core.usage import reserve
@@ -41,6 +48,36 @@ AGENTS = {
 @router.get("/agents")
 def agents(_=Depends(get_current_claims)):
     return AGENTS
+
+
+def planner_functions(db, user_id, agent, protected):
+    external = available_tools(db, user_id, protected) if agent == "assistant" else []
+    allowed = AGENTS[agent]["tools"] + [tool["name"] for tool in external]
+    if protected:
+        allowed = [name for name in allowed if name != "read_memory"]
+    return [tool for tool in TOOL_SCHEMAS + external if tool["name"] in allowed]
+
+
+@router.get("/agents/tools")
+def workspace_tools(
+    workspace: Literal["assistant", "resume", "privacy"] = "assistant",
+    claims=Depends(get_current_claims),
+    db: Session = Depends(get_db),
+):
+    agent = "resume_tailor" if workspace == "resume" else "assistant"
+    services = {tool["name"]: service for service, tool in READ_TOOLS + WRITE_TOOLS}
+    return {
+        "workspace": workspace,
+        "tools": [
+            {
+                "name": tool["name"],
+                "description": tool["description"],
+                "service": services.get(tool["name"], "workspace"),
+                "requires_approval": tool["name"].startswith("propose_"),
+            }
+            for tool in planner_functions(db, claims["sub"], agent, workspace == "privacy")
+        ],
+    }
 
 
 class Ask(BaseModel):
@@ -264,19 +301,9 @@ async def ask(
             if payload.mask_pii
             else payload.message
         )
-    external = (
-        available_tools(db, claims["sub"], payload.mask_pii)
-        if agent == "assistant"
-        else []
-    )
-    allowed = AGENTS[agent]["tools"] + [tool["name"] for tool in external]
-    if payload.mask_pii:
-        allowed = [name for name in allowed if name != "read_memory"]
-    schemas = [
-        {"type": "function", "function": s}
-        for s in TOOL_SCHEMAS + external
-        if s["name"] in allowed
-    ]
+    functions = planner_functions(db, claims["sub"], agent, payload.mask_pii)
+    allowed = [tool["name"] for tool in functions]
+    schemas = [{"type": "function", "function": tool} for tool in functions]
     instructions = (
         (
             "You are a resume editor working only on the user's resume. For a greeting, ask what resume change they want. "

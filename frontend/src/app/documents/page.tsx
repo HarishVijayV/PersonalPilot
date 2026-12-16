@@ -4,6 +4,7 @@ import Link from "next/link";
 import AppShell from "@/components/AppShell";
 import Icon from "@/components/Icon";
 import DocumentReview from "@/components/DocumentReview";
+import { useConfirmDialog } from "@/components/ConfirmDialog";
 import {
   FilePicker,
   Notice,
@@ -34,6 +35,7 @@ interface Drive {
   picker_available: boolean;
 }
 export default function DocumentsPage() {
+  const { confirm, confirmationDialog } = useConfirmDialog();
   const [collections, setCollections] = useState<Collection[]>([]),
     [docs, setDocs] = useState<Doc[]>([]);
   const [current, setCurrent] = useState<string | null>(null),
@@ -121,6 +123,7 @@ export default function DocumentsPage() {
   }
   return (
     <AppShell>
+      {confirmationDialog}
       <div className="mb-7 flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold">Documents</h1>
@@ -404,9 +407,9 @@ export default function DocumentsPage() {
                         )}
                         <button
                           className="mt-2 p-2 text-xs text-red-500"
-                          onClick={() => {
+                          onClick={async () => {
                             if (
-                              window.confirm(`Delete ${doc.title} permanently?`)
+                              await confirm({ title: "Delete this file?", item: doc.title, description: "The file will be removed from your workspace and document search. This can’t be undone.", confirmLabel: "Delete file" })
                             )
                               void action(
                                 () =>
@@ -498,11 +501,9 @@ export default function DocumentsPage() {
                   </button>
                   <button
                     className={secondary}
-                    onClick={() => {
+                    onClick={async () => {
                       if (
-                        window.confirm(
-                          "Remove collection? Your files will be kept.",
-                        )
+                        await confirm({ title: "Remove collection?", item: collection.name, description: "The collection will be removed. Your files will be kept.", confirmLabel: "Remove collection" })
                       )
                         void action(async () => {
                           await request(`/collections/${collection.id}`, {
