@@ -57,73 +57,42 @@ const example: WorkflowTrace = {
   model: "Selected reasoning model",
   trace_id: "illustration",
 };
-const nodes = [
-  { name: "Your input", detail: "Original text", x: 12, y: 18, icon: "📄" },
-  {
-    name: "Fine-tuned Qwen",
-    detail: "Qwen3.5-4B masker",
-    x: 37,
-    y: 18,
-    icon: "🔒",
-  },
-  {
-    name: "Masked output",
-    detail: "Exact source check",
-    x: 62,
-    y: 18,
-    icon: "▤",
-  },
-  {
-    name: "Reasoning LLM",
-    detail: "Reviewed masked input",
-    x: 87,
-    y: 18,
-    icon: "✦",
-  },
-  {
-    name: "LLM response",
-    detail: "Alias-only reply / call",
-    x: 87,
-    y: 82,
-    icon: "↩",
-  },
-  {
-    name: "Trusted Python",
-    detail: "Validate & remap",
-    x: 62,
-    y: 82,
-    icon: "🐍",
-  },
-  {
-    name: "Approved function",
-    detail: "validate_contact · syntax check only",
-    x: 37,
-    y: 82,
-    icon: "🛠",
-  },
-  {
-    name: "Your result",
-    detail: "Restored for you · nothing sent",
-    x: 12,
-    y: 82,
-    icon: "✓",
-  },
-];
-function show(value: unknown): string {
-  return typeof value === "string" ? value : JSON.stringify(value, null, 2);
+type ToolCall = WorkflowTrace["tool_calls"][number];
+interface Stage {
+  id: string;
+  title: string;
+  summary: string;
+  kind: "text" | "mapping" | "request" | "execution" | "result";
+  value?: unknown;
+  tool?: ToolCall;
+  technical?: unknown;
 }
-function FlowNode({ node, active, last = false }: {
-  node: typeof nodes[number]; active: boolean; last?: boolean;
-}) {
+function show(value: unknown): string {
+  if (typeof value === "boolean") return value ? "Yes" : "No";
+  if (typeof value === "string") return value;
+  return JSON.stringify(value, null, 2) ?? "No result recorded";
+}
+function toolName(name: string) {
+  const names: Record<string, string> = {
+    validate_contact: "Check email format",
+    build_contact_card: "Prepare a contact card",
+  };
+  return names[name] || name.replace(/_/g, " ").replace(/^\w/, (letter) => letter.toUpperCase());
+}
+function Fields({ value }: { value: unknown }) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return <p className="whitespace-pre-wrap break-words text-sm leading-7 [overflow-wrap:anywhere]">{show(value)}</p>;
+  }
+  const labels: Record<string, string> = { format_valid: "Valid email format", check: "What was checked" };
   return (
-    <div aria-current={active ? "step" : undefined} className={`min-w-0 rounded-xl border p-3 transition-colors duration-500 ${active ? "border-teal-600 bg-teal-500/10" : "border-[var(--border-subtle)] bg-[var(--surface-card)]"}`}>
-          <div className="flex items-center justify-between gap-2">
-            <span aria-hidden className="text-base">{node.icon}</span>
-            <span aria-hidden className="text-xs text-[var(--text-muted)]">{last ? "✓" : "→"}</span>
-          </div>
-          <h3 className="mt-2 text-xs font-semibold leading-5 sm:text-[13px]">{node.name}</h3>
-          <p className="mt-1 break-words text-[11px] leading-5 text-[var(--text-secondary)]">{node.detail}</p>
-    </div>
+    <dl className="divide-y divide-[var(--border-subtle)] text-xs leading-6">
+      {Object.entries(value).map(([key, field]) => (
+        <div key={key} className="grid min-w-0 grid-cols-[minmax(100px,.5fr)_minmax(0,1fr)] gap-x-3 py-2">
+          <dt className="break-words font-medium text-[var(--text-muted)] [overflow-wrap:anywhere]">{key.startsWith("[") ? key : labels[key] || key.replace(/_/g, " ")}</dt>
+          <dd className="whitespace-pre-wrap break-words text-[var(--text-primary)] [overflow-wrap:anywhere]">{key === "check" && field === "syntax_only_not_mailbox_verification" ? "Email syntax only; mailbox existence was not checked." : show(field)}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 export default function PrivacyJourney({ trace, archivedUntil, loop = false }: {
@@ -132,221 +101,105 @@ export default function PrivacyJourney({ trace, archivedUntil, loop = false }: {
   loop?: boolean;
 }) {
   const data = trace || example;
-  const activeNodes = nodes.map((node, index) =>
-    index === 6
-      ? { ...node, name: data.tool_calls.length ? node.name : "No tool call", detail: data.tool_calls[0]?.tool || "No tool needed" }
-      : index === 7
-        ? { ...node, detail: "Restored for you" }
-        : node,
-  );
-  const tool = data.tool_calls[0];
-  const mappingText = Object.entries(data.mapping)
-    .map(([label, value]) => `${label} ↔ ${value}`)
-    .join("\n");
-  const stages = [
+  const hasAliases = Object.keys(data.mapping).length > 0;
+  const stages: Stage[] = [
     {
-      node: 0,
-      x: 12,
-      title: "Start with your original text inside the trusted application.",
-      label: "Original input",
-      value: data.input,
+      id: "input", title: "Your message", kind: "text", value: data.input,
+      summary: "Your original text enters the trusted application. It has not been sent to the reasoning LLM.",
     },
     {
-      node: 1,
-      x: 37,
-      title:
-        "Your fine-tuned Qwen model proposes typed labels for sensitive fields.",
-      label: "Qwen masks the text",
-      value: data.candidate,
+      id: "mask", title: "Qwen masks the message", kind: "text", value: data.masked_input,
+      summary: data.user_corrected
+        ? "You corrected Qwen’s proposal. Python checked it against the exact source before sending this reviewed version to the LLM."
+        : "Fine-tuned Qwen3.5-4B proposes labels. Python checks exact source alignment, then you review the masking. Only the reviewed masked text goes to the LLM.",
+      technical: { qwen_proposal: data.candidate, reviewed_masked_text: data.masked_input, user_corrected: Boolean(data.user_corrected) },
     },
     {
-      node: 2,
-      x: 62,
-      title: data.user_corrected
-        ? "The user corrected the proposal; Python validated it against the exact source before reasoning."
-        : "Python validates the proposal against the exact original text. A rewrite blocks the workflow.",
-      label: "Source-aligned masked text",
-      value: data.masked_input,
-    },
-    {
-      node: 8,
-      x: 37,
-      title: archivedUntil
-        ? "This encrypted archive preserves the original pairs for viewing. It cannot authorize a new tool call. The live preview had a separate 20-minute execution window."
-        : "Branch: Python keeps label ↔ original pairs in an encrypted live preview for 20 minutes. Completed demos can separately be saved for 30 days. The map is never sent to the reasoning LLM.",
-      label: "Save private mapping",
-      value: mappingText || "No aliases in this reviewed input.",
-    },
-    {
-      node: 3,
-      x: 87,
-      title:
-        "Only the reviewed masked text goes to the selected reasoning LLM.",
-      label: "Masked text → LLM",
-      value: data.masked_input,
-    },
-    ...(tool
-      ? [
-          {
-            node: 4,
-            x: 87,
-            title:
-              "The LLM requests a permitted function using the masked context. Python validates its schema and permissions.",
-            label: "Alias-only tool request",
-            value: { function: tool.tool, arguments: tool.arguments },
-          },
-          {
-            node: 5,
-            x: 62,
-            title:
-              "Python checks the function and argument types, then uses the private map to restore only the approved tool arguments.",
-            label: "Validate & remap arguments",
-            value: tool.resolved_arguments,
-          },
-          {
-            node: 6,
-            x: 37,
-            title:
-              "Python runs the permitted function with approved arguments. External writes stop at a review proposal.",
-            label: "Run approved function",
-            value: tool.resolved_arguments,
-          },
-          {
-            node: 3,
-            x: 87,
-            title:
-              "The tool result is returned to the LLM with private values represented by aliases again.",
-            label: "Re-masked result → LLM",
-            value: tool.masked_result,
-          },
-        ]
-      : []),
-    {
-      node: 4,
-      x: 87,
-      title:
-        "The LLM returns its final answer with the same labels still in place.",
-      label: "Masked final answer",
-      value: data.masked_answer,
-    },
-    {
-      node: 5,
-      x: 62,
-      title:
-        "Python rejects unknown labels and restores approved labels using this request’s private mapping.",
-      label: "Remap final answer",
-      value: data.answer,
-    },
-    {
-      node: 7,
-      x: 12,
-      title:
-        "You see the restored result. Raw values were resolved in Python, not disclosed through the mapping to the LLM.",
-      label: "Your restored result",
-      value: data.answer,
+      id: "mapping", title: "Python saves a private map", kind: "mapping", value: data.mapping,
+      summary: archivedUntil
+        ? `These pairs are in your encrypted, read-only archive until ${new Date(archivedUntil).toLocaleDateString()}. They cannot authorize new actions. The live execution window was 20 minutes.`
+        : "Before reasoning, Python saves encrypted label-to-original pairs for this user and run. Live execution access lasts 20 minutes; completed demos can be saved for 30 days. The map is never sent to the LLM.",
     },
   ];
-  const [step, setStep] = useState(0),
-    [playing, setPlaying] = useState(true);
+  data.tool_calls.forEach((tool, index) => {
+    const suffix = data.tool_calls.length > 1 ? ` ${index + 1}` : "";
+    stages.push(
+      {
+        id: `request-${index}`, title: `LLM requests a tool${suffix}`, kind: "request", tool,
+        summary: `The LLM requests “${toolName(tool.tool)}” using labels. It does not need the original private values to choose this tool.`,
+        technical: { function: tool.tool, arguments: tool.arguments },
+      },
+      {
+        id: `execution-${index}`, title: `Python remaps tool arguments${suffix}`, kind: "execution", tool,
+        summary: "Python validates the tool, permissions and argument types, then restores only the values needed for this call. The reasoning LLM does not receive these originals. External writes require approval.",
+        technical: tool,
+      },
+      {
+        id: `result-${index}`, title: `Tool result stays masked${suffix}`, kind: "result", tool,
+        summary: `Python runs “${toolName(tool.tool)}” with the restored arguments. Before the result returns to the LLM, private values are represented by labels again.${tool.tool === "validate_contact" ? " A format check does not verify mailbox existence." : ""}`,
+        technical: tool.masked_result,
+      },
+    );
+  });
+  stages.push(
+    {
+      id: "reply", title: hasAliases ? "LLM replies with labels" : "LLM reply", kind: "text", value: data.masked_answer,
+      summary: hasAliases ? "The LLM’s final reply still uses the same labels. This is the response before Python restores your private values." : "No aliases were recorded for this reviewed request. This is the reply returned by the reasoning LLM.",
+    },
+    {
+      id: "restore", title: hasAliases ? "Python restores your answer" : "Your answer", kind: "text", value: data.answer,
+      summary: hasAliases ? "Python checks the labels against this run’s private map and restores approved values for you. Unknown labels are rejected rather than guessed." : "There were no recorded labels to restore, so the answer is returned unchanged.",
+    },
+  );
+  const [step, setStep] = useState(0), [playing, setPlaying] = useState(!trace);
+  const finished = step >= stages.length - 1;
   useEffect(() => {
-    if (
-      !playing ||
-      (step === stages.length - 1 && !loop) ||
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    )
-      return;
-    const timer = setTimeout(() => setStep((value) => (value + 1) % stages.length), 2800);
+    if (!playing || (finished && !loop) || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const timer = setTimeout(() => setStep((value) => (value + 1) % stages.length), 4500);
     return () => clearTimeout(timer);
-  }, [playing, step, stages.length, loop]);
-  const active = stages[step],
-    finished = step === stages.length - 1;
+  }, [playing, step, stages.length, loop, finished]);
+  const active = stages[Math.min(step, stages.length - 1)];
+  function goTo(index: number) { setPlaying(false); setStep(index); }
   return (
     <div data-privacy-journey>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3 text-xs">
-        <span className="rounded-full bg-teal-500/10 px-3 py-1.5 font-medium">
-          {archivedUntil
-            ? "Saved replay · read-only"
-            : trace
-            ? "Replay · completed real request"
-            : "Illustration · synthetic example"}
-        </span>
-        <span className="tabular-nums text-[var(--text-secondary)]">
-          {step + 1} / {stages.length}
-        </span>
+        <span className="rounded-full bg-teal-500/10 px-3 py-1.5 font-medium">{archivedUntil ? "Saved replay · read-only" : trace ? "Completed run · read-only" : "Synthetic example"}</span>
+        <span className="tabular-nums text-[var(--text-muted)]">Step {step + 1} of {stages.length}</span>
       </div>
-      <div className="grid min-w-0 gap-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-3 sm:p-4 lg:grid-cols-[1.15fr_1fr]">
-        <div className="min-w-0">
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {activeNodes.slice(0, 4).map((node, i) => <FlowNode key={node.name} node={node} active={active.node === i} />)}
-        </div>
-        <div
-          title="Python saves encrypted label-to-original pairs before the reasoning LLM call. The map stays private."
-          className={`my-3 rounded-xl border px-3 py-2.5 text-xs transition-colors ${active.node === 8 ? "border-amber-600 bg-amber-500/10" : "border-amber-700/25 bg-[var(--surface-page)]"}`}
-        >
-          <p className="font-medium">
-            ↳ Private mapping · Python only
-          </p>
-          <p className="mt-1 text-[11px] leading-5 text-[var(--text-secondary)]">
-            {archivedUntil
-              ? `Encrypted archive · viewing only · expires ${new Date(archivedUntil).toLocaleDateString()}`
-              : "Encrypted · per run"}
-            {" · never sent to the reasoning LLM"}
-          </p>
-        </div>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {activeNodes.slice(4).map((node, offset) => <FlowNode key={node.name} node={node} active={active.node === offset + 4} last={offset === 3} />)}
-        </div>
-        </div>
-        <div
-          className="flex min-w-0 flex-col rounded-xl bg-[var(--surface-sunken)] p-4 sm:p-5"
-          aria-live="off"
-          aria-atomic="true"
-        >
-          <p className="flex items-center gap-2 text-sm font-semibold text-[var(--accent)]">
-            <span className="h-1.5 w-1.5 rounded-full bg-current" />
-            {active.label}
-          </p>
-          <pre key={step} className="mt-4 min-h-32 max-h-80 flex-1 overflow-y-auto whitespace-pre-wrap break-words font-mono text-xs leading-7 [overflow-wrap:anywhere] sm:text-[13px] motion-safe:animate-[privacy-reveal_.4s_ease-out]">
-            {show(active.value)}
-          </pre>
-          <p className="mt-4 border-t border-[var(--border-subtle)] pt-3 text-xs leading-6 text-[var(--text-secondary)]">
-            {active.title}
-          </p>
-        </div>
+      <div className="grid min-w-0 gap-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-3 sm:p-4 lg:grid-cols-[minmax(220px,.85fr)_minmax(0,1.35fr)]">
+        <nav aria-label="Privacy flow steps" className="grid min-w-0 content-start gap-1 lg:max-h-[390px] lg:overflow-y-auto">
+          {stages.map((stage, index) => (
+            <button key={stage.id} type="button" aria-current={step === index ? "step" : undefined}
+              onClick={() => goTo(index)}
+              className={`flex min-w-0 items-center gap-3 rounded-xl px-3 py-2.5 text-left text-xs transition-colors ${step === index ? "bg-teal-500/10 font-semibold text-[var(--accent)]" : "text-[var(--text-secondary)] hover:bg-[var(--surface-sunken)]"}`}>
+              <span className={`grid h-6 w-6 shrink-0 place-items-center rounded-full text-[10px] ${step === index ? "bg-[var(--accent)] text-[var(--accent-text)]" : "border border-[var(--border-subtle)]"}`}>{index + 1}</span>
+              <span className="min-w-0 leading-5">{stage.title}</span>
+              {step === index && <span aria-hidden className="ml-auto shrink-0">→</span>}
+            </button>
+          ))}
+        </nav>
+        <section aria-label="Selected flow step" className="flex min-h-80 min-w-0 flex-col rounded-xl bg-[var(--surface-sunken)] p-4 sm:p-5 lg:h-[clamp(380px,50vh,480px)]">
+          <h2 className="text-sm font-semibold text-[var(--accent)]">{active.title}</h2>
+          <div key={active.id} className="mt-4 min-h-0 min-w-0 flex-1 overflow-y-auto motion-safe:animate-[privacy-reveal_.25s_ease-out]">
+            {active.kind === "text" && <p className="whitespace-pre-wrap break-words text-sm leading-7 [overflow-wrap:anywhere]">{show(active.value)}</p>}
+            {active.kind === "mapping" && (hasAliases ? <Fields value={data.mapping} /> : <p className="text-sm">No label pairs were recorded.</p>)}
+            {active.kind === "request" && active.tool && <div className="space-y-3"><p className="text-sm font-medium">{toolName(active.tool.tool)}</p><Fields value={active.tool.arguments} /></div>}
+            {active.kind === "execution" && active.tool && <div><h3 className="mb-2 text-xs font-semibold">Values used by Python · {toolName(active.tool.tool)}</h3><Fields value={active.tool.resolved_arguments} /></div>}
+            {active.kind === "result" && active.tool && <div><h3 className="mb-2 text-xs font-semibold">{toolName(active.tool.tool)} · result for the LLM</h3><Fields value={active.tool.masked_result} /></div>}
+            {active.technical !== undefined && <details className="mt-4 text-[11px] text-[var(--text-muted)]">
+              <summary className="cursor-pointer">Technical details</summary>
+              <pre className="mt-2 whitespace-pre-wrap break-words text-[11px] leading-6 [overflow-wrap:anywhere]">{JSON.stringify(active.technical, null, 2)}</pre>
+            </details>}
+          </div>
+          <p className="mt-4 border-t border-[var(--border-subtle)] pt-3 text-xs leading-6 text-[var(--text-secondary)]">{active.summary}</p>
+        </section>
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <button
-          className={secondary}
-          onClick={() => {
-            if (finished && !loop) {
-              setStep(0);
-              setPlaying(true);
-            } else setPlaying((value) => !value);
-          }}
-        >
-          {playing && (!finished || loop) ? "Pause" : "Play"}
-        </button>
-        <button
-          className={secondary}
-          onClick={() => {
-            setPlaying(false);
-            setStep((value) => (value + 1) % stages.length);
-          }}
-        >
-          Next step
-        </button>
-        <button
-          className={secondary}
-          onClick={() => {
-            setStep(0);
-            setPlaying(true);
-          }}
-        >
-          Replay
-        </button>
-        <span className="text-xs text-[var(--text-muted)]">
-          Playback makes no API calls.
-        </span>
+        <button type="button" className={secondary} disabled={step === 0} onClick={() => goTo(Math.max(0, step - 1))}>Previous</button>
+        <button type="button" className={secondary} disabled={finished} onClick={() => goTo(Math.min(stages.length - 1, step + 1))}>Next step</button>
+        <button type="button" className={secondary} onClick={() => { if (finished && !loop) { setStep(0); setPlaying(true); } else setPlaying((value) => !value); }}>{playing && (!finished || loop) ? "Pause" : "Play"}</button>
+        <button type="button" className={secondary} onClick={() => { setStep(0); setPlaying(false); }}>Replay</button>
+        <span className="text-[11px] text-[var(--text-muted)]">Playback makes no API calls.</span>
       </div>
     </div>
   );

@@ -416,7 +416,7 @@ export default function AssistantWorkspace({
         window.dispatchEvent(new Event("careerlens:models-updated"));
       if (result.privacy_replay_warning) setNotice(result.privacy_replay_warning);
       else if (result.privacy_replay_id)
-        setNotice("Full demo saved encrypted for 30 days. Reopen it from Saved demos.");
+        setNotice("Saved encrypted for 30 days.");
       const completedJourney: WorkflowTrace | undefined =
         protectedMode && preview
           ? {
@@ -617,23 +617,26 @@ export default function AssistantWorkspace({
             </div>
             <ModelBadge />
           </div>
-          {notice && (
+          {notice && (protectedMode ? (
+            <p role="status" className="mt-2 max-h-16 shrink-0 overflow-y-auto text-[11px] leading-5 text-[var(--text-secondary)]">{notice}</p>
+          ) : (
             <div className="max-h-28 shrink-0 overflow-y-auto">
               <Notice>{notice}</Notice>
             </div>
-          )}
+          ))}
           {protectedMode && (
+            <div className="mt-2 flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-2">
             <MaskerSourceControl source={maskerSource} onChange={setMaskerSource}
               previewId={`${preview?.preview_id || "none"}:${maskerAttempt}`}
               onAvailabilityChange={setLocalAvailability}
               disabled={busy || masking || !!preview} />
-          )}
-          {protectedMode && (
-            <div className="mt-2 flex shrink-0 flex-wrap items-center justify-between gap-2">
-              <p className="text-[10px] leading-5 text-[var(--text-muted)]">
-                Saved demos are encrypted and kept for 30 days.{" "}
-                <Link href="/privacy/example" onClick={() => setFlowReplay(null)} className="text-[var(--accent)] underline underline-offset-2">View privacy flow ↗</Link>
-              </p>
+              <div className="flex items-center gap-3 text-[11px]">
+                <label title="Save original text, masked text, mappings and restored result encrypted for your account for 30 days. Turn off to keep only the current live review." className="flex cursor-pointer items-center gap-1.5 text-[var(--text-secondary)]">
+                  <input type="checkbox" checked={saveReplay} disabled={busy || masking} onChange={(event) => setSaveReplay(event.target.checked)} />
+                  Save 30 days
+                </label>
+                <Link href="/privacy/example" onClick={() => setFlowReplay(null)} className="text-[var(--accent)] hover:underline">Example flow ↗</Link>
+              </div>
             </div>
           )}
           <div
@@ -731,7 +734,7 @@ export default function AssistantWorkspace({
                                       htmlFor="mask-review"
                                     >
                                       {preview.valid
-                                        ? "Source-aligned masking proposal"
+                                        ? "Masked text · review before sending"
                                         : "Correct the masking proposal"}
                                     </label>
                                     <textarea
@@ -765,15 +768,10 @@ export default function AssistantWorkspace({
                                       </button>
                                     )}
                                     <p className="mt-2 text-[10px] leading-5 text-[var(--text-muted)]">
-                                      Keep ordinary text unchanged. Replace
-                                      private spans with typed labels.
-                                    </p>
-                                    <p className="mt-2 text-[10px] leading-5 text-[var(--text-muted)]">
                                       {preview.elapsed_seconds !== undefined
                                         ? `Masking request: ${preview.elapsed_seconds.toFixed(1)} s · ${preview.runtime?.label || (preview.provider === "modal" ? "Modal" : "Local")}. `
                                         : ""}
-                                      Source alignment checks formatting, not
-                                      complete privacy coverage.
+                                      {Object.keys(preview.mapping).length} labels · mapping stays private. Check for missed private details; keep ordinary text unchanged.
                                     </p>
                                     {!Object.keys(preview.mapping).length && (
                                       <p className="mt-2 rounded-lg border border-amber-500/30 bg-amber-500/5 p-2 text-xs leading-5">
@@ -782,37 +780,6 @@ export default function AssistantWorkspace({
                                         proposal before sending.
                                       </p>
                                     )}
-                                    {preview.valid && (
-                                      <details className="mt-3 text-xs">
-                                        <summary className="cursor-pointer text-[var(--text-secondary)]">
-                                          Private mapping saved · Python only
-                                        </summary>
-                                        <p className="mt-2 text-[10px] leading-5 text-[var(--text-muted)]">
-                                          Encrypted in Supabase before
-                                          reasoning. Scoped to you and this run;
-                                          usable for 20 minutes. Never included
-                                          in the reasoning prompt.
-                                        </p>
-                                        <pre className="mt-2 max-h-36 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-[var(--surface-sunken)] p-3">
-                                          {JSON.stringify(
-                                            preview.mapping,
-                                            null,
-                                            2,
-                                          )}
-                                        </pre>
-                                      </details>
-                                    )}
-                                    <label className="mt-3 flex gap-2 text-xs leading-5">
-                                      <input
-                                        type="checkbox"
-                                        checked={saveReplay}
-                                        disabled={busy || masking}
-                                        onChange={(event) => setSaveReplay(event.target.checked)}
-                                      />
-                                      Save the full demo for 30 days — original
-                                      text, mappings and restored result, encrypted
-                                      for my account.
-                                    </label>
                                     <label className="mt-3 flex gap-2 text-xs leading-5">
                                       <input
                                         type="checkbox"
@@ -883,48 +850,16 @@ export default function AssistantWorkspace({
                           {answer ? (
                             <>
                               {turn.journey && (
-                                <div className="mb-4 min-w-0 rounded-xl border border-[var(--border-subtle)] p-3 text-xs">
-                                  {turn.replayExpiresAt && (
-                                    <p className="mb-2 text-[10px] text-[var(--text-muted)]">
-                                      Read-only saved demo · expires{" "}
-                                      {new Date(turn.replayExpiresAt).toLocaleDateString()}
-                                    </p>
-                                  )}
-                                  <p className="font-medium text-[var(--accent)]">
-                                    Map saved → masked reasoning → Python
-                                    restored
-                                  </p>
-                                  <details className="mt-3">
-                                    <summary className="cursor-pointer">
-                                      What the reasoning LLM returned
-                                    </summary>
-                                    <pre className="mt-2 max-h-52 overflow-auto whitespace-pre-wrap break-words [overflow-wrap:anywhere] rounded-lg bg-[var(--surface-sunken)] p-3 leading-6">
-                                      {turn.journey.masked_answer}
-                                    </pre>
-                                  </details>
-                                  {!!turn.journey.tool_calls.length && (
-                                    <details className="mt-3">
-                                      <summary className="cursor-pointer">
-                                        Tool calls · aliases → Python arguments
-                                        → remasked result
-                                      </summary>
-                                      <pre className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-[var(--surface-sunken)] p-3">
-                                        {JSON.stringify(
-                                          turn.journey.tool_calls,
-                                          null,
-                                          2,
-                                        )}
-                                      </pre>
-                                    </details>
-                                  )}
-                                  <Link href="/privacy/example"
-                                    onClick={() => setFlowReplay({ trace: turn.journey!, archivedUntil: turn.replayExpiresAt })}
-                                    className="mt-3 inline-flex items-center gap-1.5 text-[var(--accent)] underline underline-offset-2">
-                                    Replay this run on the flow page ↗
-                                  </Link>
-                                  <p className="mt-3 text-[10px] text-[var(--text-muted)]">
-                                    Restored answer for you ↓
-                                  </p>
+                                <div className="mb-4 min-w-0 border-l-2 border-teal-600/40 pl-3">
+                                  <div className="mb-1.5 flex items-center justify-between gap-3 text-[11px]">
+                                    <span className="font-medium text-[var(--accent)]">Masked text preview</span>
+                                    <Link href="/privacy/example"
+                                      onClick={() => setFlowReplay({ trace: turn.journey!, archivedUntil: turn.replayExpiresAt })}
+                                      className="shrink-0 rounded-md px-2 py-1 font-medium text-[var(--accent)] hover:bg-[var(--surface-sunken)]">
+                                      View flow ↗
+                                    </Link>
+                                  </div>
+                                  <p className="line-clamp-3 whitespace-pre-wrap break-words text-xs leading-6 text-[var(--text-secondary)] [overflow-wrap:anywhere]">{turn.journey.masked_input}</p>
                                 </div>
                               )}
                               <div className="chat-markdown">
@@ -939,7 +874,7 @@ export default function AssistantWorkspace({
                                   : ""}
                                 {turn.result
                                   ? ` · ${turn.result.iterations} planner ${turn.result.iterations === 1 ? "step" : "steps"}`
-                                  : " · saved conversation"}
+                                  : turn.replayExpiresAt ? ` · saved until ${new Date(turn.replayExpiresAt).toLocaleDateString()}` : " · saved conversation"}
                               </p>
                               {(turn.result?.sources || turn.journey?.sources)?.map((source, index) => (
                                 <details
@@ -963,7 +898,7 @@ export default function AssistantWorkspace({
                                   </Link>
                                 </details>
                               ))}
-                              {turn.result && (
+                              {turn.result && !turn.journey && (
                                 <details className="mt-3 text-xs text-[var(--text-muted)]">
                                   <summary className="cursor-pointer">
                                     View prompt & tool calls
