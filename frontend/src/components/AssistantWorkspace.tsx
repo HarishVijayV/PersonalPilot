@@ -12,7 +12,7 @@ import remarkGfm from "remark-gfm";
 import AppShell from "@/components/AppShell";
 import Icon from "@/components/Icon";
 import ActionReview from "@/components/ActionReview";
-import PrivacyJourney, { WorkflowTrace } from "@/components/PrivacyJourney";
+import type { WorkflowReplay, WorkflowTrace } from "@/components/PrivacyJourney";
 import MaskerSourceControl, { LocalMaskerAvailability, MaskerSource } from "@/components/MaskerSourceControl";
 import {
   ModelBadge,
@@ -47,7 +47,13 @@ interface Recent {
   title: string;
   updated_at: string;
 }
-const suggestions = [
+interface StarterPrompt {
+  icon: string;
+  title: string;
+  text: string;
+  description?: string;
+}
+const suggestions: StarterPrompt[] = [
   {
     icon: "briefcase",
     title: "Find my next role",
@@ -69,13 +75,17 @@ const suggestions = [
     text: "List my connected GitHub repositories and help me understand a project.",
   },
 ];
-const privacySamples = [
+const privacySamples: StarterPrompt[] = [
   {
+    icon: "user",
     title: "Personal information",
+    description: "Review a personal profile with names and contact details.",
     text: "Contact Maya Patel at maya.patel@example.com. Her phone number is +1 202-555-0146 and her home address is 42 Example Lane, Sampletown. Her candidate reference is CAND-DEMO-1042.\n\nThis personal profile belongs to a Python developer preparing a job application. The requested assistance is an email-format check and a brief introduction containing the person's name and email. The address, phone number and candidate reference are not needed in the introduction. This is a draft-only request; no messages or external changes are authorized.",
   },
   {
+    icon: "briefcase",
     title: "Company information",
+    description: "Prepare an employee contact card from an onboarding record.",
     text: "Northstar Example Labs onboarding record: HR contact Jordan Lee uses jordan.lee@northstar.example and +1 202-555-0187. Employee contact Elena Brooks has employee ID EMP-DEMO-2048 and email elena.brooks@northstar.example. The internal portal is https://hr.northstar.example and the server address is 10.24.7.18.\n\nThe requested assistance is an email-format check for the employee and a short employee contact card containing the person's name, company and email. The HR contact details, employee ID and internal server details are not needed in the card. This is a draft-only request; no messages, portal access or external changes are authorized.",
   },
 ];
@@ -110,8 +120,7 @@ export default function AssistantWorkspace({
   const [maskerSource, setMaskerSource] = useWorkspaceState<MaskerSource>(
     workspaceMode, "maskerSource", "auto",
   );
-  const [exampleOpen, setExampleOpen] = useWorkspaceState(workspaceMode, "exampleOpen", true);
-  const [samplesOpen, setSamplesOpen] = useState(false);
+  const [, setFlowReplay] = useWorkspaceState<WorkflowReplay | null>("private", "flowReplay", null);
   const [localAvailability, setLocalAvailability] = useState<LocalMaskerAvailability | null>(null);
   const [maskerAttempt, setMaskerAttempt] = useState(0);
   const historyPath = protectedMode
@@ -623,20 +632,8 @@ export default function AssistantWorkspace({
             <div className="mt-2 flex shrink-0 flex-wrap items-center justify-between gap-2">
               <p className="text-[10px] leading-5 text-[var(--text-muted)]">
                 Saved demos are encrypted and kept for 30 days.{" "}
-                <Link href="/privacy/example" className="text-[var(--accent)] underline underline-offset-2">Full example ↗</Link>
+                <Link href="/privacy/example" onClick={() => setFlowReplay(null)} className="text-[var(--accent)] underline underline-offset-2">View privacy flow ↗</Link>
               </p>
-              <button type="button" aria-expanded={samplesOpen} aria-controls="privacy-samples"
-                className="flex items-center gap-1.5 rounded-lg px-2 py-1 text-[11px] text-[var(--accent)] hover:bg-[var(--surface-sunken)]"
-                onClick={() => {
-                  setSamplesOpen((value) => !value);
-                  if (!samplesOpen) {
-                    followRef.current = false;
-                    scrollRef.current?.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
-                  }
-                }}>
-                <Icon name="file" size={13} />
-                {samplesOpen ? "Hide samples" : "Sample prompts"}
-              </button>
             </div>
           )}
           <div
@@ -652,53 +649,25 @@ export default function AssistantWorkspace({
             tabIndex={0}
             aria-busy={busy || opening || masking}
           >
-            {protectedMode && samplesOpen && (
-              <section id="privacy-samples" aria-label="Sample prompts" className="my-2 shrink-0 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-3">
-                <p className="mb-3 text-[11px] leading-5 text-[var(--text-muted)]">Fictional data for testing. Choose a sample to fill a new chat; nothing is sent automatically. Review the masking before sending to the LLM.</p>
-                <div className="grid gap-3 md:grid-cols-2">
-                  {privacySamples.map((sample) => (
-                    <article key={sample.title} className="min-w-0 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-sunken)] p-3">
-                      <h2 className="mb-2 text-xs font-semibold">{sample.title}</h2>
-                      <div className="max-h-48 space-y-3 overflow-y-auto text-xs leading-6 text-[var(--text-secondary)] [overflow-wrap:anywhere]">
-                        {sample.text.split("\n\n").map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
-                      </div>
-                      <button type="button" disabled={busy || masking || opening}
-                        className="mt-3 rounded-lg border border-[var(--border-strong)] px-3 py-1.5 text-[11px] font-medium text-[var(--accent)] hover:bg-[var(--surface-card)] disabled:opacity-40"
-                        onClick={() => {
-                          newChat();
-                          setMessage(sample.text);
-                          setSamplesOpen(false);
-                          requestAnimationFrame(() => composerRef.current?.focus());
-                        }}>Use in a new chat</button>
-                    </article>
-                  ))}
-                </div>
-              </section>
-            )}
-            {protectedMode && (
-              <details open={exampleOpen} onToggle={(event) => setExampleOpen(event.currentTarget.open)}
-                className="my-2 shrink-0 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-2">
-                <summary className="cursor-pointer text-xs font-semibold text-[var(--accent)]">Animated example · masking → LLM → Python remapping</summary>
-                {exampleOpen && <div className="mt-2"><PrivacyJourney compact loop /></div>}
-              </details>
-            )}
             {!turns.length ? (
-              !protectedMode && <div className="chat-intro my-auto flex shrink-0 flex-col items-center px-1 py-6">
+              <div className="chat-intro my-auto flex shrink-0 flex-col items-center px-1 py-6">
                 <div className="chat-intro-icon mb-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-3 text-[var(--accent)]">
-                  <Icon name="spark" size={24} />
+                  <Icon name={protectedMode ? "shield" : "spark"} size={24} />
                 </div>
                 <h2 className="text-center text-2xl font-semibold tracking-tight sm:text-3xl">
-                  What’s your next step?
+                  {protectedMode ? "What would you like to try?" : "What’s your next step?"}
                 </h2>
                 <p className="chat-intro-description mt-2 max-w-md text-center text-xs leading-6 text-[var(--text-secondary)] sm:text-sm">
-                  Ask a question or attach a collection with /.
+                  {protectedMode ? "Try a fictional sample or write your own. Review Qwen’s masking before sending to the LLM." : "Ask a question or attach a collection with /."}
                 </p>
                 <div className="mt-6 grid w-full max-w-2xl grid-cols-2 gap-2.5">
-                  {suggestions.map((item) => (
+                  {(protectedMode ? privacySamples : suggestions).map((item) => (
                     <button
                       key={item.title}
-                      className="group flex items-start gap-2.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-3 text-left transition hover:border-[var(--border-strong)] hover:bg-[var(--surface-sunken)] sm:p-4"
+                      disabled={busy || masking || opening}
+                      className="group flex items-start gap-2.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-3 text-left transition hover:border-[var(--border-strong)] hover:bg-[var(--surface-sunken)] disabled:opacity-40 sm:p-4"
                       onClick={() => {
+                        if (protectedMode) newChat();
                         setMessage(item.text);
                         composerRef.current?.focus();
                       }}
@@ -713,7 +682,7 @@ export default function AssistantWorkspace({
                           {item.title}
                         </span>
                         <span className="chat-suggestion-description mt-1 hidden text-xs leading-5 text-[var(--text-muted)] sm:line-clamp-2">
-                          {item.text}
+                          {item.description || item.text}
                         </span>
                       </span>
                     </button>
@@ -948,19 +917,11 @@ export default function AssistantWorkspace({
                                       </pre>
                                     </details>
                                   )}
-                                  <details className="mt-3">
-                                    <summary className="cursor-pointer">
-                                      Replay this completed run
-                                    </summary>
-                                    <div className="mt-3 min-w-0">
-                                      <PrivacyJourney
-                                        compact
-                                        key={turn.journey.trace_id}
-                                        trace={turn.journey}
-                                        archivedUntil={turn.replayExpiresAt}
-                                      />
-                                    </div>
-                                  </details>
+                                  <Link href="/privacy/example"
+                                    onClick={() => setFlowReplay({ trace: turn.journey!, archivedUntil: turn.replayExpiresAt })}
+                                    className="mt-3 inline-flex items-center gap-1.5 text-[var(--accent)] underline underline-offset-2">
+                                    Replay this run on the flow page ↗
+                                  </Link>
                                   <p className="mt-3 text-[10px] text-[var(--text-muted)]">
                                     Restored answer for you ↓
                                   </p>

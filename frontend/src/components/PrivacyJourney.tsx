@@ -27,6 +27,10 @@ export interface WorkflowTrace {
     excerpt: string;
   }[];
 }
+export interface WorkflowReplay {
+  trace: WorkflowTrace;
+  archivedUntil?: string;
+}
 const example: WorkflowTrace = {
   input: "Check the contact details for Maya Patel at maya@example.com.",
   candidate: "Check the contact details for [PERSON_NAME_1] at [EMAIL_1].",
@@ -57,35 +61,35 @@ const nodes = [
   { name: "Your input", detail: "Original text", x: 12, y: 18, icon: "📄" },
   {
     name: "Fine-tuned Qwen",
-    detail: "Qwen3.5-4B · your masking model",
+    detail: "Qwen3.5-4B masker",
     x: 37,
     y: 18,
     icon: "🔒",
   },
   {
     name: "Masked output",
-    detail: "Python checks exact source alignment",
+    detail: "Exact source check",
     x: 62,
     y: 18,
     icon: "▤",
   },
   {
     name: "Reasoning LLM",
-    detail: "Receives reviewed masked text",
+    detail: "Reviewed masked input",
     x: 87,
     y: 18,
     icon: "✦",
   },
   {
     name: "LLM response",
-    detail: "Aliases stay in the reply / tool call",
+    detail: "Alias-only reply / call",
     x: 87,
     y: 82,
     icon: "↩",
   },
   {
     name: "Trusted Python",
-    detail: "Validate aliases, then remap",
+    detail: "Validate & remap",
     x: 62,
     y: 82,
     icon: "🐍",
@@ -108,33 +112,23 @@ const nodes = [
 function show(value: unknown): string {
   return typeof value === "string" ? value : JSON.stringify(value, null, 2);
 }
-function FlowNode({ node, active, compact, last = false }: {
-  node: typeof nodes[number]; active: boolean; compact: boolean; last?: boolean;
+function FlowNode({ node, active, last = false }: {
+  node: typeof nodes[number]; active: boolean; last?: boolean;
 }) {
   return (
-    <div className={`min-w-0 overflow-hidden rounded-xl border transition-colors duration-500 ${compact ? "p-1.5" : "p-3"} ${active ? "border-teal-600 bg-teal-500/10" : "border-[var(--border-subtle)] bg-[var(--surface-card)]"}`}>
-      {compact ? (
-        <div className="flex min-h-7 items-center gap-1.5">
-          <span aria-hidden className="shrink-0 text-xs">{node.icon}</span>
-          <h3 className="min-w-0 text-[10px] font-semibold leading-4">{node.name}</h3>
-        </div>
-      ) : (
-        <>
+    <div aria-current={active ? "step" : undefined} className={`min-w-0 rounded-xl border p-3 transition-colors duration-500 ${active ? "border-teal-600 bg-teal-500/10" : "border-[var(--border-subtle)] bg-[var(--surface-card)]"}`}>
           <div className="flex items-center justify-between gap-2">
-            <span aria-hidden className="text-sm">{node.icon}</span>
+            <span aria-hidden className="text-base">{node.icon}</span>
             <span aria-hidden className="text-xs text-[var(--text-muted)]">{last ? "✓" : "→"}</span>
           </div>
-          <h3 className="mt-2 text-xs font-semibold">{node.name}</h3>
-          <p className="mt-1 line-clamp-2 break-words text-[10px] leading-4 text-[var(--text-secondary)]">{node.detail}</p>
-        </>
-      )}
+          <h3 className="mt-2 text-xs font-semibold leading-5 sm:text-[13px]">{node.name}</h3>
+          <p className="mt-1 break-words text-[11px] leading-5 text-[var(--text-secondary)]">{node.detail}</p>
     </div>
   );
 }
-export default function PrivacyJourney({ trace, archivedUntil, compact = false, loop = false }: {
+export default function PrivacyJourney({ trace, archivedUntil, loop = false }: {
   trace?: WorkflowTrace;
   archivedUntil?: string;
-  compact?: boolean;
   loop?: boolean;
 }) {
   const data = trace || example;
@@ -266,11 +260,10 @@ export default function PrivacyJourney({ trace, archivedUntil, compact = false, 
   }, [playing, step, stages.length, loop]);
   const active = stages[step],
     finished = step === stages.length - 1;
-  const control = compact ? "rounded-lg border border-[var(--border-subtle)] px-2.5 py-1 text-[10px] hover:bg-[var(--surface-sunken)]" : secondary;
   return (
     <div data-privacy-journey>
-      <div className={`${compact ? "mb-2" : "mb-4"} flex flex-wrap items-center justify-between gap-3 text-xs`}>
-        <span className={`rounded-full bg-teal-500/10 font-medium ${compact ? "px-2 py-1 text-[10px]" : "px-3 py-1.5"}`}>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+        <span className="rounded-full bg-teal-500/10 px-3 py-1.5 font-medium">
           {archivedUntil
             ? "Saved replay · read-only"
             : trace
@@ -281,52 +274,49 @@ export default function PrivacyJourney({ trace, archivedUntil, compact = false, 
           {step + 1} / {stages.length}
         </span>
       </div>
-      {!compact && <p className="mb-4 text-sm text-[var(--text-secondary)]">
-        The mapping takes a private branch. The LLM sees the masked branch.
-      </p>}
-      <div className={`min-w-0 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-page)] ${compact ? "grid gap-3 p-2 md:grid-cols-2" : "p-3 sm:p-4"}`}>
+      <div className="grid min-w-0 gap-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-3 sm:p-4 lg:grid-cols-[1.15fr_1fr]">
         <div className="min-w-0">
-        <div className={`grid gap-2 ${compact ? "grid-cols-4" : "grid-cols-2 lg:grid-cols-4"}`}>
-          {activeNodes.slice(0, 4).map((node, i) => <FlowNode key={node.name} node={node} active={active.node === i} compact={compact} />)}
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {activeNodes.slice(0, 4).map((node, i) => <FlowNode key={node.name} node={node} active={active.node === i} />)}
         </div>
         <div
           title="Python saves encrypted label-to-original pairs before the reasoning LLM call. The map stays private."
-          className={`rounded-xl border transition-colors ${compact ? "my-2 px-2 py-1 text-[10px]" : "my-3 px-3 py-2 text-xs"} ${active.node === 8 ? "border-amber-600 bg-amber-500/10" : "border-amber-700/25 bg-[var(--surface-card)]"}`}
+          className={`my-3 rounded-xl border px-3 py-2.5 text-xs transition-colors ${active.node === 8 ? "border-amber-600 bg-amber-500/10" : "border-amber-700/25 bg-[var(--surface-page)]"}`}
         >
           <p className="font-medium">
-            {compact ? "↳ Private mapping · Python only" : "↳ Private mapping · saved in Python before reasoning"}
+            ↳ Private mapping · Python only
           </p>
-          {!compact && <p className="mt-1 text-[10px] leading-5 text-[var(--text-secondary)]">
+          <p className="mt-1 text-[11px] leading-5 text-[var(--text-secondary)]">
             {archivedUntil
               ? `Encrypted archive · viewing only · expires ${new Date(archivedUntil).toLocaleDateString()}`
-              : "Encrypted live preview · user/run scoped · 20-minute execution access"}
+              : "Encrypted · per run"}
             {" · never sent to the reasoning LLM"}
-          </p>}
+          </p>
         </div>
-        <div className={`grid gap-2 ${compact ? "grid-cols-4" : "grid-cols-2 lg:grid-cols-4"}`}>
-          {activeNodes.slice(4).map((node, offset) => <FlowNode key={node.name} node={node} active={active.node === offset + 4} compact={compact} last={offset === 3} />)}
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {activeNodes.slice(4).map((node, offset) => <FlowNode key={node.name} node={node} active={active.node === offset + 4} last={offset === 3} />)}
         </div>
         </div>
         <div
-          className={`${compact ? "h-36 overflow-y-auto" : "mt-4"} min-w-0 overflow-hidden rounded-xl bg-[var(--surface-sunken)] p-3`}
-          aria-live={compact ? "off" : "polite"}
+          className="flex min-w-0 flex-col rounded-xl bg-[var(--surface-sunken)] p-4 sm:p-5"
+          aria-live="off"
           aria-atomic="true"
         >
-          <p className="flex items-center gap-2 text-xs font-semibold text-[var(--accent)]">
+          <p className="flex items-center gap-2 text-sm font-semibold text-[var(--accent)]">
             <span className="h-1.5 w-1.5 rounded-full bg-current" />
             {active.label}
           </p>
-          <pre key={step} className="mt-2 max-h-44 overflow-y-auto whitespace-pre-wrap break-words font-mono text-[11px] leading-5 [overflow-wrap:anywhere] motion-safe:animate-[privacy-reveal_.4s_ease-out]">
+          <pre key={step} className="mt-4 min-h-32 max-h-80 flex-1 overflow-y-auto whitespace-pre-wrap break-words font-mono text-xs leading-7 [overflow-wrap:anywhere] sm:text-[13px] motion-safe:animate-[privacy-reveal_.4s_ease-out]">
             {show(active.value)}
           </pre>
-          <p className={`${compact ? "mt-2 text-[10px]" : "mt-3 text-xs"} leading-5 text-[var(--text-secondary)]`}>
+          <p className="mt-4 border-t border-[var(--border-subtle)] pt-3 text-xs leading-6 text-[var(--text-secondary)]">
             {active.title}
           </p>
         </div>
       </div>
-      <div className="mt-2 flex flex-wrap items-center gap-2">
+      <div className="mt-3 flex flex-wrap items-center gap-2">
         <button
-          className={control}
+          className={secondary}
           onClick={() => {
             if (finished && !loop) {
               setStep(0);
@@ -337,7 +327,7 @@ export default function PrivacyJourney({ trace, archivedUntil, compact = false, 
           {playing && (!finished || loop) ? "Pause" : "Play"}
         </button>
         <button
-          className={control}
+          className={secondary}
           onClick={() => {
             setPlaying(false);
             setStep((value) => (value + 1) % stages.length);
@@ -346,7 +336,7 @@ export default function PrivacyJourney({ trace, archivedUntil, compact = false, 
           Next step
         </button>
         <button
-          className={control}
+          className={secondary}
           onClick={() => {
             setStep(0);
             setPlaying(true);
@@ -358,12 +348,6 @@ export default function PrivacyJourney({ trace, archivedUntil, compact = false, 
           Playback makes no API calls.
         </span>
       </div>
-      {!compact && <details className="mt-4 text-xs">
-        <summary className="cursor-pointer">Inspect this step</summary>
-        <pre className="mt-3 max-h-52 overflow-auto whitespace-pre-wrap break-words rounded-xl bg-[var(--surface-sunken)] p-4">
-          {show(active.value)}
-        </pre>
-      </details>}
     </div>
   );
 }

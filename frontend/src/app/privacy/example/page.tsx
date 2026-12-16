@@ -1,20 +1,22 @@
 "use client";
 import Link from "next/link";
 import AppShell from "@/components/AppShell";
-import PrivacyJourney from "@/components/PrivacyJourney";
+import PrivacyJourney, { WorkflowReplay } from "@/components/PrivacyJourney";
+import { useWorkspaceState } from "@/lib/useWorkspaceState";
 
 export default function PrivacyExamplePage() {
+  const [replay, setReplay] = useWorkspaceState<WorkflowReplay | null>("private", "flowReplay", null);
   return (
     <AppShell>
-      <div className="mx-auto w-full max-w-4xl">
-        <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
+      <div className="mx-auto w-full max-w-6xl">
+        <div className="mb-5 flex flex-wrap items-start justify-between gap-4">
           <div>
-            <h1 className="text-xl font-semibold tracking-tight">Privacy flow example</h1>
+            <h1 className="text-xl font-semibold tracking-tight">{replay ? "Your privacy flow" : "Privacy flow example"}</h1>
             <p className="mt-2 max-w-2xl text-sm leading-6 text-[var(--text-secondary)]">
-              Synthetic contact data illustrates masking, the private mapping,
-              alias-only tool calls and Python restoration. Playback uses no model
-              credits and performs no tool actions.
+              {replay ? "Your completed run: masking → reasoning → Python restoration." : "Follow the flow: masking → reasoning → Python restoration."}
+              {" "}No model credits or tool actions.
             </p>
+            <p className="mt-2 text-xs leading-5 text-[var(--text-muted)]">Your chat keeps running while you’re here. Return without refreshing to see its result.</p>
           </div>
           <Link
             href="/privacy"
@@ -23,12 +25,8 @@ export default function PrivacyExamplePage() {
             ← Return to my run
           </Link>
         </div>
-        <div className="mb-5 rounded-xl bg-[var(--surface-sunken)] px-4 py-3 text-xs leading-6 text-[var(--text-secondary)]">
-          A run you started continues while you visit this page. Return using the
-          link above to see its progress or result. Keep this browser tab open;
-          a full reload can lose in-flight UI state.
-        </div>
-        <PrivacyJourney compact loop />
+        {replay && <button type="button" onClick={() => setReplay(null)} className="mb-4 text-xs text-[var(--accent)] underline underline-offset-2">Show the synthetic example instead</button>}
+        <PrivacyJourney key={replay?.trace.trace_id || "example"} trace={replay?.trace} archivedUntil={replay?.archivedUntil} loop={!replay} />
       </div>
     </AppShell>
   );
