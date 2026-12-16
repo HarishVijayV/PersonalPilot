@@ -6,6 +6,7 @@ import Icon from "@/components/Icon";
 import ServiceLogo from "@/components/ServiceLogo";
 import ArchitectureFlows from "@/components/ArchitectureFlows";
 import AgentFlowControl from "@/components/AgentFlowControl";
+import LocalModelConnection from "@/components/LocalModelConnection";
 import { technologies, technologyGroups, Technology } from "@/lib/technology";
 
 function Mark({ item, size = 30 }: { item: Technology; size?: number }) {
@@ -144,6 +145,7 @@ export default function TechnologyPage() {
           Architecture guide ↗
         </a>
       </div>
+      <LocalModelConnection />
       <div className="mb-8 grid items-center gap-6 lg:grid-cols-[minmax(0,1fr)_390px]">
         <section
           ref={detail}

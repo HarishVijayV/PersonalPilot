@@ -47,6 +47,10 @@ if (-not (Test-Path -LiteralPath $cloudflared)) {
 
 $existing = Get-OwnedTunnel
 $url = Get-TunnelUrl
+if ($existing -and $url) {
+    Write-Host "Current tunnel URL: $url"
+    Write-Host 'Manual pairing: Technology map > Local model connection > paste this URL > Check and connect.'
+}
 if ($existing -and (Test-PublicBridge $url)) {
     Write-Host 'Reusing the verified, authenticated model tunnel.'
     & $taskPython $registerScript $url
@@ -88,13 +92,15 @@ for ($generation = 1; $generation -le 2; $generation++) {
     }
     $reachable = $false
     if ($url) {
+        Write-Host "Current tunnel URL: $url"
+        Write-Host 'Manual pairing: Technology map > Local model connection > paste this URL > Check and connect.'
         Write-Host 'Waiting for the public, authenticated model connection...'
         for ($i = 0; $i -lt 3; $i++) {
             if ($process.HasExited) { break }
             if (Test-PublicBridge $url) { $reachable = $true; break }
             Start-Sleep -Seconds 2
         }
-        if (-not $reachable) { Write-Host 'Local DNS is not ready yet. Asking the hosted backend to verify the authenticated connection...' }
+        if (-not $reachable) { Write-Host 'The public tunnel is not reachable from this computer yet. Asking the hosted backend to check DNS, routing and authentication...' }
         # The deployed backend's bearer-authenticated health check is authoritative.
         & $taskPython $registerScript $url
         if ($LASTEXITCODE -eq 0) { exit 0 }
