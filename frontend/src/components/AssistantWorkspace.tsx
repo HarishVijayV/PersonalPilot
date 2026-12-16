@@ -624,36 +624,18 @@ export default function AssistantWorkspace({
               </details>
             )}
             {!turns.length ? (
-              <div className="chat-intro my-auto flex shrink-0 flex-col items-center px-1 py-6">
-                {!protectedMode && <div className="chat-intro-icon mb-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-3 text-[var(--accent)]">
+              !protectedMode && <div className="chat-intro my-auto flex shrink-0 flex-col items-center px-1 py-6">
+                <div className="chat-intro-icon mb-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-3 text-[var(--accent)]">
                   <Icon name="spark" size={24} />
-                </div>}
-                <h2 className={`text-center font-semibold tracking-tight ${protectedMode ? "text-sm" : "text-2xl sm:text-3xl"}`}>
-                  {protectedMode
-                    ? "Try it with your own task"
-                    : "What’s your next step?"}
+                </div>
+                <h2 className="text-center text-2xl font-semibold tracking-tight sm:text-3xl">
+                  What’s your next step?
                 </h2>
                 <p className="chat-intro-description mt-2 max-w-md text-center text-xs leading-6 text-[var(--text-secondary)] sm:text-sm">
-                  {protectedMode
-                    ? "One task, masked reasoning, a restored result."
-                    : "Ask a question or attach a collection with /."}
+                  Ask a question or attach a collection with /.
                 </p>
                 <div className="mt-6 grid w-full max-w-2xl grid-cols-2 gap-2.5">
-                  {(protectedMode
-                    ? [
-                        {
-                          icon: "link",
-                          title: "Validate a contact",
-                          text: "Check the email format for Maya Patel at maya@example.com. Use validate_contact, without sending an email.",
-                        },
-                        {
-                          icon: "user",
-                          title: "Draft an introduction",
-                          text: "Write a one-sentence introduction for Maya Patel, a Python developer. Include her name.",
-                        },
-                      ]
-                    : suggestions
-                  ).map((item) => (
+                  {suggestions.map((item) => (
                     <button
                       key={item.title}
                       className="group flex items-start gap-2.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-3 text-left transition hover:border-[var(--border-strong)] hover:bg-[var(--surface-sunken)] sm:p-4"
