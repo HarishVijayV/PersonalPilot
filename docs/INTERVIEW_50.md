@@ -26,7 +26,7 @@ Updated: 16 December 2026. These answers describe the implemented source, not gu
    FastAPI is the HTTP app. APIRouter groups endpoints. Depends supplies verified claims and the SQL session. Pydantic validates typed request bodies. Async functions await provider I/O; synchronous CPU helpers can run in a thread pool.
 
 8. **How is Python connected to SQL?**
-   SQLAlchemy ORM classes define tables; `get_db()` supplies a session and queries bind parameters. Supabase hosts PostgreSQL in deployment; local mode supports SQLite. User/collection filters remain necessary on every relevant query.
+   SQLAlchemy ORM classes define tables; `get_db()` supplies a session and queries bind parameters. Dashboard snapshots discard a broken connection and retry the read once; external actions are not replayed by that recovery. Supabase hosts PostgreSQL in deployment; local mode supports SQLite. User/collection filters remain necessary on every relevant query.
 
 9. **Did you build the agents with LangChain or LangGraph?**
    No. The planner is a direct Python chat/tool-call loop using provider messages and JSON schemas. There are two task configurations—Assistant and Resume—not a team of independent collaborating agents. Privacy Lab reuses Assistant with privacy restrictions.

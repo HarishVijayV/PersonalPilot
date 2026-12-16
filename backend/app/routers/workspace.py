@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends
 from sqlalchemy import func
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from app.db import get_db
@@ -17,7 +18,18 @@ router = APIRouter(prefix="/workspace", tags=["workspace"])
 
 @router.get("/summary")
 def summary(claims=Depends(get_current_claims), db: Session = Depends(get_db)):
-    user_id = claims["sub"]
+    # A frozen serverless instance may lose its pooled connection mid-read.
+    # Discard it and retry this read-only snapshot once, without replaying writes.
+    for attempt in range(2):
+        try:
+            return _summary_data(claims["sub"], db)
+        except OperationalError:
+            db.invalidate()
+            if attempt:
+                raise
+
+
+def _summary_data(user_id, db):
     profile = db.query(UserProfile).filter(UserProfile.user_id == user_id).first()
     docs = db.query(Document).filter(Document.user_id == user_id)
     today = datetime.now(timezone.utc).date()

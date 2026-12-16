@@ -10,7 +10,7 @@ const flows = [
       ["FastAPI · Vercel", "JWT check → router → Python service"],
       ["Supabase", "Owned PostgreSQL records through SQLAlchemy"],
     ],
-    notes: ["FastAPI also calls the reasoning provider, masker and connected services. Database credentials stay in the backend.", "One modular backend, not a separate service per route. GitHub stores source; it does not route app traffic. Current deployments use the Vercel CLI; automatic Git deployment still needs linking."],
+    notes: ["FastAPI also calls the reasoning provider, masker and connected services. Database credentials stay in the backend. Dashboard reads discard a broken connection and retry once.", "One modular backend, not a separate service per route. GitHub stores source; it does not route app traffic. Current deployments use the Vercel CLI; automatic Git deployment still needs linking."],
     code: "page.tsx → lib/api.ts → app/api/[...path]/route.ts → app/main.py → routers/ → services/ → db.py",
   },
   {
