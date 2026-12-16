@@ -15,8 +15,9 @@ jobs:
           cache: pip
           cache-dependency-path: backend/requirements*.txt
       - run: pip install -r backend/requirements-dev.txt
-      - run: ruff check backend/app backend/tests --select E9,F63,F7,F82
+      - run: ruff check backend/app backend/tests scripts/register_laptop.py scripts/tests --select E9,F63,F7,F82
       - run: pytest backend/tests model-deployment-check/test_masking_runtime.py -q
+      - run: python -m unittest discover -s scripts/tests -p 'test_*.py' -v
   frontend:
     runs-on: ubuntu-latest
     defaults:

@@ -7,6 +7,12 @@ $composeArgs = @('compose', '--project-name', 'careerlens-local', '--env-file', 
 $taskPython = Join-Path $taskRoot 'backend/.venv312/Scripts/python.exe'
 $nativeScript = Join-Path $taskRoot 'scripts/native_masker.py'
 $nativePidFile = Join-Path $taskRoot 'deployment/local-tools/native-masker.pid'
+function Test-DockerReady {
+    $ErrorActionPreference = 'Continue'
+    if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { return $false }
+    & docker info *> $null
+    return $LASTEXITCODE -eq 0
+}
 function Stop-NativeMasker {
     if (Test-Path -LiteralPath $nativePidFile) {
         $nativeId = [int](Get-Content -LiteralPath $nativePidFile)
@@ -22,9 +28,12 @@ function Stop-NativeMasker {
 }
 if ($Stop) {
     Stop-NativeMasker
-    if ($MaskerOnly) { & docker @composeArgs stop mask-bridge }
-    else { & docker @composeArgs down }
-    $stopResult = $LASTEXITCODE
+    $stopResult = 0
+    if (Test-DockerReady) {
+        if ($MaskerOnly) { & docker @composeArgs stop mask-bridge }
+        else { & docker @composeArgs down }
+        $stopResult = $LASTEXITCODE
+    }
     $pidPath = Join-Path $taskRoot 'deployment/local-tools/tunnel.pid'
     if (Test-Path -LiteralPath $pidPath) {
         $priorProcess = Get-Process -Id (Get-Content -LiteralPath $pidPath) -ErrorAction SilentlyContinue
@@ -34,13 +43,9 @@ if ($Stop) {
     Write-Host 'Requested PersonalPilot containers and model tunnel stopped. Saved local data was kept.'
     exit $stopResult
 }
-if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { throw 'Install Docker Desktop first, then run this file again.' }
-function Test-DockerReady {
-    $ErrorActionPreference = 'Continue'
-    & docker info *> $null
-    return $LASTEXITCODE -eq 0
-}
-if (-not (Test-DockerReady)) {
+function Ensure-DockerReady {
+    if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { throw 'Install Docker Desktop for the full local app or CPU mode.' }
+    if (Test-DockerReady) { return }
     $dockerApp = Join-Path $env:ProgramFiles 'Docker/Docker/Docker Desktop.exe'
     if (-not (Test-Path -LiteralPath $dockerApp)) { throw 'Docker Desktop could not be found.' }
     Start-Process -FilePath $dockerApp -WindowStyle Hidden
@@ -65,6 +70,7 @@ if (-not $Cpu -and (Get-Command nvidia-smi -ErrorAction SilentlyContinue)) {
     if ([version]$driver -ge [version]'551.61') { $Gpu = $true }
     elseif (-not $Gpu) { Write-Host 'CUDA 12.4 needs a compatible NVIDIA driver. Using CPU; no driver settings were changed.' }
 }
+if (-not ($MaskerOnly -and $Gpu)) { Ensure-DockerReady }
 if ($Gpu) {
     $gpuDepsReady = $false
     try { & $taskPython -c 'import httpx,fastapi,uvicorn' *> $null; $gpuDepsReady = $LASTEXITCODE -eq 0 } catch { }
@@ -74,8 +80,10 @@ if ($Gpu) {
     }
     & $taskPython $nativeScript --prepare
     if ($LASTEXITCODE -ne 0) { throw 'GPU preparation failed. Use -Cpu for CPU mode; no driver settings were changed.' }
-    & docker @composeArgs stop mask-bridge
-    if ($LASTEXITCODE -ne 0) { throw 'The previous CPU bridge could not be stopped.' }
+    if (Test-DockerReady) {
+        & docker @composeArgs stop mask-bridge
+        if ($LASTEXITCODE -ne 0) { throw 'The previous CPU bridge could not be stopped.' }
+    }
     Stop-NativeMasker
     $nativeProcess = Start-Process -FilePath $taskPython -ArgumentList @(('"' + $nativeScript + '"')) -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $taskRoot 'deployment/local-tools/native-masker.log') -RedirectStandardError (Join-Path $taskRoot 'deployment/local-tools/native-masker-error.log')
     $nativeProcess.Id | Set-Content -LiteralPath $nativePidFile
@@ -108,42 +116,8 @@ for ($i = 0; $i -lt 30; $i++) {
     } catch { }
     Start-Sleep -Seconds 2
 }
-if (-not $bridgeReady) { throw 'The model bridge did not become ready. Check Docker logs, then rerun this BAT.' }
+if (-not $bridgeReady) { throw 'The model bridge did not become ready. Check deployment/local-tools/native-masker-error.log for GPU mode, or Docker bridge logs for CPU mode, then rerun this BAT.' }
 if ($NoTunnel) { Write-Host 'Tunnel skipped. The local masker listens only on localhost:8011.'; exit 0 }
-$cacheDir = Join-Path $taskRoot 'deployment/local-tools'
-New-Item -ItemType Directory -Path $cacheDir -Force | Out-Null
-$cloudflared = Join-Path $cacheDir 'cloudflared.exe'
-if (-not (Test-Path -LiteralPath $cloudflared)) {
-    Write-Host 'Downloading the official Cloudflare tunnel client...'
-    $release = Invoke-RestMethod -Uri 'https://api.github.com/repos/cloudflare/cloudflared/releases/latest' -Headers @{'User-Agent'='PersonalPilot-local-setup'}
-    $asset = $release.assets | Where-Object { $_.name -eq 'cloudflared-windows-amd64.exe' } | Select-Object -First 1
-    if (-not $asset -or $asset.digest -notmatch '^sha256:[a-fA-F0-9]{64}$') { throw 'Cannot verify the tunnel download. Install cloudflared from Cloudflare and put cloudflared.exe in deployment/local-tools.' }
-    Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $cloudflared -UseBasicParsing
-    $actualHash = (Get-FileHash -LiteralPath $cloudflared -Algorithm SHA256).Hash.ToLowerInvariant()
-    if ($actualHash -ne $asset.digest.Substring(7).ToLowerInvariant()) { throw 'The downloaded tunnel executable failed its SHA256 check. It was not started.' }
-}
-$log = Join-Path $cacheDir 'tunnel.log'
-$pidFile = Join-Path $cacheDir 'tunnel.pid'
-$reuse = $false
-if (Test-Path -LiteralPath $pidFile) {
-    $priorId = Get-Content -LiteralPath $pidFile -ErrorAction SilentlyContinue
-    $prior = Get-Process -Id $priorId -ErrorAction SilentlyContinue
-    if ($prior -and $prior.Path -eq $cloudflared) { $reuse = $true }
-}
-if (-not $reuse) {
-    if (Test-Path -LiteralPath $log) { Clear-Content -LiteralPath $log }
-    $process = Start-Process -FilePath $cloudflared -ArgumentList @('tunnel','--url','http://127.0.0.1:8011','--no-autoupdate','--logfile',('"' + $log + '"')) -WindowStyle Hidden -PassThru
-    $process.Id | Set-Content -LiteralPath $pidFile
-}
-$url = $null
-for ($i = 0; $i -lt 40; $i++) {
-    if (Test-Path -LiteralPath $log) {
-        $match = [regex]::Match([string](Get-Content -LiteralPath $log -Raw), 'https://[a-z0-9-]+\.trycloudflare\.com')
-        if ($match.Success) { $url = $match.Value; break }
-    }
-    Start-Sleep -Seconds 2
-}
-if (-not $url) { throw 'The masker started, but Cloudflare did not return a tunnel URL. Rerun to retry.' }
-& $taskPython (Join-Path $taskRoot 'scripts/register_laptop.py') $url
+& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'connect-local-masker.ps1')
 if ($LASTEXITCODE -eq 0) { Write-Host 'Ready. In the hosted Privacy Lab choose Local, then Check connection. Keep this laptop awake and the model/tunnel running.' }
-else { Write-Host 'Local masker started, but hosted pairing failed.'; exit 1 }
+else { Write-Host 'The local model bridge is running, but hosted pairing is unavailable. Rerun this BAT to retry the connection.'; exit 2 }
