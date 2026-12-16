@@ -10,7 +10,7 @@ services:
       FRONTEND_URL: http://localhost:3000
       COOKIE_SECURE: "false"
       MASKING_PROVIDER: local
-      LOCAL_MASKER_URL: http://mask-bridge:8011
+      LOCAL_MASKER_URL: http://host.docker.internal:8011
     ports: ["127.0.0.1:8000:8000"]
     volumes: ["workspace-data:/data"]
     restart: unless-stopped

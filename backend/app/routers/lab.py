@@ -129,7 +129,7 @@ async def preview(
             reserve(claims["sub"], "masking previews", 10 if claims["role"] == "superadmin" else 3)
         except HTTPException as error:
             if error.status_code == 429:
-                error.detail += " Start start-masker.bat and select Laptop to use the separate local budget."
+                error.detail += " Start start-masker.bat and select Local to use the separate local budget."
             raise
 
     candidate, provider = await masking.mask_text(

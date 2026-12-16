@@ -82,5 +82,5 @@ async def register(payload: Registration, db=Depends(get_db)):
     return {
         "registered": True,
         "mode": "fallback_only",
-        "message": "Auto tries Modal first. Select Laptop in Privacy Lab to use this registered model directly.",
+        "message": "Auto tries Modal first. Select Local in Privacy Lab to use this registered model directly.",
     }

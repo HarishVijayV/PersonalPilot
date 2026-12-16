@@ -9,6 +9,7 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
+import os
 from pathlib import Path
 
 
@@ -66,6 +67,8 @@ class MaskingRuntime:
             self.process = subprocess.Popen(
                 command, stdin=subprocess.DEVNULL,
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                text=True, encoding="utf-8", errors="replace",
+                creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
             )
             deadline = time.monotonic() + 90
             while True:
@@ -173,9 +176,14 @@ class MaskingRuntime:
             matched = None
             for line in apps.splitlines():
                 fields = [part.strip() for part in line.split(",")]
-                if len(fields) == 3 and fields[0] == str(self.process.pid) and float(fields[2]) > 0:
-                    matched = fields[1]
-                    break
+                if len(fields) == 3 and fields[0] == str(self.process.pid):
+                    try:
+                        memory_mib = float(fields[2])
+                    except ValueError:
+                        memory_mib = self._windows_gpu_memory_mib()
+                    if memory_mib > 256:
+                        matched = fields[1]
+                        break
             if matched:
                 devices = subprocess.run(
                     ["nvidia-smi", "--query-gpu=uuid,name", "--format=csv,noheader"],
@@ -188,3 +196,22 @@ class MaskingRuntime:
         except (OSError, ValueError, subprocess.SubprocessError):
             pass
         return unknown
+
+    def _windows_gpu_memory_mib(self):
+        """WDDM reports N/A through NVML; verify this PID's dedicated GPU memory."""
+        if os.name != "nt":
+            return 0
+        command = (
+            "(Get-Counter '\\GPU Process Memory(*)\\Dedicated Usage' -ErrorAction SilentlyContinue).CounterSamples | "
+            "Where-Object { $_.InstanceName -like 'pid_" + str(int(self.process.pid)) + "_*' } | "
+            "Measure-Object CookedValue -Sum | Select-Object -ExpandProperty Sum"
+        )
+        try:
+            result = subprocess.run(
+                ["powershell.exe", "-NoProfile", "-Command", command],
+                capture_output=True, text=True, timeout=5, check=True,
+                creationflags=subprocess.CREATE_NO_WINDOW,
+            )
+            return float(result.stdout.strip()) / 1024**2
+        except (OSError, ValueError, subprocess.SubprocessError):
+            return 0

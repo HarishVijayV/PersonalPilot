@@ -12,7 +12,7 @@ from masking_runtime import MaskingRuntime
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 lock = threading.Lock()
-MODEL = "/models/pii-masking-Q4_K_M.gguf"
+MODEL = os.environ.get("MASKER_MODEL_PATH", "/models/pii-masking-Q4_K_M.gguf")
 SHA256 = "13f99dceb9939ca384c93b997fca9462baf2e4702dafae32fb424ea95edb626e"
 last_compute = {}
 
@@ -45,9 +45,9 @@ def mask(payload: Mask):
         raise HTTPException(429, "Laptop masker is busy; try again shortly")
     try:
         with MaskingRuntime(
-            "/app/llama-server",
+            os.environ.get("MASKER_RUNTIME_EXE", "/app/llama-server"),
             MODEL,
-            "/srv/system_prompt.txt",
+            os.environ.get("MASKER_PROMPT_PATH", "/srv/system_prompt.txt"),
             SHA256,
             gpu_layers=int(os.environ.get("MASKER_GPU_LAYERS", "0")),
         ) as runtime:

@@ -100,6 +100,7 @@ export default function AssistantWorkspace({
   const [maskerSource, setMaskerSource] = useWorkspaceState<MaskerSource>(
     workspaceMode, "maskerSource", "auto",
   );
+  const [exampleOpen, setExampleOpen] = useWorkspaceState(workspaceMode, "exampleOpen", true);
   const historyPath = protectedMode
     ? "/privacy/replays"
     : "/conversations?mask_pii=false&agent=assistant";
@@ -593,16 +594,13 @@ export default function AssistantWorkspace({
           )}
           {protectedMode && (
             <MaskerSourceControl source={maskerSource} onChange={setMaskerSource}
+              previewId={preview?.preview_id}
               disabled={busy || masking || !!preview} />
           )}
           {protectedMode && (
             <p className="mt-2 text-[10px] leading-5 text-[var(--text-muted)]">
-              Live review expires after 20 minutes. Save completed demos encrypted
-              for 30 days, including original values. Use /collection for reviewed
-              documents.{" "}
-              <Link href="/privacy/example" className="text-[var(--accent)] underline underline-offset-2">
-                View example flow ↗
-              </Link>
+              Saved demos are encrypted and kept for 30 days.{" "}
+              <Link href="/privacy/example" className="text-[var(--accent)] underline underline-offset-2">Full example ↗</Link>
             </p>
           )}
           <div
@@ -618,14 +616,21 @@ export default function AssistantWorkspace({
             tabIndex={0}
             aria-busy={busy || opening || masking}
           >
+            {protectedMode && (
+              <details open={exampleOpen} onToggle={(event) => setExampleOpen(event.currentTarget.open)}
+                className="my-2 shrink-0 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-2">
+                <summary className="cursor-pointer text-xs font-semibold text-[var(--accent)]">Animated example · masking → LLM → Python remapping</summary>
+                {exampleOpen && <div className="mt-2"><PrivacyJourney compact loop /></div>}
+              </details>
+            )}
             {!turns.length ? (
               <div className="chat-intro my-auto flex shrink-0 flex-col items-center px-1 py-6">
-                <div className="chat-intro-icon mb-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-3 text-[var(--accent)]">
+                {!protectedMode && <div className="chat-intro-icon mb-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-3 text-[var(--accent)]">
                   <Icon name="spark" size={24} />
-                </div>
-                <h2 className="text-center text-2xl font-semibold tracking-tight sm:text-3xl">
+                </div>}
+                <h2 className={`text-center font-semibold tracking-tight ${protectedMode ? "text-sm" : "text-2xl sm:text-3xl"}`}>
                   {protectedMode
-                    ? "See privacy in action"
+                    ? "Try it with your own task"
                     : "What’s your next step?"}
                 </h2>
                 <p className="chat-intro-description mt-2 max-w-md text-center text-xs leading-6 text-[var(--text-secondary)] sm:text-sm">
@@ -646,8 +651,6 @@ export default function AssistantWorkspace({
                           title: "Draft an introduction",
                           text: "Write a one-sentence introduction for Maya Patel, a Python developer. Include her name.",
                         },
-                        suggestions[1],
-                        suggestions[2],
                       ]
                     : suggestions
                   ).map((item) => (
@@ -757,7 +760,7 @@ export default function AssistantWorkspace({
                                     </p>
                                     <p className="mt-2 text-[10px] leading-5 text-[var(--text-muted)]">
                                       {preview.elapsed_seconds !== undefined
-                                        ? `Masking request: ${preview.elapsed_seconds.toFixed(1)} s · ${preview.runtime?.label || (preview.provider === "modal" ? "Modal" : "Laptop")}. `
+                                        ? `Masking request: ${preview.elapsed_seconds.toFixed(1)} s · ${preview.runtime?.label || (preview.provider === "modal" ? "Modal" : "Local")}. `
                                         : ""}
                                       Source alignment checks formatting, not
                                       complete privacy coverage.
@@ -910,6 +913,7 @@ export default function AssistantWorkspace({
                                     </summary>
                                     <div className="mt-3 min-w-0">
                                       <PrivacyJourney
+                                        compact
                                         key={turn.journey.trace_id}
                                         trace={turn.journey}
                                         archivedUntil={turn.replayExpiresAt}

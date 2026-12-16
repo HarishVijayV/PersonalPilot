@@ -54,12 +54,12 @@ def test_laptop_skips_cloud_after_cloud_cap_and_has_own_cap(client, owner, monke
     bucket(owner["id"], "masking previews", 3)
     request = {"text": "Contact maya@example.com.", "source": "modal"}
     result = client.post("/api/privacy/preview", json=request)
-    assert result.status_code == 429 and "select Laptop" in result.text
+    assert result.status_code == 429 and "select Local" in result.text
     assert calls == []
     request["source"] = "laptop"
     result = client.post("/api/privacy/preview", json=request)
     assert result.status_code == 200, result.text
-    assert result.json()["runtime"]["label"] == "Laptop CPU"
+    assert result.json()["runtime"]["label"] == "Local CPU"
     bucket(owner["id"], "local masking previews", 30)
     assert client.post("/api/privacy/preview", json=request).status_code == 429
     assert len(calls) == 1

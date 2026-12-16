@@ -402,7 +402,7 @@ export const technologies: Technology[] = [
     runs: "User's laptop",
     code: "deployment/compose.yaml",
     detail:
-      "start-personalpilot.bat starts the complete local web/API/model stack; start-masker.bat starts only the model bridge and tunnel for the hosted website. SQLite/model data persist in volumes. The laptop must stay awake and reachable. Privacy Lab supports Auto, Modal-only and Laptop-only routing.",
+      "start-personalpilot.bat starts the complete local web/API/model stack; start-masker.bat starts only the model bridge and tunnel for the hosted website. SQLite/model data persist in volumes. The computer must stay awake and reachable. On Windows, GPU mode uses a native CUDA 12.4 bridge while web/API remain in Docker; -Cpu uses the Docker model bridge. Privacy Lab supports Auto, Modal-only and Local-only routing.",
   },
   {
     id: "cloudflare",

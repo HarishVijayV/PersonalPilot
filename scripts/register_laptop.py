@@ -14,6 +14,20 @@ from dotenv import dotenv_values
 
 root = Path(__file__).resolve().parents[1]
 values = dotenv_values(root / "deployment/.env")
+if sys.argv[1:] == ["--health"]:
+    try:
+        request = urllib.request.Request(
+            "http://127.0.0.1:8011/health",
+            headers={"Authorization": "Bearer " + values["LOCAL_MASKER_TOKEN"]},
+        )
+        with urllib.request.urlopen(request, timeout=3) as response:
+            data = json.load(response)
+        if data.get("device") != "local-masker" or not data.get("weights_available"):
+            raise ValueError("Bridge is not ready")
+        print("200")
+        raise SystemExit(0)
+    except (urllib.error.URLError, ValueError, KeyError):
+        raise SystemExit(1)
 backend = values.get("DEPLOYED_BACKEND_URL", "")
 if not backend:
     print("Hosted backend URL is not saved yet. Local app still works.")
@@ -42,7 +56,7 @@ for attempt in range(6):
         ) as response:
             result = json.load(response)
         print(
-            "Laptop registered. Select Laptop in Privacy Lab to use it directly; Auto tries Modal first."
+            "Local model registered. Select Local in Privacy Lab; Auto tries Modal first on the hosted app."
         )
         raise SystemExit(0)
     except (urllib.error.URLError, ValueError) as error:

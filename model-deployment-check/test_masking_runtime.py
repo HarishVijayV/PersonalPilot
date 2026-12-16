@@ -93,6 +93,25 @@ class RuntimeContractTests(unittest.TestCase):
             self.assertEqual(runtime.compute_info()["compute"], "cpu")
             probe.assert_not_called()
 
+    def test_windows_gpu_evidence_needs_matching_pid_and_dedicated_memory(self):
+        runtime = MaskingRuntime("unused", "unused", "unused", "unused", gpu_layers=999)
+        runtime.process = Mock(pid=321)
+        runtime.process.poll.return_value = None
+        runtime._windows_gpu_memory_mib = lambda: 2963
+        with patch("masking_runtime.subprocess.run", side_effect=[
+            SimpleNamespace(stdout="321, GPU-test, [N/A]"),
+            SimpleNamespace(stdout="GPU-test, NVIDIA GeForce RTX 3060 Laptop GPU"),
+        ]):
+            self.assertTrue(runtime.compute_info()["gpu_verified"])
+
+    def test_cuda_context_without_model_memory_is_not_verified(self):
+        runtime = MaskingRuntime("unused", "unused", "unused", "unused", gpu_layers=999)
+        runtime.process = Mock(pid=321)
+        runtime.process.poll.return_value = None
+        runtime._windows_gpu_memory_mib = lambda: 20
+        with patch("masking_runtime.subprocess.run", return_value=SimpleNamespace(stdout="321, GPU-test, [N/A]")):
+            self.assertFalse(runtime.compute_info()["gpu_verified"])
+
 
 if __name__ == "__main__":
     unittest.main()

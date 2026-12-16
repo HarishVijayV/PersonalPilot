@@ -4,7 +4,24 @@ $taskRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 Set-Location -LiteralPath $taskRoot
 if ($Gpu -and $Cpu) { throw 'Choose either -Gpu or -Cpu, not both.' }
 $composeArgs = @('compose', '--project-name', 'careerlens-local', '--env-file', (Join-Path $taskRoot 'deployment/.env'), '-f', (Join-Path $taskRoot 'deployment/compose.yaml'))
+$taskPython = Join-Path $taskRoot 'backend/.venv312/Scripts/python.exe'
+$nativeScript = Join-Path $taskRoot 'scripts/native_masker.py'
+$nativePidFile = Join-Path $taskRoot 'deployment/local-tools/native-masker.pid'
+function Stop-NativeMasker {
+    if (Test-Path -LiteralPath $nativePidFile) {
+        $nativeId = [int](Get-Content -LiteralPath $nativePidFile)
+        $nativeInfo = Get-CimInstance Win32_Process -Filter "ProcessId=$nativeId" -ErrorAction SilentlyContinue
+        if ($nativeInfo -and $nativeInfo.ExecutablePath -eq $taskPython -and $nativeInfo.CommandLine -like '*native_masker.py*') {
+            $runtimeRoot = [System.IO.Path]::GetFullPath((Join-Path $taskRoot 'deployment/local-tools/llama-cuda12.4/'))
+            Get-CimInstance Win32_Process -Filter "ParentProcessId=$nativeId" -ErrorAction SilentlyContinue | Where-Object {
+                $_.Name -eq 'llama-server.exe' -and $_.ExecutablePath -and $_.ExecutablePath.StartsWith($runtimeRoot, [System.StringComparison]::OrdinalIgnoreCase)
+            } | ForEach-Object { Stop-Process -Id $_.ProcessId -ErrorAction SilentlyContinue }
+            Stop-Process -Id $nativeId
+        }
+    }
+}
 if ($Stop) {
+    Stop-NativeMasker
     if ($MaskerOnly) { & docker @composeArgs stop mask-bridge }
     else { & docker @composeArgs down }
     $stopResult = $LASTEXITCODE
@@ -35,7 +52,6 @@ if (-not (Test-DockerReady)) {
     }
     if (-not $ready) { throw 'Docker is not ready. Open Docker Desktop to check its WSL/virtualization setup.' }
 }
-$taskPython = Join-Path $taskRoot 'backend/.venv312/Scripts/python.exe'
 if (-not (Test-Path -LiteralPath $taskPython)) {
     & py -3.12 -m venv (Join-Path $taskRoot 'backend/.venv312')
     if ($LASTEXITCODE -ne 0) { throw 'Install Python 3.12 from python.org, then run this launcher again.' }
@@ -46,33 +62,54 @@ if ($LASTEXITCODE -ne 0) { throw 'Local configuration failed.' }
 if (-not (Test-Path -LiteralPath (Join-Path $taskRoot 'personal-info-masker/pii-masking-Q4_K_M.gguf'))) { throw 'The local masking model file is missing from personal-info-masker.' }
 if (-not $Cpu -and (Get-Command nvidia-smi -ErrorAction SilentlyContinue)) {
     $driver = (& nvidia-smi --query-gpu=driver_version --format=csv,noheader | Select-Object -First 1).Trim()
-    if ([version]$driver -ge [version]'570.0') { $Gpu = $true }
-    elseif (-not $Gpu) { Write-Host 'The installed NVIDIA driver is older than the current CUDA image requires. Using CPU; no driver settings were changed.' }
+    if ([version]$driver -ge [version]'551.61') { $Gpu = $true }
+    elseif (-not $Gpu) { Write-Host 'CUDA 12.4 needs a compatible NVIDIA driver. Using CPU; no driver settings were changed.' }
 }
-if ($Gpu) { $composeArgs += @('-f', (Join-Path $taskRoot 'deployment/compose.gpu.yaml')); Write-Host 'Requesting NVIDIA GPU offload. Privacy Lab reports GPU use only when verified. Pass -Cpu to use CPU.' }
-if ($MaskerOnly) {
-    Write-Host 'Starting only the local masker. The hosted website and backend remain in use.'
-    & docker @composeArgs up -d --build mask-bridge
+if ($Gpu) {
+    $gpuDepsReady = $false
+    try { & $taskPython -c 'import httpx,fastapi,uvicorn' *> $null; $gpuDepsReady = $LASTEXITCODE -eq 0 } catch { }
+    if (-not $gpuDepsReady) {
+        & $taskPython -m pip install httpx==0.29.0 fastapi==0.168.0 uvicorn==0.57.0
+        if ($LASTEXITCODE -ne 0) { throw 'GPU bridge Python dependencies could not be installed.' }
+    }
+    & $taskPython $nativeScript --prepare
+    if ($LASTEXITCODE -ne 0) { throw 'GPU preparation failed. Use -Cpu for CPU mode; no driver settings were changed.' }
+    & docker @composeArgs stop mask-bridge
+    if ($LASTEXITCODE -ne 0) { throw 'The previous CPU bridge could not be stopped.' }
+    Stop-NativeMasker
+    $nativeProcess = Start-Process -FilePath $taskPython -ArgumentList @(('"' + $nativeScript + '"')) -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $taskRoot 'deployment/local-tools/native-masker.log') -RedirectStandardError (Join-Path $taskRoot 'deployment/local-tools/native-masker-error.log')
+    $nativeProcess.Id | Set-Content -LiteralPath $nativePidFile
+    Write-Host 'Started the native Windows CUDA 12.4 model bridge. Actual GPU offload is checked during inference.'
+    if (-not $MaskerOnly) {
+        & docker @composeArgs up -d --build backend frontend
+        if ($LASTEXITCODE -ne 0) { throw 'Local website/backend startup failed.' }
+    }
 } else {
-    Write-Host 'Starting the website, Python backend and local masker. The first build downloads dependencies.'
-    & docker @composeArgs up -d --build
+    Stop-NativeMasker
+    if ($MaskerOnly) {
+        Write-Host 'Starting only the CPU model bridge. The hosted website and backend remain in use.'
+        & docker @composeArgs up -d --build mask-bridge
+    } else {
+        Write-Host 'Starting the local website, backend and CPU model bridge.'
+        & docker @composeArgs up -d --build
+    }
+    if ($LASTEXITCODE -ne 0) { throw 'Docker startup failed.' }
 }
-if ($LASTEXITCODE -ne 0) { throw 'Docker startup failed. If GPU support is unavailable, rerun this BAT with -Cpu.' }
 if (-not $MaskerOnly) {
     Write-Host 'Local website: http://localhost:3000'
     Write-Host 'Local API documentation: http://localhost:8000/docs'
 }
-if ($NoTunnel) { Write-Host 'Tunnel skipped. The local masker listens only on localhost:8011.'; exit 0 }
 Write-Host 'Waiting for the authenticated model bridge...'
 $bridgeReady = $false
 for ($i = 0; $i -lt 30; $i++) {
     try {
-        $bridgeHealth = & docker @composeArgs exec -T mask-bridge /opt/bridge/bin/python -c "import os,urllib.request; r=urllib.request.Request('http://127.0.0.1:8011/health',headers={'Authorization':'Bearer '+os.environ['LOCAL_MASKER_TOKEN']}); print(urllib.request.urlopen(r,timeout=3).status)" 2>$null
+        $bridgeHealth = & $taskPython (Join-Path $taskRoot 'scripts/register_laptop.py') --health 2>$null
         if ($LASTEXITCODE -eq 0 -and $bridgeHealth -eq '200') { $bridgeReady = $true; break }
     } catch { }
     Start-Sleep -Seconds 2
 }
 if (-not $bridgeReady) { throw 'The model bridge did not become ready. Check Docker logs, then rerun this BAT.' }
+if ($NoTunnel) { Write-Host 'Tunnel skipped. The local masker listens only on localhost:8011.'; exit 0 }
 $cacheDir = Join-Path $taskRoot 'deployment/local-tools'
 New-Item -ItemType Directory -Path $cacheDir -Force | Out-Null
 $cloudflared = Join-Path $cacheDir 'cloudflared.exe'
@@ -108,5 +145,5 @@ for ($i = 0; $i -lt 40; $i++) {
 }
 if (-not $url) { throw 'The masker started, but Cloudflare did not return a tunnel URL. Rerun to retry.' }
 & $taskPython (Join-Path $taskRoot 'scripts/register_laptop.py') $url
-if ($LASTEXITCODE -eq 0) { Write-Host 'Ready. In the hosted Privacy Lab choose Laptop, then Check connection. Keep this laptop awake and Docker/tunnel running.' }
+if ($LASTEXITCODE -eq 0) { Write-Host 'Ready. In the hosted Privacy Lab choose Local, then Check connection. Keep this laptop awake and the model/tunnel running.' }
 else { Write-Host 'Local masker started, but hosted pairing failed.'; exit 1 }

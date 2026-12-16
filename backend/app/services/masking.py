@@ -25,16 +25,17 @@ def compute_details(data):
     if compute == "gpu" and data.get("gpu_verified") is True:
         name = data.get("gpu_name")
         if isinstance(name, str) and name.strip() and len(name) <= 100:
-            return {"compute": "gpu", "label": "Laptop · " + name.strip()}
+            label = name.strip().replace("NVIDIA ", "").replace("GeForce ", "").replace(" Laptop GPU", "")
+            return {"compute": "gpu", "label": "Local · " + label}
     if compute == "cpu":
-        return {"compute": "cpu", "label": "Laptop CPU"}
-    return {"compute": "unverified", "label": "Laptop · GPU use unverified"}
+        return {"compute": "cpu", "label": "Local CPU"}
+    return {"compute": "unverified", "label": "Local · GPU use unverified"}
 
 
 async def laptop_status(db):
     url, token, enabled = laptop_connection(db)
     if not enabled:
-        return {"available": False, "state": "not_configured", "label": "Laptop"}
+        return {"available": False, "state": "not_configured", "label": "Local"}
     try:
         async with httpx.AsyncClient(timeout=8, follow_redirects=False) as client:
             response = await client.get(
@@ -53,7 +54,7 @@ async def laptop_status(db):
             "busy": bool(data.get("busy")),
         }
     except (httpx.HTTPError, ValueError, TypeError, AttributeError):
-        return {"available": False, "state": "offline", "label": "Laptop"}
+        return {"available": False, "state": "offline", "label": "Local"}
 
 
 async def mask_text(
@@ -170,5 +171,5 @@ async def mask_text(
     raise HTTPException(
         503,
         message
-        + ". Start start-masker.bat (model only) or start-personalpilot.bat (complete localhost) on your laptop, then select Laptop and retry once it registers. No original text was forwarded to a reasoning LLM.",
+        + ". Start start-masker.bat (model only) or start-personalpilot.bat (complete localhost), then select Local and retry once it registers. No original text was forwarded to a reasoning LLM.",
     )

@@ -28,7 +28,7 @@ export default function PrivacyExamplePage() {
           link above to see its progress or result. Keep this browser tab open;
           a full reload can lose in-flight UI state.
         </div>
-        <PrivacyJourney />
+        <PrivacyJourney compact loop />
       </div>
     </AppShell>
   );
