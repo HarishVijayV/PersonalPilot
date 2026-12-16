@@ -1,6 +1,6 @@
 # 50 interview questions and answers
 
-Updated: 16 December 2026. These answers describe the implemented source, not guaranteed provider availability or perfect model accuracy. Read [the architecture guide](BUILD_AND_INTERVIEW_GUIDE.md) for diagrams and [the security section](BUILD_AND_INTERVIEW_GUIDE.md#11-security-controls-and-trust-boundaries) for limits.
+Updated: 17 December 2026. These answers describe the implemented source, not guaranteed provider availability or perfect model accuracy. Read [the architecture guide](BUILD_AND_INTERVIEW_GUIDE.md) for diagrams and [the security section](BUILD_AND_INTERVIEW_GUIDE.md#11-security-controls-and-trust-boundaries) for limits.
 
 ## Product, architecture and agents
 
