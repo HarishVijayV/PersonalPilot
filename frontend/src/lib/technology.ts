@@ -402,7 +402,7 @@ export const technologies: Technology[] = [
     runs: "User's laptop",
     code: "deployment/compose.yaml",
     detail:
-      "The BAT launcher starts the web app, API and authenticated masker bridge. SQLite/model data persist in volumes. A laptop fallback must stay on and reachable.",
+      "start-personalpilot.bat starts the complete local web/API/model stack; start-masker.bat starts only the model bridge and tunnel for the hosted website. SQLite/model data persist in volumes. The laptop must stay awake and reachable. Privacy Lab supports Auto, Modal-only and Laptop-only routing.",
   },
   {
     id: "cloudflare",
@@ -413,7 +413,7 @@ export const technologies: Technology[] = [
     runs: "Laptop / HTTPS tunnel",
     code: "scripts/register_laptop.py",
     detail:
-      "A scoped registration key binds the current model tunnel to the hosted backend. Only the token-protected masker bridge is tunneled; localhost alone cannot be reached from Vercel.",
+      "cloudflared creates an HTTPS Quick Tunnel, not SSH. Its temporary URL may change on restart; the launcher signs and registers the current origin using HMAC-SHA256. FastAPI checks its timestamp and bearer-authenticated health before saving it. Only the model bridge is tunneled. Cloudflare is part of the trusted transport path; no permanent hostname is configured.",
   },
   {
     id: "githubactions",

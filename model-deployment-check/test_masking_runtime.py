@@ -1,6 +1,8 @@
 """Contract checks for errors that must never produce a usable masking result."""
 
 import unittest
+from unittest.mock import Mock, patch
+from types import SimpleNamespace
 
 from masking_runtime import CONTEXT_TOKENS, MaskingRuntime, validate_request
 
@@ -64,6 +66,32 @@ class RuntimeContractTests(unittest.TestCase):
                 validate_request(value, 128)
         with self.assertRaises(ValueError):
             validate_request("text", True)
+
+    def test_requested_gpu_layers_alone_do_not_verify_gpu(self):
+        runtime = MaskingRuntime("unused", "unused", "unused", "unused", gpu_layers=999)
+        runtime.process = Mock(pid=321)
+        runtime.process.poll.return_value = None
+        with patch("masking_runtime.subprocess.run", return_value=SimpleNamespace(stdout="999, GPU-other, 4000")):
+            self.assertEqual(runtime.compute_info()["compute"], "unverified")
+
+    def test_gpu_name_requires_matching_live_process_and_memory(self):
+        runtime = MaskingRuntime("unused", "unused", "unused", "unused", gpu_layers=999)
+        runtime.process = Mock(pid=321)
+        runtime.process.poll.return_value = None
+        with patch("masking_runtime.subprocess.run", side_effect=[
+            SimpleNamespace(stdout="321, GPU-test, 3500"),
+            SimpleNamespace(stdout="GPU-test, NVIDIA GeForce RTX 3060 Laptop GPU"),
+        ]):
+            self.assertEqual(runtime.compute_info(), {
+                "compute": "gpu", "gpu_verified": True,
+                "gpu_name": "NVIDIA GeForce RTX 3060 Laptop GPU",
+            })
+
+    def test_cpu_configuration_does_not_probe_nvidia(self):
+        runtime = MaskingRuntime("unused", "unused", "unused", "unused", gpu_layers=0)
+        with patch("masking_runtime.subprocess.run") as probe:
+            self.assertEqual(runtime.compute_info()["compute"], "cpu")
+            probe.assert_not_called()
 
 
 if __name__ == "__main__":

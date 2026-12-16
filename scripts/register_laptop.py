@@ -42,7 +42,7 @@ for attempt in range(6):
         ) as response:
             result = json.load(response)
         print(
-            "Laptop registered with hosted app. Modal remains primary; laptop is fallback only."
+            "Laptop registered. Select Laptop in Privacy Lab to use it directly; Auto tries Modal first."
         )
         raise SystemExit(0)
     except (urllib.error.URLError, ValueError) as error:

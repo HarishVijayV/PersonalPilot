@@ -351,6 +351,7 @@ All backend paths below start with `/api`.
 | Ask/continue/delete chat | `POST /agents/ask`, `GET /conversations`, `GET/DELETE /conversations/{id}` | `routers/assistant.py`; shared bounded planner; mode and document scope fixed per conversation |
 | Saved full Lab demos | `GET /privacy/replays`, `GET/DELETE /privacy/replays/{id}` | `routers/lab.py`, `services/privacy_replays.py`; user-scoped `PrivacyReplay`; created server-side only from a reviewed completed ask with the explicit save flag |
 | Mask input | `POST /privacy/preview`, `POST /privacy/review` | `routers/lab.py` → `services/masking.py` → Qwen → alignment + narrow missed-name guard → encrypted `MaskingPreview`; correction repeats checks |
+| Masker source/check | `GET /privacy/sources`; `POST /privacy/preview` with `source: auto/modal/laptop` | `MaskerSourceControl` → `routers/lab.py` → `services/masking.py`; authenticated health check, separate cloud/local SQL quotas |
 | Technology map | `/technology` page | Static typed metadata in `lib/technology.ts`; no inference/API cost |
 | Connected-service status/grant | `/connectors/status`, `/connectors/google/{service}/connect` | `routers/connectors.py`, existing Google callback, encrypted delegated tokens |
 | Choose permitted Google file | `/drive/picker-token` then official Picker | `drive.file`; Docs/Sheets APIs operate only on app-accessible files |
@@ -446,13 +447,50 @@ The Vercel upload uses lossless `.xz` archives and excludes duplicate uncompress
 .\start-personalpilot.bat -Cpu
 .\start-personalpilot.bat -NoTunnel
 .\start-personalpilot.bat -Stop
+.\start-masker.bat
+.\start-masker.bat -Cpu
+.\start-masker.bat -Stop
 ```
 
 The launcher starts Docker Desktop if needed, prepares private local configuration and builds the website, API and model bridge. A one-time container copies and verifies the existing GGUF into a Linux Docker volume; this avoids repeatedly reading a multi-GB Windows bind mount. It downloads the official Cloudflare client with its published SHA256 check, then signs registration of the current tunnel URL with a scoped HMAC key.
 
-Only the token-protected model bridge is tunneled. Local ports bind to loopback. Registration can update only the approved HTTPS model-tunnel origin. Hosted requests use Modal first and the registered laptop only after failure. The owner can test the laptop connection from Privacy lab without changing the primary provider.
+Only the token-protected model bridge is tunneled. Local ports bind to loopback. Registration can update only the approved HTTPS model-tunnel origin. Privacy Lab has Auto / Modal / Laptop source buttons for every signed-in user. Auto tries Modal then the enabled laptop on provider failure; Modal calls cloud only; Laptop calls the paired model directly without spending Modal credit or cloud-preview quota. On the fully local backend, Auto uses its local model. An exhausted cloud quota stops Auto before inference; select Laptop to use the separate local budget. Only the owner or signed registration configures the endpoint; users cannot submit arbitrary URLs/tokens. Switching the source applies to the next masking preview, not an existing reviewed map.
 
 Keep the laptop awake, online and running Docker/tunnel for fallback. If the whole hosted API is unavailable, use the complete localhost website. Local SQLite and cloud PostgreSQL contain separate data; local changes are not automatically synchronized. Reasoning-provider and Google operations still require internet.
+
+### How the laptop tunnel is created and maintained
+
+**Tool:** official `cloudflared.exe`, using a **Cloudflare Quick Tunnel**. This is not SSH, a permanent reverse-proxy hostname, or a tunnel to the entire laptop. The deployed API cannot call your laptop's `localhost` directly.
+
+1. Double-click `start-masker.bat` (or run it in PowerShell). `scripts/start-local.ps1` starts Docker Desktop hidden if needed and prepares ignored configuration through `scripts/configure_local.py`.
+2. Compose starts only `model-weights` and `mask-bridge` in masker-only mode. The verified private GGUF is copied once into the existing Docker volume; the bearer-protected bridge binds laptop port `127.0.0.1:8011`. Full mode also starts frontend/backend at 3000/8000. No public llama.cpp server is exposed.
+3. The launcher checks bridge health, downloads the official Windows tunnel client if missing and verifies the published SHA256. It starts a hidden process equivalent to `cloudflared tunnel --url http://127.0.0.1:8011 --no-autoupdate --logfile <local log>`.
+4. Cloudflare supplies a temporary `https://...trycloudflare.com` origin, read from `deployment/local-tools/tunnel.log`. The PID is kept in `tunnel.pid`; a still-running matching process can be reused. The URL stays valid only while that tunnel remains alive. Restarting/recreating it can change the URL.
+5. `scripts/register_laptop.py` posts to deployed `/api/model-bridge/register`. It signs `timestamp + newline + URL` with `LOCAL_PAIRING_KEY` using HMAC-SHA256. The backend checks the signature within 120 seconds, permits only an HTTPS `*.trycloudflare.com` root origin and probes its `/health` with the separate `LOCAL_MASKER_TOKEN` before saving it. The token is encrypted in SQL. Keys stay in ignored `.env` files, never browser code or Git. Pairing setup must match the deployed keys; generating new laptop keys alone does not grant access.
+6. In Privacy Lab choose Laptop, then Check connection. The browser calls our backend, which calls the registered bridge with its bearer token. Only the model endpoint is tunneled; the ordinary website, API and database remain hosted. No router port-forwarding or SSH account is required. Requests terminate TLS at Cloudflare, which is part of the trusted transport path; this is not an end-to-end encrypted channel that excludes the tunnel provider.
+
+```mermaid
+sequenceDiagram
+    participant S as BAT / PowerShell launcher
+    participant T as Cloudflare Quick Tunnel
+    participant B as Hosted FastAPI
+    participant L as Authenticated laptop bridge
+    S->>L: Start Docker bridge on loopback 8011
+    S->>T: Start cloudflared outbound tunnel
+    T-->>S: Temporary HTTPS origin
+    S->>B: HMAC-signed URL registration
+    B->>T: GET /health with bridge bearer token
+    T->>L: Forward authenticated probe
+    B->>B: Save validated origin and encrypted token
+    Note over S,L: Laptop must stay awake and online
+    B->>T: POST /mask when Laptop selected
+    T->>L: Forward request to local model
+    L-->>B: Masked text and compute metadata through tunnel
+```
+
+**Source status:** Check connection verifies bridge authentication and presence of weights, not model quality or a successful inference. Modal is checked on a real request; the UI does not claim it is online from configuration alone. With `-Cpu`, the model runs CPU-only. With `-Gpu`, the bridge uses `MaskingRuntime.compute_info()` after inference: it matches the live llama PID to `nvidia-smi` compute memory and GPU UUID/name before displaying an RTX name. If container PID visibility prevents this check, it says GPU use unverified. Health exposes the last completed compute timestamp, not a claim that the per-request model remains loaded. Each `/mask` starts llama.cpp, runs one bounded request, then closes it; only one inference is accepted at a time.
+
+**Recovery and permanence:** if the laptop sleeps, loses internet or Docker/cloudflared stops, Laptop requests fail safely. Start the BAT again to register its current URL, then Check connection. An old saved URL is not a permanent address. A stable hostname would require a separately configured named tunnel/domain; that is not configured here. `start-masker.bat -Stop` stops model/tunnel only; `start-personalpilot.bat -Stop` stops the complete local stack. Both keep volumes. The model is shared by the two launch modes, so stopping the model also stops local-app masking. The web page cannot start a BAT or wake a sleeping laptop.
 
 The current RTX 3060 laptop has driver 566.07; the tested CUDA image requires a newer driver. CPU mode was verified and is chosen automatically for that driver. Do not describe GPU mode as tested. Re-test after any driver/runtime change.
 
@@ -477,11 +515,11 @@ Keep an encrypted/private PostgreSQL export, the GGUF, source, tested dependency
 
 ### Application budgets are different from provider credits
 
-`core/usage.py` keeps persistent daily counters in `UsageBucket`, incremented conditionally in SQL. A normal account currently gets **3 masking previews/day**; the owner gets **10**. They reset at **00:00 UTC**, which is **05:30 India time**. Other categories such as reasoning, model tests and OCR have their own limits in their calling routers. The UI's “budget used” error is an **app HTTP 429**, not proof that Modal has no money.
+`core/usage.py` keeps persistent daily counters in `UsageBucket`, incremented conditionally in SQL. Cloud inference allows **3 masking previews/day** for a normal account and **10** for the owner. Local inference has a separate **30/day** normal / **100/day** owner budget. Auto cloud failure followed by local fallback consumes an attempt in both buckets; Laptop selection consumes only local. Fully local Auto also consumes only local. `GET /privacy/sources` has a separate 120 checks/day/account limit, needs login and never triggers inference. These are personal-app safeguards, not provider allowances. They reset at **00:00 UTC**, which is **05:30 India time**. Other categories such as reasoning, model tests and OCR have their own limits in their calling routers. The UI's “budget used” error is an **app HTTP 429**, not proof that Modal has no money.
 
 Preview reservation happens before the model request, so an attempt that calls Qwen and then fails alignment/coverage review still counts. A request rejected because the counter is already full never reaches Modal. A remaining `$0.95` provider balance does not override the app counter. Conversely, an available app quota does not prove provider credit is available. These limits protect a small shared deployment; do not describe the whole hosted service as unlimited.
 
-Only use `start-personalpilot.bat`; it calls `scripts/start-local.ps1`. The duplicate CareerLens-named BAT shortcut was retired from Git/build inputs. Existing internal Docker project/volume identifiers and cloud API hostnames retain their historical names to avoid creating an empty database or breaking saved credentials/OAuth. That naming compatibility does not run the old application.
+Use `start-personalpilot.bat` for all localhost services, or `start-masker.bat` for the model/tunnel only. Both call `scripts/start-local.ps1`; the second supplies `-MaskerOnly`. The duplicate CareerLens-named BAT shortcut was retired from Git/build inputs. Existing internal Docker project/volume identifiers and cloud API hostnames retain their historical names to avoid creating an empty database or breaking saved credentials/OAuth. That naming compatibility does not run the old application.
 
 
 ## 15. Connect your own Google and GitHub accounts
@@ -577,7 +615,7 @@ For RAG, separately evaluate Recall@k/MRR against relevant chunks, then factual/
 | Qwen returned unchanged text / empty map | Model may have missed an entity; empty aliases are not a safety certificate. Correct private spans to typed labels and validate, then review coverage. |
 | Source-alignment error / 422 | Proposal changed ordinary source text, used inconsistent labels or left a guarded introduction visible. Preserve original non-private text exactly. |
 | Privacy review expired / 410 | The 20-minute server access window expired. Mask/review again; reopening an old trace does not renew permission. |
-| Masker unavailable / 503 | Check provider endpoint/auth/status, then the authenticated laptop bridge. Start `start-personalpilot.bat`; laptop must stay awake and tunnel registration must succeed. No raw-task fallback to reasoning is allowed. |
+| Masker unavailable / 503 | Check provider endpoint/auth/status, then the authenticated laptop bridge. Start `start-masker.bat` for the model only or `start-personalpilot.bat` for full localhost; laptop must stay awake and tunnel registration must succeed. No raw-task fallback to reasoning is allowed. |
 | Fireworks model not found / 404 | Refresh Integrations catalogue and test/save an accessible model. Check matching provider key. Only previously tested fallback configurations are eligible. |
 | Google `redirect_uri_mismatch` | Register the exact callback/origin for the initiating site in the correct OAuth Web client, then start a fresh Connect flow. |
 | Google signed in but Gmail/Drive disconnected | Identity is separate from delegated service scopes. Authorize the required card; selected-file/repository access still applies. |

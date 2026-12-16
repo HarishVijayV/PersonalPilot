@@ -157,3 +157,34 @@ class MaskingRuntime:
         if "<think>" in content or "</think>" in content:
             raise RuntimeError("Model returned unexpected reasoning text")
         return content
+
+    def compute_info(self):
+        """Identify this live process on a GPU; installed hardware is not proof."""
+        if self.gpu_layers == 0:
+            return {"compute": "cpu", "gpu_verified": False}
+        unknown = {"compute": "unverified", "gpu_verified": False}
+        if self.process is None or self.process.poll() is not None:
+            return unknown
+        try:
+            apps = subprocess.run(
+                ["nvidia-smi", "--query-compute-apps=pid,gpu_uuid,used_gpu_memory", "--format=csv,noheader,nounits"],
+                capture_output=True, text=True, timeout=3, check=True,
+            ).stdout
+            matched = None
+            for line in apps.splitlines():
+                fields = [part.strip() for part in line.split(",")]
+                if len(fields) == 3 and fields[0] == str(self.process.pid) and float(fields[2]) > 0:
+                    matched = fields[1]
+                    break
+            if matched:
+                devices = subprocess.run(
+                    ["nvidia-smi", "--query-gpu=uuid,name", "--format=csv,noheader"],
+                    capture_output=True, text=True, timeout=3, check=True,
+                ).stdout
+                for line in devices.splitlines():
+                    uuid, _, name = line.partition(",")
+                    if uuid.strip() == matched and name.strip():
+                        return {"compute": "gpu", "gpu_verified": True, "gpu_name": name.strip()[:100]}
+        except (OSError, ValueError, subprocess.SubprocessError):
+            pass
+        return unknown

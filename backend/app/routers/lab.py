@@ -1,6 +1,7 @@
 import json
 import time
 from datetime import datetime, timedelta, timezone
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -97,6 +98,19 @@ class Preview(BaseModel):
     text: str = Field(min_length=1, max_length=1800)
     known_names: list[str] = Field(default_factory=list, max_length=10)
     test_laptop: bool = False
+    source: Literal["auto", "modal", "laptop"] = "auto"
+
+
+@router.get("/sources")
+async def sources(claims=Depends(get_current_claims), db: Session = Depends(get_db)):
+    from app.core.config import settings
+
+    reserve(claims["sub"], "masker connection checks", 120)
+    return {
+        "default_source": "laptop" if settings.masking_provider == "local" else "auto",
+        "modal": {"state": "on_request", "label": "Modal"},
+        "laptop": await masking.laptop_status(db),
+    }
 
 
 @router.post("/preview")
@@ -107,12 +121,24 @@ async def preview(
         raise HTTPException(
             403, "Only the owner can test the laptop connection directly"
         )
-    reserve(
-        claims["sub"], "masking previews", 10 if claims["role"] == "superadmin" else 3
-    )
     began = time.monotonic()
+    runtime_info = {}
+
+    def cloud_budget():
+        try:
+            reserve(claims["sub"], "masking previews", 10 if claims["role"] == "superadmin" else 3)
+        except HTTPException as error:
+            if error.status_code == 429:
+                error.detail += " Start start-masker.bat and select Laptop to use the separate local budget."
+            raise
+
     candidate, provider = await masking.mask_text(
-        db, payload.text, force_local=payload.test_laptop
+        db, payload.text, force_local=payload.test_laptop, source=payload.source,
+        before_cloud=cloud_budget,
+        before_local=lambda: reserve(
+            claims["sub"], "local masking previews", 100 if claims["role"] == "superadmin" else 30
+        ),
+        runtime_info=runtime_info,
     )
     valid, message = (
         True,
@@ -145,6 +171,7 @@ async def preview(
                     "masked_text": safe,
                     "mapping": mapping["values"],
                     "provider": provider,
+                    "runtime": runtime_info,
                     "valid": valid,
                     "known_names": payload.known_names,
                     "elapsed_seconds": elapsed,
@@ -159,6 +186,7 @@ async def preview(
         "mapping": mapping["values"],
         "expires_at": row.expires_at.isoformat(),
         "provider": provider,
+        "runtime": runtime_info,
         "candidate": candidate,
         "valid": valid,
         "masked_text": safe,
@@ -211,6 +239,7 @@ def review_correction(
     return {
         "preview_id": row.id,
         "provider": data["provider"],
+        "runtime": data.get("runtime", {}),
         "candidate": data["candidate"],
         "valid": True,
         "masked_text": safe,

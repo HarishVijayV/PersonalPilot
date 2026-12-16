@@ -1,30 +1,36 @@
-param([switch]$Gpu, [switch]$Cpu, [switch]$Stop, [switch]$NoTunnel)
+param([switch]$Gpu, [switch]$Cpu, [switch]$Stop, [switch]$NoTunnel, [switch]$MaskerOnly)
 $ErrorActionPreference = 'Stop'
 $taskRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 Set-Location -LiteralPath $taskRoot
+if ($Gpu -and $Cpu) { throw 'Choose either -Gpu or -Cpu, not both.' }
 $composeArgs = @('compose', '--project-name', 'careerlens-local', '--env-file', (Join-Path $taskRoot 'deployment/.env'), '-f', (Join-Path $taskRoot 'deployment/compose.yaml'))
 if ($Stop) {
-    & docker @composeArgs down
+    if ($MaskerOnly) { & docker @composeArgs stop mask-bridge }
+    else { & docker @composeArgs down }
+    $stopResult = $LASTEXITCODE
     $pidPath = Join-Path $taskRoot 'deployment/local-tools/tunnel.pid'
     if (Test-Path -LiteralPath $pidPath) {
         $priorProcess = Get-Process -Id (Get-Content -LiteralPath $pidPath) -ErrorAction SilentlyContinue
         $expectedExe = Join-Path $taskRoot 'deployment/local-tools/cloudflared.exe'
         if ($priorProcess -and $priorProcess.Path -eq $expectedExe) { Stop-Process -Id $priorProcess.Id }
     }
-    Write-Host 'PersonalPilot local containers stopped. Your saved local data was kept.'
-    exit $LASTEXITCODE
+    Write-Host 'Requested PersonalPilot containers and model tunnel stopped. Saved local data was kept.'
+    exit $stopResult
 }
 if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { throw 'Install Docker Desktop first, then run this file again.' }
-& docker info *> $null
-if ($LASTEXITCODE -ne 0) {
+function Test-DockerReady {
+    $ErrorActionPreference = 'Continue'
+    & docker info *> $null
+    return $LASTEXITCODE -eq 0
+}
+if (-not (Test-DockerReady)) {
     $dockerApp = Join-Path $env:ProgramFiles 'Docker/Docker/Docker Desktop.exe'
     if (-not (Test-Path -LiteralPath $dockerApp)) { throw 'Docker Desktop could not be found.' }
     Start-Process -FilePath $dockerApp -WindowStyle Hidden
     Write-Host 'Starting Docker Desktop...'
     $ready = $false
     for ($i = 0; $i -lt 60; $i++) {
-        & docker info *> $null
-        if ($LASTEXITCODE -eq 0) { $ready = $true; break }
+        if (Test-DockerReady) { $ready = $true; break }
         Start-Sleep -Seconds 2
     }
     if (-not $ready) { throw 'Docker is not ready. Open Docker Desktop to check its WSL/virtualization setup.' }
@@ -43,13 +49,30 @@ if (-not $Cpu -and (Get-Command nvidia-smi -ErrorAction SilentlyContinue)) {
     if ([version]$driver -ge [version]'570.0') { $Gpu = $true }
     elseif (-not $Gpu) { Write-Host 'The installed NVIDIA driver is older than the current CUDA image requires. Using CPU; no driver settings were changed.' }
 }
-if ($Gpu) { $composeArgs += @('-f', (Join-Path $taskRoot 'deployment/compose.gpu.yaml')); Write-Host 'Using the NVIDIA Docker GPU runtime. Pass -Cpu to use CPU instead.' }
-Write-Host 'Starting the website, Python backend and local masker. The first build downloads dependencies.'
-& docker @composeArgs up -d --build
-if ($LASTEXITCODE -ne 0) { throw 'Docker startup failed. If GPU support is unavailable, rerun start-personalpilot.bat -Cpu.' }
-Write-Host 'Local website: http://localhost:3000'
-Write-Host 'Local API documentation: http://localhost:8000/docs'
-if ($NoTunnel) { Write-Host 'Tunnel skipped. The complete local app is available on this laptop.'; exit 0 }
+if ($Gpu) { $composeArgs += @('-f', (Join-Path $taskRoot 'deployment/compose.gpu.yaml')); Write-Host 'Requesting NVIDIA GPU offload. Privacy Lab reports GPU use only when verified. Pass -Cpu to use CPU.' }
+if ($MaskerOnly) {
+    Write-Host 'Starting only the local masker. The hosted website and backend remain in use.'
+    & docker @composeArgs up -d --build mask-bridge
+} else {
+    Write-Host 'Starting the website, Python backend and local masker. The first build downloads dependencies.'
+    & docker @composeArgs up -d --build
+}
+if ($LASTEXITCODE -ne 0) { throw 'Docker startup failed. If GPU support is unavailable, rerun this BAT with -Cpu.' }
+if (-not $MaskerOnly) {
+    Write-Host 'Local website: http://localhost:3000'
+    Write-Host 'Local API documentation: http://localhost:8000/docs'
+}
+if ($NoTunnel) { Write-Host 'Tunnel skipped. The local masker listens only on localhost:8011.'; exit 0 }
+Write-Host 'Waiting for the authenticated model bridge...'
+$bridgeReady = $false
+for ($i = 0; $i -lt 30; $i++) {
+    try {
+        $bridgeHealth = & docker @composeArgs exec -T mask-bridge /opt/bridge/bin/python -c "import os,urllib.request; r=urllib.request.Request('http://127.0.0.1:8011/health',headers={'Authorization':'Bearer '+os.environ['LOCAL_MASKER_TOKEN']}); print(urllib.request.urlopen(r,timeout=3).status)" 2>$null
+        if ($LASTEXITCODE -eq 0 -and $bridgeHealth -eq '200') { $bridgeReady = $true; break }
+    } catch { }
+    Start-Sleep -Seconds 2
+}
+if (-not $bridgeReady) { throw 'The model bridge did not become ready. Check Docker logs, then rerun this BAT.' }
 $cacheDir = Join-Path $taskRoot 'deployment/local-tools'
 New-Item -ItemType Directory -Path $cacheDir -Force | Out-Null
 $cloudflared = Join-Path $cacheDir 'cloudflared.exe'
@@ -78,12 +101,12 @@ if (-not $reuse) {
 $url = $null
 for ($i = 0; $i -lt 40; $i++) {
     if (Test-Path -LiteralPath $log) {
-        $match = [regex]::Match((Get-Content -LiteralPath $log -Raw), 'https://[a-z0-9-]+\.trycloudflare\.com')
+        $match = [regex]::Match([string](Get-Content -LiteralPath $log -Raw), 'https://[a-z0-9-]+\.trycloudflare\.com')
         if ($match.Success) { $url = $match.Value; break }
     }
     Start-Sleep -Seconds 2
 }
-if (-not $url) { throw 'The local app started, but Cloudflare did not return a tunnel URL. Rerun to retry.' }
+if (-not $url) { throw 'The masker started, but Cloudflare did not return a tunnel URL. Rerun to retry.' }
 & $taskPython (Join-Path $taskRoot 'scripts/register_laptop.py') $url
-if ($LASTEXITCODE -eq 0) { Write-Host 'Ready. Keep this laptop awake and Docker/tunnel running while the deployed app uses the fallback.' }
-else { Write-Host 'Local mode works, but hosted fallback pairing failed.'; exit 1 }
+if ($LASTEXITCODE -eq 0) { Write-Host 'Ready. In the hosted Privacy Lab choose Laptop, then Check connection. Keep this laptop awake and Docker/tunnel running.' }
+else { Write-Host 'Local masker started, but hosted pairing failed.'; exit 1 }

@@ -60,7 +60,11 @@ On Windows, install Python 3.12 and Docker Desktop. The full local launcher also
 
 Open `http://localhost:3000`. The first run prepares ignored configuration, builds containers and stores the owner setup instructions in `deployment/OWNER_SETUP.private.txt`. Use `/setup` once to create or upgrade the owner account; public signup always creates a normal user. Configure and test your reasoning provider in **Integrations**.
 
-Run the launcher without `-NoTunnel` to register the authenticated laptop masking fallback for the hosted app. The laptop must stay online and awake. Use `-Cpu` to force CPU or `-Stop` to stop containers while keeping saved data.
+Use `start-personalpilot.bat` for the complete localhost application, or **`start-masker.bat`** for only the model bridge and Cloudflare tunnel while continuing to use the deployed website. Both accept `-Cpu`, `-Gpu`, `-NoTunnel` and `-Stop`. Stopping the masker-only launcher stops the shared model/tunnel, but leaves any local website/backend running; saved volumes are kept.
+
+In **Privacy Lab → Masking model**, choose **Auto** (Modal then paired laptop on failure), **Modal** (cloud only), or **Laptop** (no Modal request). Start the BAT manually; a browser cannot launch it. **Check connection** probes authenticated health without running inference. The source tag shows Laptop CPU or a verified GPU name; requesting GPU offload alone does not establish RTX use. Cloud limits remain 3/10 previews per day (normal/owner); local limits are separately 30/100.
+
+The tunnel is Cloudflare Quick Tunnel, not SSH. Its HTTPS URL changes when the tunnel is recreated; the launcher signs and registers the new origin automatically. Keep the laptop awake, online and Docker/tunnel running. No permanent hostname or uninterrupted availability is promised. See the guide for the exact commands, pairing keys and trust boundary.
 
 ## Source map
 

@@ -4,6 +4,7 @@ import os
 import secrets
 import threading
 from pathlib import Path
+from datetime import datetime, timezone
 
 from fastapi import FastAPI, Header, HTTPException, Depends
 from pydantic import BaseModel, Field
@@ -13,6 +14,7 @@ app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 lock = threading.Lock()
 MODEL = "/models/pii-masking-Q4_K_M.gguf"
 SHA256 = "13f99dceb9939ca384c93b997fca9462baf2e4702dafae32fb424ea95edb626e"
+last_compute = {}
 
 
 def authenticated(authorization: str = Header(default="")):
@@ -27,6 +29,9 @@ def health():
         "device": "local-masker",
         "weights_available": Path(MODEL).is_file(),
         "gpu_layers": int(os.environ.get("MASKER_GPU_LAYERS", "0")),
+        "compute": "cpu" if os.environ.get("MASKER_GPU_LAYERS", "0") == "0" else "unverified",
+        "busy": lock.locked(),
+        **last_compute,
     }
 
 
@@ -46,9 +51,13 @@ def mask(payload: Mask):
             SHA256,
             gpu_layers=int(os.environ.get("MASKER_GPU_LAYERS", "0")),
         ) as runtime:
+            output = runtime.mask(payload.text, 1024)
+            details = runtime.compute_info()
+            last_compute.update(**details, last_compute_at=datetime.now(timezone.utc).isoformat())
             return {
-                "masked_text": runtime.mask(payload.text, 1024),
+                "masked_text": output,
                 "provider": "laptop",
+                **details,
             }
     except ValueError as error:
         raise HTTPException(400, str(error)) from None

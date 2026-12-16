@@ -13,6 +13,7 @@ import AppShell from "@/components/AppShell";
 import Icon from "@/components/Icon";
 import ActionReview from "@/components/ActionReview";
 import PrivacyJourney, { WorkflowTrace } from "@/components/PrivacyJourney";
+import MaskerSourceControl, { MaskerSource } from "@/components/MaskerSourceControl";
 import {
   ModelBadge,
   FeedbackButtons,
@@ -81,6 +82,7 @@ interface Preview {
   mapping: Record<string, string>;
   message: string;
   provider: string;
+  runtime?: { compute?: string; label?: string };
   user_corrected?: boolean;
   elapsed_seconds?: number;
 }
@@ -95,6 +97,9 @@ export default function AssistantWorkspace({
     getServerSessionSnapshot,
   ).user?.id;
   const workspaceMode = protectedMode ? "private" : "standard";
+  const [maskerSource, setMaskerSource] = useWorkspaceState<MaskerSource>(
+    workspaceMode, "maskerSource", "auto",
+  );
   const historyPath = protectedMode
     ? "/privacy/replays"
     : "/conversations?mask_pii=false&agent=assistant";
@@ -327,7 +332,7 @@ export default function AssistantWorkspace({
       try {
         const result = await request<Preview>("/privacy/preview", {
           method: "POST",
-          body: JSON.stringify({ text: question }),
+          body: JSON.stringify({ text: question, source: maskerSource }),
         });
         const editable = {
           ...result,
@@ -587,6 +592,10 @@ export default function AssistantWorkspace({
             </div>
           )}
           {protectedMode && (
+            <MaskerSourceControl source={maskerSource} onChange={setMaskerSource}
+              disabled={busy || masking || !!preview} />
+          )}
+          {protectedMode && (
             <p className="mt-2 text-[10px] leading-5 text-[var(--text-muted)]">
               Live review expires after 20 minutes. Save completed demos encrypted
               for 30 days, including original values. Use /collection for reviewed
@@ -748,7 +757,7 @@ export default function AssistantWorkspace({
                                     </p>
                                     <p className="mt-2 text-[10px] leading-5 text-[var(--text-muted)]">
                                       {preview.elapsed_seconds !== undefined
-                                        ? `Masking request: ${preview.elapsed_seconds.toFixed(1)} s · ${preview.provider}. `
+                                        ? `Masking request: ${preview.elapsed_seconds.toFixed(1)} s · ${preview.runtime?.label || (preview.provider === "modal" ? "Modal" : "Laptop")}. `
                                         : ""}
                                       Source alignment checks formatting, not
                                       complete privacy coverage.

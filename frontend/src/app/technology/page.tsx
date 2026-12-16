@@ -30,49 +30,84 @@ function Mark({ item, size = 30 }: { item: Technology; size?: number }) {
 }
 const toolRoutes = [
   {
-    name: "Document questions", tools: "search_documents",
-    transport: "Direct Python → local BGE retrieval + SQL",
-    assistant: "Yes", privacy: "Reviewed collections only", resume: "Yes",
+    name: "Document search", tools: "search_documents",
+    transport: "Direct Python → BGE retrieval + SQL in our FastAPI backend",
+    assistant: "Read owned document evidence", privacy: "Read reviewed, masked collection evidence", resume: "Read evidence for resume advice",
   },
   {
-    name: "Job search", tools: "search_jobs · get_job",
-    transport: "Direct Python → cached public jobs in SQL",
-    assistant: "Yes", privacy: "Yes", resume: "Yes",
+    name: "Jobs", tools: "search_jobs · get_job",
+    transport: "Direct Python → SQL cache; refresh reads public job-feed APIs",
+    assistant: "Search and read jobs", privacy: "Search and read cached jobs", resume: "Read jobs for tailoring",
   },
   {
-    name: "Contact checks & application summary", tools: "validate_contact · application_summary",
-    transport: "Direct Python → validation / user-scoped SQL",
-    assistant: "Yes", privacy: "Yes; approved aliases restored in Python", resume: "—",
+    name: "Contact checks & applications", tools: "validate_contact · application_summary",
+    transport: "Direct Python validation and owned SQL records; no MCP network hop",
+    assistant: "Check email syntax; read application funnel", privacy: "Restore approved arguments in Python; check syntax/read funnel", resume: "Not exposed",
   },
   {
     name: "Saved notes", tools: "read_memory",
-    transport: "Direct Python → explicitly saved SQL notes",
-    assistant: "Yes", privacy: "Hidden", resume: "—",
+    transport: "Direct Python → explicitly saved notes in SQL",
+    assistant: "Read saved notes", privacy: "Hidden from protected reasoning", resume: "Not exposed",
   },
   {
-    name: "Active resume", tools: "get_resume",
-    transport: "Direct Python → owned resume version in SQL",
-    assistant: "—", privacy: "—", resume: "Yes; AI drafts need activation",
+    name: "Resume versions", tools: "get_resume · inactive AI draft versions",
+    transport: "Direct Python → owned resume versions in SQL",
+    assistant: "Resume editing opens the Resume workspace", privacy: "Resume reads are not exposed", resume: "Read resume; prepare draft; user activates a version",
   },
   {
-    name: "Google reads", tools: "Drive · Docs · Sheets · Contacts · Calendar",
-    transport: "Our Python adapters → Google-hosted REST APIs",
-    assistant: "Connected services", privacy: "Fresh reads hidden; import/review documents first", resume: "—",
+    name: "Google Drive", tools: "drive_files · selected-file import",
+    transport: "Our Python adapter → Google-hosted Drive REST API; not Google MCP",
+    assistant: "List app-accessible files", privacy: "Import into Documents and review first", resume: "No direct Drive tool",
   },
   {
-    name: "Google write proposals", tools: "Send mail · edit Docs/Sheets · create/update events",
-    transport: "Python → Google REST APIs after exact approval",
-    assistant: "Connected services", privacy: "Connected; reviewed aliases and exact targets required", resume: "—",
+    name: "Google Docs", tools: "google_read_document · propose_docs_edit",
+    transport: "Our Python adapter → Google Docs REST API",
+    assistant: "Read selected Docs; propose edits", privacy: "No fresh reads; reviewed edit proposals with exact targets", resume: "No direct Docs tool",
   },
   {
-    name: "GitHub reads", tools: "Repositories · files · code search · build status",
-    transport: "GitHub-hosted MCP + selected GitHub REST calls",
-    assistant: "Enabled repositories", privacy: "Fresh reads hidden", resume: "—",
+    name: "Google Sheets", tools: "google_sheet_info · google_read_sheet · propose_sheets_edit",
+    transport: "Our Python adapter → Google Sheets REST API",
+    assistant: "Read tabs/ranges; propose cell edits", privacy: "No fresh reads; reviewed range-edit proposals", resume: "No direct Sheets tool",
   },
   {
-    name: "GitHub write proposals", tools: "File edit → branch/draft PR · repository rename",
-    transport: "Hosted MCP for file changes; REST for rename",
-    assistant: "Enabled repositories", privacy: "Reviewed proposal path; exact target checks apply", resume: "—",
+    name: "Gmail", tools: "Inbox sync · propose_gmail_send",
+    transport: "Our Python adapters → Gmail REST API; read and send grants are separate",
+    assistant: "Propose mail for up to 5 recipients; inbox sync lives in Applications", privacy: "Propose mail with approved aliases; no fresh inbox-reading tool", resume: "No Gmail tool",
+  },
+  {
+    name: "Google Contacts", tools: "contacts_search · @contact suggestions",
+    transport: "Our Python adapter → Google People REST API",
+    assistant: "Search real names/email addresses", privacy: "Fresh contact lookup is hidden", resume: "No Contacts tool",
+  },
+  {
+    name: "Google Calendar", tools: "calendar_events · propose_calendar_create/update",
+    transport: "Our Python adapter → Calendar REST API; dedicated app-created calendar",
+    assistant: "Read events; propose event creation/updates", privacy: "No fresh event reads; reviewed event proposals", resume: "No Calendar tool",
+  },
+  {
+    name: "GitHub", tools: "Repositories · file/code search · build status · file edits · rename",
+    transport: "GitHub hosts its MCP server. Our client uses it for file/search/branch/draft-PR operations; selected checks, listing and rename use GitHub REST",
+    assistant: "Read/search enabled repos; propose a file edit or repo rename", privacy: "Fresh reads hidden; reviewed write proposals with known targets", resume: "No GitHub tool",
+  },
+  {
+    name: "Fireworks AI", tools: "Chat completion and function-call planning",
+    transport: "Our Python model client → Fireworks-hosted inference API",
+    assistant: "Reason over original context; choose allowed tools", privacy: "Reason over reviewed aliases; return alias-based calls/replies", resume: "Produce evidence-based resume advice/drafts",
+  },
+  {
+    name: "OpenAI", tools: "Configured alternative/backup reasoning provider",
+    transport: "Our Python model client → OpenAI API, when configured and tested",
+    assistant: "Same bounded planner and tool permissions", privacy: "Same reviewed, masked reasoning boundary", resume: "Same resume-only tool configuration",
+  },
+  {
+    name: "Fine-tuned Qwen masker", tools: "Typed masking proposals; human coverage review",
+    transport: "Our authenticated Modal deployment or registered authenticated laptop bridge; not MCP",
+    assistant: "Standard chat does not use this masking step", privacy: "Mask task → review → LLM → Python remapping; optional saved replay", resume: "Standard resume flow does not use this masker",
+  },
+  {
+    name: "Our hosted MCP server", tools: "External search_documents · search_jobs",
+    transport: "We host /api/mcp/ inside FastAPI on Vercel. External clients use a revocable personal bearer key",
+    assistant: "Calls these Python search functions directly", privacy: "Calls reviewed search functions directly", resume: "Calls allowed search functions directly",
   },
 ];
 export default function TechnologyPage() {
@@ -265,28 +300,28 @@ export default function TechnologyPage() {
           The same FastAPI application runs the planner and validates every tool call.
         </p>
         <div className="mt-5 overflow-x-auto">
-          <table className="w-full min-w-[700px] table-fixed text-left text-xs leading-5">
+          <table className="w-full min-w-[880px] table-fixed text-left text-sm leading-6">
             <caption className="sr-only">Tool transports and availability by application workspace</caption>
-            <thead className="border-b border-[var(--border-subtle)] text-[var(--text-muted)]">
+            <thead className="border-b-2 border-[var(--border-strong)] text-[var(--text-primary)]">
               <tr>
-                <th scope="col" className="w-[23%] px-2 pb-3 font-medium">Functionality / tools</th>
-                <th scope="col" className="w-[25%] px-2 pb-3 font-medium">How it is called / hosted</th>
-                <th scope="col" className="w-[15%] px-2 pb-3 font-medium">Assistant</th>
-                <th scope="col" className="w-[25%] px-2 pb-3 font-medium">Privacy Lab</th>
-                <th scope="col" className="w-[12%] px-2 pb-3 font-medium">Resume</th>
+                <th scope="col" className="w-[20%] px-3 py-4 font-semibold">Functionality / tools</th>
+                <th scope="col" className="w-[26%] px-3 py-4 font-semibold">How it is called / hosted</th>
+                <th scope="col" className="w-[18%] border-l border-sky-500/25 bg-sky-500/15 px-3 py-4 font-semibold text-sky-900 dark:text-sky-100">AI Assistant<span className="block text-xs font-normal">/copilot</span></th>
+                <th scope="col" className="w-[21%] border-l border-teal-500/25 bg-teal-500/15 px-3 py-4 font-semibold text-teal-900 dark:text-teal-100">Privacy Lab<span className="block text-xs font-normal">/privacy</span></th>
+                <th scope="col" className="w-[15%] border-l border-violet-500/25 bg-violet-500/15 px-3 py-4 font-semibold text-violet-900 dark:text-violet-100">Resume<span className="block text-xs font-normal">/resume</span></th>
               </tr>
             </thead>
             <tbody>
               {toolRoutes.map((row) => (
                 <tr key={row.name} className="border-b border-[var(--border-subtle)] align-top last:border-0">
-                  <th scope="row" className="break-words px-2 py-3 font-medium">
+                  <th scope="row" className="break-words px-3 py-4 font-semibold">
                     {row.name}
-                    <span className="mt-1 block break-words text-[10px] font-normal text-[var(--text-muted)] [overflow-wrap:anywhere]">{row.tools}</span>
+                    <span className="mt-1 block break-words text-xs font-normal text-[var(--text-secondary)] [overflow-wrap:anywhere]">{row.tools}</span>
                   </th>
-                  <td className="break-words px-2 py-3 text-[var(--text-secondary)]">{row.transport}</td>
-                  <td className="break-words px-2 py-3">{row.assistant}</td>
-                  <td className="break-words px-2 py-3">{row.privacy}</td>
-                  <td className="break-words px-2 py-3">{row.resume}</td>
+                  <td className="break-words px-3 py-4 text-[var(--text-secondary)]">{row.transport}</td>
+                  <td className="break-words border-l border-sky-500/15 bg-sky-500/5 px-3 py-4">{row.assistant}</td>
+                  <td className="break-words border-l border-teal-500/15 bg-teal-500/5 px-3 py-4">{row.privacy}</td>
+                  <td className="break-words border-l border-violet-500/15 bg-violet-500/5 px-3 py-4">{row.resume}</td>
                 </tr>
               ))}
             </tbody>
@@ -296,7 +331,7 @@ export default function TechnologyPage() {
           <p><strong className="text-[var(--text-primary)]">Our hosted MCP:</strong>{" "}
             /api/mcp/ lives inside FastAPI and exposes only search_documents and
             search_jobs to external MCP clients using a revocable personal key.
-            Our own chat calls these internal Python functions directly.
+            Our own chat calls these internal Python functions directly. Compatible external MCP clients can reuse this server; ChatGPT/Claude connectivity depends on their client, plan and support for our bearer-key authentication, and has not been verified here.
           </p>
           <p><strong className="text-[var(--text-primary)]">Other pages:</strong>{" "}
             Documents uses Drive import/upload; Applications uses Gmail inbox sync;
@@ -307,7 +342,7 @@ export default function TechnologyPage() {
         <div className="mt-5 border-t border-[var(--border-subtle)] pt-5">
           <h3 className="text-sm font-semibold">How write approvals work</h3>
           <p className="mt-2 text-xs leading-6 text-[var(--text-secondary)]">
-            LLM proposal → approval card with account, exact target and content →
+            For connected-service writes: LLM proposal → approval card with account, exact target and content →
             your approval → Python checks permissions/current state and calls the provider.
             Connecting an account does not execute a write.
           </p>

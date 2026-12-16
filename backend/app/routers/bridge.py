@@ -82,5 +82,5 @@ async def register(payload: Registration, db=Depends(get_db)):
     return {
         "registered": True,
         "mode": "fallback_only",
-        "message": "Modal remains primary. The laptop is used only when it fails.",
+        "message": "Auto tries Modal first. Select Laptop in Privacy Lab to use this registered model directly.",
     }

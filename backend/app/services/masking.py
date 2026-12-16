@@ -1,5 +1,6 @@
 import asyncio
 import time
+from datetime import datetime, timezone
 
 import httpx
 from fastapi import HTTPException
@@ -9,17 +10,69 @@ from app.core.crypto import decrypt
 from app.routers.settings import saved_setting, write_setting
 
 
-async def mask_text(db, text, force_local=False):
+def laptop_connection(db):
+    config = saved_setting(db, "integrations")
+    enabled = config.get("local_fallback_enabled") or settings.masking_provider == "local"
+    url = config.get("local_masker_url") or settings.local_masker_url
+    encrypted = config.get("encrypted_local_token")
+    token = decrypt(encrypted) if encrypted else settings.local_masker_token
+    return url, token, bool(enabled and url and token)
+
+
+def compute_details(data):
+    """Return only bounded display metadata, never bridge URLs or credentials."""
+    compute = data.get("compute")
+    if compute == "gpu" and data.get("gpu_verified") is True:
+        name = data.get("gpu_name")
+        if isinstance(name, str) and name.strip() and len(name) <= 100:
+            return {"compute": "gpu", "label": "Laptop · " + name.strip()}
+    if compute == "cpu":
+        return {"compute": "cpu", "label": "Laptop CPU"}
+    return {"compute": "unverified", "label": "Laptop · GPU use unverified"}
+
+
+async def laptop_status(db):
+    url, token, enabled = laptop_connection(db)
+    if not enabled:
+        return {"available": False, "state": "not_configured", "label": "Laptop"}
+    try:
+        async with httpx.AsyncClient(timeout=8, follow_redirects=False) as client:
+            response = await client.get(
+                url.rstrip("/") + "/health",
+                headers={"Authorization": f"Bearer {token}"},
+            )
+        response.raise_for_status()
+        data = response.json()
+        if data.get("device") != "local-masker" or not data.get("weights_available"):
+            raise ValueError("Not ready")
+        return {
+            "available": True,
+            "state": "reachable",
+            **compute_details(data),
+            "last_compute_at": data.get("last_compute_at"),
+            "busy": bool(data.get("busy")),
+        }
+    except (httpx.HTTPError, ValueError, TypeError, AttributeError):
+        return {"available": False, "state": "offline", "label": "Laptop"}
+
+
+async def mask_text(
+    db, text, force_local=False, *, source="auto", before_cloud=None,
+    before_local=None, runtime_info=None,
+):
     if not text.strip() or len(text) > 1800:
         raise HTTPException(
             400, "Model preview accepts up to 1,800 characters per passage"
         )
-    config = saved_setting(db, "integrations")
+    local_only = force_local or source == "laptop" or (
+        source == "auto" and settings.masking_provider == "local"
+    )
     began = time.monotonic()
     failures = []
+    if not local_only and before_cloud:
+        before_cloud()
     if (
-        not force_local
-        and settings.masking_provider == "http"
+        not local_only
         and settings.masking_api_url
         and settings.masking_api_token
     ):
@@ -48,7 +101,7 @@ async def mask_text(db, text, force_local=False):
             failures.append(
                 "The deployed masker HTTP connection is unavailable or timed out"
             )
-    elif not force_local and settings.masking_provider != "local":
+    elif not local_only:
         try:
             import modal
 
@@ -74,15 +127,10 @@ async def mask_text(db, text, force_local=False):
             failures.append(
                 "The deployed masker is unavailable or exceeded its time limit"
             )
-    enabled = (
-        config.get("local_fallback_enabled")
-        or settings.masking_provider == "local"
-        or force_local
-    )
-    url = config.get("local_masker_url") or settings.local_masker_url
-    encrypted = config.get("encrypted_local_token")
-    token = decrypt(encrypted) if encrypted else settings.local_masker_token
-    if enabled and url and token:
+    url, token, enabled = laptop_connection(db)
+    if source != "modal" and enabled:
+        if before_local:
+            before_local()
         try:
             async with httpx.AsyncClient(timeout=150, follow_redirects=False) as client:
                 response = await client.post(
@@ -91,15 +139,21 @@ async def mask_text(db, text, force_local=False):
                     headers={"Authorization": f"Bearer {token}"},
                 )
             response.raise_for_status()
-            output = response.json()["masked_text"]
+            data = response.json()
+            output = data["masked_text"]
             if not isinstance(output, str) or not output.strip():
                 raise ValueError("Empty output")
+            details = compute_details(data)
+            if runtime_info is not None:
+                runtime_info.update(details)
             write_setting(
                 db,
                 "masker_status",
                 {
                     "state": "ready",
                     "provider": "laptop",
+                    **details,
+                    "checked_at": datetime.now(timezone.utc).isoformat(),
                     "elapsed_seconds": round(time.monotonic() - began, 2),
                 },
             )
@@ -116,5 +170,5 @@ async def mask_text(db, text, force_local=False):
     raise HTTPException(
         503,
         message
-        + ". Start start-personalpilot.bat on your laptop and retry once it registers. No original text was forwarded to an external LLM.",
+        + ". Start start-masker.bat (model only) or start-personalpilot.bat (complete localhost) on your laptop, then select Laptop and retry once it registers. No original text was forwarded to a reasoning LLM.",
     )
