@@ -46,7 +46,7 @@ Embeddings and OCR run inside the trusted Python backend, without sending docume
 | Persistent application data | Supabase PostgreSQL | SQLite in a Docker volume |
 | Fine-tuned GGUF masking model | Authenticated Modal service and private volume | Authenticated CPU/GPU bridge, port 8011 |
 
-The GitHub repository contains both web services. Vercel projects use `frontend/` and `backend/` as their respective root directories, with `main` as the production branch. Once their Git connections are enabled, pushing `main` starts automatic builds. The backend build downloads checksum-verified public embedding/OCR artifacts and bundles lossless archives; model weights and credentials do not belong in Git.
+The GitHub repository contains both web services. Vercel projects use `frontend/` and `backend/` as their respective root directories. Current production deployments use the Vercel CLI; automatic Git deployment is not linked yet. Once those Git connections are enabled with `main` as the production branch, pushing `main` starts automatic builds. The backend build downloads checksum-verified public embedding/OCR artifacts and bundles lossless archives; model weights and credentials do not belong in Git.
 
 Free tiers have usage, storage and execution limits and can change or pause. Three years of free hosting is not guaranteed. See [deployment and recovery](docs/BUILD_AND_INTERVIEW_GUIDE.md#14-deployment-local-startup-and-recovery) for account setup, limits and migration options.
 
@@ -80,7 +80,7 @@ The tunnel is Cloudflare Quick Tunnel, not SSH. Its HTTPS URL changes when the t
 | `deployment/`, `scripts/` | Docker startup, deployment preparation and synthetic checks |
 | `model-deployment-check/` | Masking runtime, Modal deployment and synthetic model tests |
 
-Kafka, Airflow, Celery/Redis and Spark/Hadoop are absent from the active source. The old desktop/data-engineering application is preserved separately in `electron-careerlens` and earlier Git history; obsolete guides and unused starter assets were removed from this working copy.
+Kafka, Airflow, Celery/Redis and Spark/Hadoop are absent from the active source. The old desktop/data-engineering application is preserved separately in `electron-careerlens` and earlier Git history; obsolete guides and desktop assets are excluded from the maintained source. Some ignored retired local copies still await physical cleanup, as recorded in the test report.
 
 ## Checks and documentation
 
@@ -89,14 +89,15 @@ python -m pip install -r backend/requirements-dev.txt
 python -m pytest backend/tests model-deployment-check/test_masking_runtime.py -q
 ```
 
-From `frontend/`, install dependencies with `npm ci`, then run `npm run lint`, `npm run typecheck`, `npm run test:session`, `npm run test:workspace` and `npm run build`. GitHub Actions runs these checks for pushes and pull requests targeting `main`.
+From `frontend/`, install dependencies with `npm ci`, then run `npm run lint`, `npm run typecheck`, `npm run test:session`, `npm run test:workspace`, `npm run test:catalogue` and `npm run build`. GitHub Actions runs these checks for pushes and pull requests targeting `main`.
 
-The two maintained guides in `docs/` are:
+The three maintained Markdown files in `docs/` are:
 
 - [Complete application guide](docs/BUILD_AND_INTERVIEW_GUIDE.md): product, code/files, pages, button → endpoint → Python/SQL flow, tools/MCP, RAG/OCR, masking, auth/security, caches, setup, deployment, limits, testing and glossary.
 - [50 interview questions and answers](docs/INTERVIEW_50.md).
+- [Test report and interview demo](docs/TEST_REPORT_AND_DEMO.md): verified results, fixes, model recommendations, limits, retained demo and remaining owner setup.
 
-Known limits: new Google write/Contacts/Calendar grants and per-user GitHub OAuth need provider setup and real consent verification; the supplied masker has missed entities; OCR covers printed English text rather than general image understanding; PDF export uses a simple template. Use synthetic data for a public demo and review sensitive fields before AI use.
+Known limits: live checks found Drive, Docs, Sheets, People and Calendar APIs disabled in the registered Google Cloud project; their operations need activation and verification. Gmail read/send and selected GitHub read/write paths passed real tests. The supplied masker has missed entities; OCR covers printed English text rather than general image understanding; edited-source PDF export uses a simple template. Use synthetic data for a public demo and review sensitive fields before AI use.
 
 ## Repository separation
 

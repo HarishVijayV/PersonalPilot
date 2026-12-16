@@ -1,6 +1,6 @@
 # PersonalPilot — complete application guide
 
-Updated: 16 December 2026. This is the single guide for understanding, running, explaining and maintaining the current **web application**. The only companion is [50 interview questions and answers](INTERVIEW_50.md). The root README is a short entry point, not another handbook.
+Updated: 16 December 2026. This is the main guide for understanding, running, explaining and maintaining the current **web application**. Its companions are [50 interview questions and answers](INTERVIEW_50.md) and the [test report and interview demo](TEST_REPORT_AND_DEMO.md). The root README is a short entry point, not another handbook.
 
 [Live website](https://personalpilot-hv.vercel.app) · [Interactive FastAPI endpoints](https://careerlens-api-hv.vercel.app/docs) · [Source](https://github.com/HarishVijayV/PersonalPilot)
 
@@ -707,6 +707,8 @@ The previously identified installation configuration is https://github.com/setti
 ## 16. Tested behaviour and known limits
 
 These are controlled checks, not an accuracy benchmark or a guarantee that a provider will stay available. Synthetic data was used for document/resume tests. Real connected-account checks used only the requested account and reviewed test actions.
+
+See the separate [test report and interview demo](TEST_REPORT_AND_DEMO.md) for the final deployment check, model comparison, preserved replay, cleanup record and owner action list.
 
 | Feature / boundary | Latest evidence and remaining limit |
 |---|---|

@@ -35,4 +35,5 @@ jobs:
       - run: npm run typecheck
       - run: npm run test:session
       - run: npm run test:workspace
+      - run: npm run test:catalogue
       - run: npm run build
