@@ -25,7 +25,7 @@ from app.services.connector_tools import (
 from app.core.crypto import decrypt, encrypt
 from app.services.tools import TOOL_SCHEMAS, known_names, run_tool
 from app.services.resume_editor import extract_draft, ensure_capacity
-from app.core.usage import reserve
+from app.core.usage import feature_limit, reserve
 from app.services.agent_runtime import run_planner
 from app.workspace_models import (
     AgentTrace,
@@ -283,7 +283,7 @@ async def ask(
     reserve(
         claims["sub"],
         "assistant requests",
-        30 if claims["role"] == "superadmin" else 25,
+        feature_limit(claims["role"]),
     )
     if payload.retrieval_mode not in {"vector", "keyword"}:
         raise HTTPException(400, "Choose vector or keyword retrieval")

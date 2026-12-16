@@ -8,6 +8,11 @@ from app.db import SessionLocal
 from app.workspace_models import UsageBucket
 
 
+def feature_limit(role):
+    """Daily feature allowance; higher dedicated budgets remain independent."""
+    return 30 if role == "superadmin" else 25
+
+
 def reserve(user_id, category, limit):
     key = f"{user_id}:{category}:{datetime.now(timezone.utc).date().isoformat()}"
     _reserve_key(

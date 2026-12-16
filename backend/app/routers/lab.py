@@ -17,7 +17,7 @@ from app.services.privacy import (
 )
 from app.services.tools import known_names
 from app.workspace_models import AgentTrace, AppSetting, MaskingPreview, PrivacyReplay
-from app.core.usage import reserve
+from app.core.usage import feature_limit, reserve
 from app.core.crypto import encrypt, decrypt
 from app.models import Application, ApplicationEvent, Notification
 from app.workspace_models import FollowupProposal
@@ -126,7 +126,7 @@ async def preview(
 
     def cloud_budget():
         try:
-            reserve(claims["sub"], "masking previews", 10 if claims["role"] == "superadmin" else 3)
+            reserve(claims["sub"], "masking previews", feature_limit(claims["role"]))
         except HTTPException as error:
             if error.status_code == 429:
                 error.detail += " Start start-masker.bat and select Local to use the separate local budget."
@@ -288,7 +288,7 @@ async def workflow(
     reserve(
         claims["sub"],
         "protected lab requests",
-        15 if claims["role"] == "superadmin" else 5,
+        feature_limit(claims["role"]),
     )
     data = json.loads(decrypt(row.encrypted_payload))
     if not data.get("valid", True):
@@ -319,7 +319,7 @@ async def contact_demo(
     claims=Depends(get_current_claims),
     db: Session = Depends(get_db),
 ):
-    reserve(claims["sub"], "contact demos", 15 if claims["role"] == "superadmin" else 5)
+    reserve(claims["sub"], "contact demos", feature_limit(claims["role"]))
     began, registry = time.monotonic(), AliasRegistry()
     application = None
     if payload.application_id:

@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.crypto import encrypt, decrypt
-from app.core.usage import reserve
+from app.core.usage import feature_limit, reserve
 from app.db import get_db
 from app.deps import get_current_claims, require_owner
 from app.services import llm
@@ -152,7 +152,7 @@ async def test_selection(
     db: Session = Depends(get_db),
 ):
     key = shared_provider_key(db, payload.provider)
-    reserve(claims["sub"], "model tests", 10)
+    reserve(claims["sub"], "model tests", feature_limit(claims["role"]))
     available = await llm.catalogue(payload.provider, key)
     selected = next(
         (model for model in available if model["id"] == payload.model), None

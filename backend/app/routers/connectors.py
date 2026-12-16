@@ -14,7 +14,7 @@ from sqlalchemy.exc import IntegrityError
 from app.core.config import settings
 from app.core.origins import trusted_frontend
 from app.core.crypto import encrypt, decrypt
-from app.core.usage import reserve
+from app.core.usage import feature_limit, reserve
 from app.db import get_db
 from app.deps import get_current_claims
 from app.models import Notification
@@ -336,7 +336,7 @@ def action(
 async def approve(
     proposal_id: str, claims=Depends(get_current_claims), db: Session = Depends(get_db)
 ):
-    reserve(claims["sub"], "approved actions", 20)
+    reserve(claims["sub"], "approved actions", feature_limit(claims["role"]))
     return await service.execute_proposal(db, claims["sub"], proposal_id)
 
 

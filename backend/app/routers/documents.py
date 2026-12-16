@@ -136,12 +136,12 @@ async def upload(
     from app.services.ocr import IMAGE_SUFFIXES, extract_image_text
 
     if (file.filename or "").lower().endswith(IMAGE_SUFFIXES):
-        from app.core.usage import reserve
+        from app.core.usage import feature_limit, reserve
 
         reserve(
             claims["sub"],
             "image text extraction",
-            15 if claims["role"] == "superadmin" else 5,
+            feature_limit(claims["role"]),
         )
         text = await run_in_threadpool(extract_image_text, data)
         row = add_document(

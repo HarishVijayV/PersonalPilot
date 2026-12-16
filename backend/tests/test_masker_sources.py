@@ -51,7 +51,7 @@ def test_laptop_skips_cloud_after_cloud_cap_and_has_own_cap(client, owner, monke
     with SessionLocal() as db:
         db.get(User, owner["id"]).role = "user"
         db.commit()
-    bucket(owner["id"], "masking previews", 3)
+    bucket(owner["id"], "masking previews", 25)
     request = {"text": "Contact maya@example.com.", "source": "modal"}
     result = client.post("/api/privacy/preview", json=request)
     assert result.status_code == 429 and "select Local" in result.text
@@ -130,6 +130,31 @@ def test_local_backend_auto_never_consumes_cloud(client, owner, monkeypatch):
 
     configure(monkeypatch, transport)
     monkeypatch.setattr(settings, "masking_provider", "local")
-    bucket(owner["id"], "masking previews", 10)
+    bucket(owner["id"], "masking previews", 30)
     result = client.post("/api/privacy/preview", json={"text": "Contact maya@example.com."})
     assert result.status_code == 200 and result.json()["provider"] == "laptop"
+
+
+@pytest.mark.parametrize("role,prior,limit", [("user", 3, 25), ("superadmin", 10, 30)])
+def test_cloud_allowance_increase_preserves_usage_and_enforces_new_cap(client, owner, monkeypatch, role, prior, limit):
+    calls = []
+
+    def transport(request):
+        assert request.url.host == "cloud.example"
+        calls.append(1)
+        return httpx.Response(200, json={"masked_text": "Contact [EMAIL_1]."})
+
+    configure(monkeypatch, transport)
+    with SessionLocal() as db:
+        db.get(User, owner["id"]).role = role
+        db.commit()
+    payload = {"text": "Contact maya@example.com.", "source": "modal"}
+    bucket(owner["id"], "masking previews", prior)
+    assert client.post("/api/privacy/preview", json=payload).status_code == 200
+    key = f"{owner['id']}:masking previews:{datetime.now(timezone.utc).date().isoformat()}"
+    with SessionLocal() as db:
+        assert db.get(UsageBucket, key).count == prior + 1
+    bucket(owner["id"], "masking previews", limit - 1)
+    assert client.post("/api/privacy/preview", json=payload).status_code == 200
+    assert client.post("/api/privacy/preview", json=payload).status_code == 429
+    assert len(calls) == 2
