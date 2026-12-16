@@ -177,6 +177,7 @@ def run_tool(
             {
                 "text": private_resume if mask_pii else row.content_text[:12000],
                 "label": "Reviewed active resume" if mask_pii else row.label,
+                **({"latex": (row.content_latex or "")[:32000], "source_truncated": len(row.content_latex or "") > 32000, "text_truncated": len(row.content_text or "") > 12000} if not mask_pii else {}),
             }
             if row
             else {"text": "", "note": "No resume uploaded"}

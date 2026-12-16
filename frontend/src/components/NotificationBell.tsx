@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AppNotification, api, request } from "@/lib/api";
 import Link from "next/link";
 
-/** Own-user inbox-review and draft-save alerts. Refresh on focus/open, without an idle polling timer. */
+/** Own-user alerts: refresh on focus/open and every minute while the page is visible. */
 
 export default function NotificationBell() {
   const [open, setOpen] = useState(false);

@@ -1,6 +1,6 @@
 # PersonalPilot — complete application guide
 
-Updated: 15 December 2026. This is the single guide for understanding, running, explaining and maintaining the current **web application**. The only companion is [50 interview questions and answers](INTERVIEW_50.md). The root README is a short entry point, not another handbook.
+Updated: 16 December 2026. This is the single guide for understanding, running, explaining and maintaining the current **web application**. The only companion is [50 interview questions and answers](INTERVIEW_50.md). The root README is a short entry point, not another handbook.
 
 [Live website](https://personalpilot-hv.vercel.app) · [Interactive FastAPI endpoints](https://careerlens-api-hv.vercel.app/docs) · [Source](https://github.com/HarishVijayV/PersonalPilot)
 
@@ -57,6 +57,8 @@ flowchart LR
   F --> C[Local CPU OCR / BGE / retrieval]
   C --> P
   F --> M[Modal Qwen masker]
+  F --> T[Authenticated Cloudflare tunnel]
+  T --> R[Local RTX 3060 masking bridge]
   F --> L[Fireworks / OpenAI reasoning]
   F --> G[Google REST APIs]
   F --> H[GitHub hosted MCP + selected REST adapters]
@@ -102,7 +104,7 @@ The endpoint map in section 12 names the specific helpers used by UI actions. `d
 | `/dashboard` | Workspace counts and activity; More insights loads analytics and filters | `routers/workspace.py`, `analytics.py`, `jobs.py` |
 | `/copilot` Assistant | Ordinary chat, collapsible history, new/open/delete chat; `/collection`, `@contact`, connected tools and approval cards | `routers/assistant.py`, `services/tools.py`, `connector_tools.py` |
 | `/documents` | Create/open collection, then upload/import/paste; review text/private fields | `routers/documents.py`, `drive.py`, `services/collections.py` |
-| `/resume` | Upload/edit/version resume; separate focused AI instructions; drafts require activation | `routers/resume.py`, `assistant.py`, `core/resume_parser.py` |
+| `/resume` | PDF/text/LaTeX upload; Document/Text/LaTeX editors, version review/activation and exports; focused AI draft workflow | `routers/resume.py`, `assistant.py`, `services/resume_editor.py`, `core/resume_parser.py` |
 | `/jobs` | Search cached feed by role/location/remote; refresh public feeds | `routers/jobs.py`, `services/roles.py` |
 | `/applications` | Tracker, inbox sync and review of proposed stage changes | `routers/applications.py`, `inbox.py` |
 | `/privacy` | Qwen preview → review → masked reasoning → Python tools/restored reply; optional full encrypted 30-day replay history | `routers/lab.py`, `assistant.py`, `services/privacy.py`, `masking.py` |
@@ -111,13 +113,39 @@ The endpoint map in section 12 names the specific helpers used by UI actions. `d
 | `/notifications`, `/logs` | Notifications, action status, traces and feedback | `routers/notifications.py`, `assistant.py`, `connectors.py` |
 | `/analytics` | Compatibility route for analytics; main experience is Dashboard → More insights | Redirects to `/dashboard?insights=1#insights`; `DashboardInsights.tsx` |
 | `/privacy/example` | Enlarged synthetic flow or selected completed-run replay; live chats continue in account-scoped memory during this visit | `PrivacyJourney.tsx`; animation stays outside chat; no inference/tool calls |
-| `/technology` | Account menu/Profile → logo/category explorer for 39 components, plus a tool/workspace availability matrix, internal/Google/GitHub/MCP transport boundaries and the write-approval path | `lib/technology.ts`; no extra backend or 3D library |
+| `/technology` | Logo explorer, tool/workspace matrix, then Explore architecture → six expandable hosting/account/privacy/RAG/resume/activity flows | `lib/technology.ts`, `ArchitectureFlows.tsx`; static UI, no model calls or diagram dependency |
 
 Files are uploaded inside a collection in the UI. Earlier unfiled files are preserved and can be assigned from their menu. The API still accepts an omitted collection for older clients; this is compatibility, not an ownership bypass. Collections may contain the same file. Removing a collection keeps files.
 
 Assistant and Resume have different tool lists. Privacy Lab uses the Assistant configuration with additional restrictions; it is not a third independent autonomous agent. The compact Tools menu beside the model badge lists all supported functions for that workspace, grouped under service logos. It reads `GET /api/agents/tools?workspace=assistant|resume|privacy`; `available` is determined by the same `planner_functions()` selection as chat execution. Built-in tools show Available; service tools show Connected · available or Not connected. Disconnected tools remain visible but cannot fill examples or become executable; Connect opens the appropriate integration card. Docs and Sheets have their own logos while sharing the Drive grant. Writes are marked Approval, and Privacy Lab excludes external reads and saved memory. Choosing an available example fills the composer without sending it or executing a tool. The menu refreshes on opening and resets across account changes. Your reasoning model is still chosen in Integrations.
 
 GitHub needs one-time owner OAuth-app setup before users can authorize their own accounts. An unconfigured GitHub card says Not connected (app setup needed); owners get a button to its setup panel. This prerequisite is separate from both Vercel's repository connection and the optional PersonalPilot MCP access key. The advanced panel Use PersonalPilot from another AI app is for an external MCP client accessing this app's read-only tools, not for connecting Google/GitHub. No GitHub credential or MCP token is created automatically by viewing either panel.
+
+### Resume workflow: what was restored, and the compiler limit
+
+Upload `.pdf`, `.docx`, `.txt`, `.md`, `.tex` or `.latex` (3 MB maximum). Document previews the saved version; Text and LaTeX edit its content/source. Each manual Save creates a **new active** version. Open an archived version to inspect it without changing the active resume; Activate explicitly switches it. Previous versions remain saved. The active/last version cannot be deleted. Unsaved edits survive in-app navigation in account-scoped browser memory; reload does not preserve those unsaved edits. Switching between source editors requires save or discard so stale Text/LaTeX cannot silently overwrite each other.
+
+The Resume assistant always reads the **active** resume, even when the editor is reviewing an archive. `get_resume` supplies up to 12,000 text characters and 32,000 source characters, with `source_truncated` / `text_truncated` when needed. For a rewrite, its focused prompt asks for complete fenced `resume` or `latex` source, preserves existing macros/layout where possible, and forbids invented achievements. Python `resume_editor.extract_draft()` accepts bounded full drafts, derives readable text, and saves an **inactive** version. Review saved draft → inspect → Activate. Draft extraction is not a quality guarantee: review facts and LaTeX syntax yourself. Resume chat uses no Google/GitHub tools; its job/document tools can provide tailoring evidence. In-flight chat continues across in-app navigation; logout/account changes isolate the state.
+
+```mermaid
+flowchart LR
+  U[Upload PDF / text / LaTeX] --> P[parse_upload / latex_to_text]
+  P --> V[(Owned ResumeVersion)]
+  E[Text or LaTeX edit] --> S[Save new version]
+  S --> A[Activate + mirror UserProfile]
+  V --> A
+  A --> G[get_resume tool]
+  G --> L[Selected reasoning LLM]
+  L --> X[extract_draft: complete source only]
+  X --> D[(Inactive AI draft)]
+  D --> R[User reviews then activates]
+  R --> A
+  V --> O[Preview / export selected version]
+```
+
+PDF → LaTeX is AI reconstruction from extracted text, **not** recovery of original source or identical layout. Original PDF uploads retain their exact bytes and layout. Text/LaTeX versions use a simple **ReportLab text-layout PDF**, not a full TeX renderer. `.tex` download preserves source for compilation in your own TeX editor. This hosted release has no `tectonic`/`pdflatex` compiler; arbitrary TeX is never executed on the server. The old Docker compiler cannot simply be added to the nearly-full Vercel Python bundle. The lightweight browser compiler investigated depended on an unavailable package server, so it was not shipped as a working preview. Exact edited-LaTeX PDF compilation remains a limitation.
+
+There are at most **30 versions per account**, including AI drafts; delete inactive versions to make room. Saved text is bounded to 50,000 characters and LaTeX to 100,000. An AI answer still returns if storage is full, with a notice instead of silently discarding it. These bounds limit one feature; they do not guarantee total database usage stays free. Uploaded originals occupy SQL storage, including archived PDFs.
 
 ## 5. The planner and all tools
 
@@ -132,7 +160,7 @@ The planner was implemented directly in Python using chat/tool-call messages. At
 | `read_memory` | Yes | Hidden | No | Only explicitly saved notes |
 | `get_resume` | Hidden | Hidden | Yes | Read the user's active resume |
 
-Resume can use jobs/document evidence to support a requested rewrite, but does not receive connected Google/GitHub tools. It returns a complete fenced `resume` draft only for rewrite requests. Python stores the draft as an inactive `ResumeVersion`; activation is a user action.
+Resume can use jobs/document evidence to support a requested rewrite, but does not receive connected Google/GitHub tools. It returns a complete fenced `resume` or `latex` draft for rewrite requests. Python stores the draft as an inactive `ResumeVersion`; activation is a user action. Conversion cannot recover the exact original PDF source/layout.
 
 | Connected tools | Required grant | Assistant | Privacy Lab |
 |---|---|---|---|
@@ -359,7 +387,11 @@ All backend paths below start with `/api`.
 | Saved full Lab demos | `GET /privacy/replays`, `GET/DELETE /privacy/replays/{id}` | `routers/lab.py`, `services/privacy_replays.py`; user-scoped `PrivacyReplay`; created server-side only from a reviewed completed ask with the explicit save flag |
 | Mask input | `POST /privacy/preview`, `POST /privacy/review` | `routers/lab.py` → `services/masking.py` → Qwen → alignment + narrow missed-name guard → encrypted `MaskingPreview`; correction repeats checks |
 | Masker source/check | `GET /privacy/sources`; `POST /privacy/preview` with `source: auto/modal/laptop` | `MaskerSourceControl` → `routers/lab.py` → `services/masking.py`; authenticated health check, separate cloud/local SQL quotas |
-| Technology map | `/technology` page | Static typed metadata in `lib/technology.ts`; no inference/API cost |
+| Technology map / expand flows | `/technology` page | `lib/technology.ts`, `ArchitectureFlows.tsx`; six expandable diagrams below the matrix, no inference/API requests from those controls |
+| Resume upload/save/list | `POST /resume/upload`, `POST /resume/save`, `GET /resume/versions` | `parse_upload()` / `latex_to_text()` → bounded owned `ResumeVersion`; manual save activates and mirrors `UserProfile` |
+| Review/activate/delete version | `GET /resume/versions/{id}`, `POST /resume/versions/{id}/activate`, `DELETE /resume/versions/{id}` | Owner filters; opening is read-only; activation is explicit; active/last version protected from deletion |
+| Resume preview/export | `GET /resume/download?fmt=pdf|tex|txt&version_id=...` | Original PDF bytes or ReportLab text-layout PDF; raw source export, no server TeX execution |
+| Resume AI draft | `POST /agents/ask` with `agent: resume_tailor` | Focused tool loop → `resume_editor.extract_draft()` → inactive proposal ID, reviewed before activation |
 | Connected-service status/grant | `/connectors/status`, `/connectors/google/{service}/connect` | `routers/connectors.py`, existing Google callback, encrypted delegated tokens |
 | Choose permitted Google file | `/drive/picker-token` then official Picker | `drive.file`; Docs/Sheets APIs operate only on app-accessible files |
 | Contact suggestions | `GET /contacts/search?q=...` | Google People API, actual authorized contacts; no invented directory |
@@ -520,6 +552,8 @@ Stopping does not delete volumes. Old legacy application containers were stopped
 
 ### Free-tier expectations (official plan pages checked 15 December 2026)
 
+The current editing/diagram update adds **no paid service, model runtime or dependency**. Expanding Technology Map diagrams and editing/exporting source locally in the browser do not invoke an LLM or Qwen. Resume PDF/LaTeX conversion through chat **does** spend reasoning-provider tokens; it does not call Qwen. Resume saves/downloads use Vercel/SQL/transfer, and every deployment consumes build resources. The existing notification poll also consumes requests while the page is visible. None of these features reserves a free allowance or prevents all account-wide overages.
+
 | Service | Published limits relevant here | Actual account evidence / constraint |
 |---|---|---|
 | Supabase Free | 500 MB database/project, 1 GB file storage, 5 GB egress; may pause after one inactive week | Read-only SQL measured 15.85 MiB (about 16.6 MB) database usage before this release: roughly 3% used, about 483 MB nominal headroom. Database includes indexes/overhead, not just files. App data uses SQL; the separate Storage allowance is not extra database capacity. |
@@ -532,6 +566,8 @@ Sources: [Supabase pricing](https://supabase.com/pricing), [Vercel Hobby](https:
 Earlier real masking requests took roughly 41–57 seconds including startup; this is a small sample, not a benchmark average. Lab shows measured request duration. CPU inference, model loading and cold-start queues affect latency. A sleeping zero-container deployment has no running-container compute charge; cold start, active work and the idle window are billable. Storage/transfer and separate Modal Model APIs can have their own charges, so scaling to zero is not a universal zero-bill guarantee. Do not promise credit rollover or replenishment without the account's terms.
 
 Application budgets additionally bound previews, reasoning, tests and OCR in SQL; document/upload/chunk limits prevent unbounded personal indexing. These app limits do not reserve provider capacity. Old traces/feedback and usage counters still need periodic retention review; there is no comprehensive scheduled cleanup worker.
+
+Resume storage is bounded to 30 versions/account with 3 MB/file uploads. Thirty maximum-size original uploads alone could approach 90 MB before text/index/encryption overhead, so even this cap is not a global 500 MB database guarantee across users. Delete unused inactive versions and expired archives, inspect actual account dashboards, and keep backups. The previously measured balances above are dated snapshots; this release did not re-check current credits. Free tiers can throttle, sleep or pause, and their policies can change.
 
 Keep an encrypted/private PostgreSQL export, the GGUF, source, tested dependency versions and encryption keys. On a provider change: restore PostgreSQL elsewhere, redeploy the portable FastAPI/Docker app, update the frontend backend URL and re-test OAuth. Moving Modal accounts also requires transferring the weight volume/credentials and updating the masker URL/token; credits do not transfer.
 
@@ -628,6 +664,7 @@ The previously identified installation configuration is https://github.com/setti
 
 | Evidence as of 16 December 2026 | What it supports |
 |---|---|
+| Resume/architecture update: 40 targeted backend tests, seven session and two workspace tests; Ruff, frontend lint/typecheck/build | Owned archived version reads/exports, original PDF preservation, inactive complete LaTeX AI drafts, explicit activation, empty/oversize rejection and the 30-version cap. Provider reasoning was mocked for these checks. Six expandable Technology Map flows use static React/CSS without inference or new dependencies. Local frontend browser preview was blocked by automatic approval review; production-page verification follows deployment. Exact LaTeX compilation is not available. |
 | Gmail/GitHub authorization update: 58 targeted backend tests, frontend lint/types/build, isolated browser check | One Gmail consent creates all three encrypted user-scoped grants; partial consent and wrong-account refresh reuse are blocked; bundle disconnect preserves Drive/Calendar. Expiring GitHub tokens rotate before API calls, and failed refresh never runs the requested write. The UI shows one Gmail Connect button. Provider exchanges were mocked; real user consent/repository actions still need their own controlled checks. |
 | 104 Python tests and four subtests; seven session and two workspace tests; Ruff, frontend lint/types/build; GitHub CI passed for source routing `189d8e8` and container exclusions `4af0fcf` | Specific auth, scope, tool, approval, masking, cache and ingestion regressions. It is not a general security audit or an overall model-accuracy benchmark. |
 | Hosted RAG/reasoning check | SQL model preference; collection membership and empty-scope isolation; real BGE retrieval; cited Standard/protected answers; approved alias restoration; account isolation. |

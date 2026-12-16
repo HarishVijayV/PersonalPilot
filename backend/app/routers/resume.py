@@ -5,17 +5,17 @@ LaTeX is imported/exported as source and is not compiled on the server.
 """
 
 import io
-from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
-from fastapi.responses import Response, StreamingResponse
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.core.resume_parser import ResumeParseError, latex_to_text, parse_upload
 from app.db import get_db
 from app.deps import get_current_claims
-from app.models import ResumeVersion, UserProfile
+from app.models import ResumeVersion, User, UserProfile
+from app.services.resume_editor import ensure_capacity
 
 router = APIRouter(prefix="/resume", tags=["resume"])
 
@@ -25,6 +25,7 @@ MAX_UPLOAD_BYTES = 3 * 1024 * 1024
 @router.get("/download")
 def download_resume(
     fmt: str = Query("pdf", pattern="^(tex|txt|pdf)$"),
+    version_id: str | None = None,
     claims: dict = Depends(get_current_claims),
     db: Session = Depends(get_db),
 ):
@@ -32,15 +33,11 @@ def download_resume(
     from reportlab.lib.styles import getSampleStyleSheet
     from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer
 
-    version = (
-        db.query(ResumeVersion)
-        .filter(
-            ResumeVersion.user_id == claims["sub"], ResumeVersion.is_active.is_(True)
-        )
-        .first()
-    )
+    query = db.query(ResumeVersion).filter(ResumeVersion.user_id == claims["sub"])
+    query = query.filter(ResumeVersion.id == version_id) if version_id else query.filter(ResumeVersion.is_active.is_(True))
+    version = query.first()
     if not version:
-        raise HTTPException(404, "No active resume")
+        raise HTTPException(404, "Resume version not found")
     if fmt in {"txt", "tex"}:
         content = version.content_latex if fmt == "tex" else version.content_text
         if not content:
@@ -109,9 +106,9 @@ def _to_out(version: ResumeVersion) -> VersionOut:
 def _activate(db: Session, user_id: str, version: ResumeVersion) -> None:
     """Exactly one active version per user, and the profile mirrors it.
 
-    The mirror exists because the agents' get_resume tool reads UserProfile — keeping it
-    in sync here means the tool never has to know about versioning at all.
+    Profile-based features use the same resume content as the active-version tool.
     """
+    db.query(User).filter(User.id == user_id).with_for_update().first()
     db.query(ResumeVersion).filter(
         ResumeVersion.user_id == user_id, ResumeVersion.id != version.id
     ).update({"is_active": False})
@@ -191,7 +188,10 @@ async def upload_resume(
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST, "No readable text found in that file"
         )
+    if len(text) > 50_000 or (latex and len(latex) > 100_000):
+        raise HTTPException(413, "Resume exceeds 50,000 text or 100,000 LaTeX characters")
 
+    ensure_capacity(db, claims["sub"])
     version = ResumeVersion(
         user_id=claims["sub"],
         label=label or f"{detected}-upload-{file.filename}"[:80],
@@ -213,6 +213,19 @@ async def upload_resume(
     return _to_out(version)
 
 
+@router.get("/versions/{version_id}")
+def get_version(version_id: str, claims=Depends(get_current_claims), db: Session = Depends(get_db)):
+    version = db.query(ResumeVersion).filter_by(id=version_id, user_id=claims["sub"]).first()
+    if version is None:
+        raise HTTPException(404, "Resume version not found")
+    return {
+        "exists": True, "id": version.id, "label": version.label,
+        "content_text": version.content_text, "content_latex": version.content_latex,
+        "source_format": version.source_format, "is_active": version.is_active,
+        "has_original_pdf": version.source_format == "pdf" and bool(version.original_file),
+    }
+
+
 class SaveRequest(BaseModel):
     content_text: str = Field(max_length=50000)
     content_latex: str | None = Field(default=None, max_length=100000)
@@ -226,13 +239,18 @@ def save_edit(
     db: Session = Depends(get_db),
 ):
     """Manual edit from the editor — saved as a NEW version, never in place."""
+    ensure_capacity(db, claims["sub"])
     count = (
         db.query(ResumeVersion).filter(ResumeVersion.user_id == claims["sub"]).count()
     )
 
     text = payload.content_text
-    if payload.content_latex and not text.strip():
+    if payload.content_latex:
         text = latex_to_text(payload.content_latex)
+    if not text.strip():
+        raise HTTPException(422, "Add readable resume content before saving")
+    if len(text) > 50_000:
+        raise HTTPException(413, "Resume exceeds 50,000 text characters")
 
     version = ResumeVersion(
         user_id=claims["sub"],
@@ -252,10 +270,10 @@ def save_edit(
 
 
 class AgentSaveRequest(BaseModel):
-    content_text: str
-    content_latex: str | None = None
-    label: str | None = None
-    change_summary: str | None = None
+    content_text: str = Field(max_length=50000)
+    content_latex: str | None = Field(default=None, max_length=100000)
+    label: str | None = Field(default=None, max_length=120)
+    change_summary: str | None = Field(default=None, max_length=4000)
     tailored_for_posting_id: str | None = None
 
 
@@ -270,13 +288,19 @@ def agent_save(
     """Where the resume_tailor agent writes its output.
 
     Separate from /save so the origin is recorded honestly as `ai_tailored` — you can
-    always tell which versions a model wrote and which you wrote. The new version becomes
-    active, and the previous one is one click away in the version list.
+    always tell which versions a model wrote and which you wrote. The proposal remains
+    inactive until the user explicitly activates it.
     """
+    ensure_capacity(db, claims["sub"])
+    text = latex_to_text(payload.content_latex) if payload.content_latex else payload.content_text
+    if not text.strip():
+        raise HTTPException(422, "Add readable resume content before saving")
+    if len(text) > 50_000:
+        raise HTTPException(413, "Resume exceeds 50,000 text characters")
     version = ResumeVersion(
         user_id=claims["sub"],
         label=payload.label or "ai-tailored",
-        content_text=payload.content_text,
+        content_text=text,
         content_latex=payload.content_latex,
         source_format="tex" if payload.content_latex else "txt",
         origin="ai_tailored",

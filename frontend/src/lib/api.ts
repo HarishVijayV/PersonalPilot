@@ -197,6 +197,8 @@ export interface Delegation {
 }
 
 export interface AgentAnswer {
+  resume_draft_id?: string | null;
+  resume_draft_notice?: string | null;
   privacy_replay_id?: string | null;
   privacy_replay_warning?: string | null;
   model_fallback?: boolean;
@@ -406,6 +408,7 @@ export const api = {
 
   // ---- resume ----
   getActiveResume: () => request<ActiveResume>("/resume/active"),
+  getResumeVersion: (id: string) => request<ActiveResume>(`/resume/versions/${encodeURIComponent(id)}`),
   listResumeVersions: () => request<ResumeVersion[]>("/resume/versions"),
   saveResume: (
     content_text: string,
@@ -448,13 +451,13 @@ export const api = {
     return res.json();
   },
 
-  downloadResumeUrl: (fmt: "tex" | "txt" | "pdf") =>
-    `${API_BASE_URL}/resume/download?fmt=${fmt}`,
+  downloadResumeUrl: (fmt: "tex" | "txt" | "pdf", versionId?: string) =>
+    `${API_BASE_URL}/resume/download?fmt=${fmt}${versionId ? `&version_id=${encodeURIComponent(versionId)}` : ""}`,
 
   /** Fetch the PDF through the authenticated proxy and report API errors before
    *  handing its blob URL to the in-page preview. */
-  previewResumePdf: async (): Promise<string> => {
-    const res = await rawFetch(`${API_BASE_URL}/resume/download?fmt=pdf`, {
+  previewResumePdf: async (versionId?: string): Promise<string> => {
+    const res = await rawFetch(`${API_BASE_URL}/resume/download?fmt=pdf${versionId ? `&version_id=${encodeURIComponent(versionId)}` : ""}`, {
       credentials: "include",
     });
     if (!res.ok) {

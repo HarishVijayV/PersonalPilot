@@ -1,0 +1,97 @@
+"use client";
+import { useState } from "react";
+
+const flows = [
+  {
+    title: "Website, backend and database", label: "Hosting", 
+    steps: [
+      ["Browser", "Next.js pages and React controls"],
+      ["Website · Vercel", "Same-origin /api proxy"],
+      ["FastAPI · Vercel", "JWT check → router → Python service"],
+      ["Supabase", "Owned PostgreSQL records through SQLAlchemy"],
+    ],
+    notes: ["FastAPI also calls the reasoning provider, masker and connected services. Database credentials stay in the backend.", "One modular backend, not a separate service per route. GitHub stores source; it does not route app traffic. Current deployments use the Vercel CLI; automatic Git deployment still needs linking."],
+    code: "page.tsx → lib/api.ts → app/api/[...path]/route.ts → app/main.py → routers/ → services/ → db.py",
+  },
+  {
+    title: "Google and GitHub authorization", label: "Accounts",
+    steps: [
+      ["Owner registers app", "Provider client ID and server-only secret"],
+      ["User clicks Connect", "Authorize their own Google or GitHub account"],
+      ["Provider callback", "Check state, code and granted permissions"],
+      ["Encrypted SQL tokens", "Account-scoped access and refresh credentials"],
+      ["Permitted tools", "Python checks grants and selected files/repos"],
+    ],
+    notes: ["Google sign-in proves identity. Connect Gmail grants inbox, sending and contacts together. Drive/Docs/Sheets and Calendar keep separate consent flows with narrower access.", "Google uses our direct REST adapters. GitHub uses its hosted MCP plus selected REST operations. OAuth connection permits access; a later approval card authorizes each external write. App-session tokens and provider tokens are different."],
+    code: "routers/google_login.py · routers/connectors.py · routers/drive.py → services/connectors.py / connector_tools.py",
+  },
+  {
+    title: "Privacy Lab and model fallback", label: "Protected flow",
+    steps: [
+      ["Original input", "Sent to the trusted masking service"],
+      ["Fine-tuned Qwen", "Modal or paired Local · RTX 3060"],
+      ["Review + private map", "Encrypted in SQL before reasoning"],
+      ["Reasoning LLM", "Masked text and alias-based calls"],
+      ["Python restores", "Validate and remap approved values"],
+      ["Reply or action", "External writes need your approval"],
+    ],
+    notes: ["The reasoning provider never gets the private map. Tool results are masked before further reasoning. Detection needs coverage review; encryption does not make detection perfect.", "start-masker.bat starts the local model and authenticated Cloudflare tunnel. Signed registration updates its changing URL without redeploying Vercel. Your laptop must stay awake. Live execution lasts 20 minutes; optional encrypted replay lasts 30 days and cannot execute old actions."],
+    code: "MaskerSourceControl → routers/lab.py → services/masking.py → services/privacy.py → routers/assistant.py → ActionReview",
+  },
+  {
+    title: "Documents, OCR and cited retrieval", label: "RAG",
+    steps: [
+      ["Collection upload", "PDF, DOCX, text or supported images"],
+      ["Parse / RapidOCR", "Review and correct extracted text"],
+      ["Chunk + embed", "900 chars / 140 overlap; BGE 384-D"],
+      ["SQL retrieval", "Owned scope; vector + keyword ranking"],
+      ["Cited answer", "Standard originals or Lab-reviewed excerpts"],
+    ],
+    notes: ["OCR and BGE ONNX inference run inside FastAPI. User text is not sent to Hugging Face inference; public model artifacts are packaged with the backend.", "Our own chats call Python search directly. External MCP clients can call our two read-only tools at /api/mcp/ with a revocable personal key. Large-corpus vector indexing is outside this bounded personal deployment."],
+    code: "routers/documents.py → core/resume_parser.py / services/ocr.py → services/rag.py → services/tools.py",
+  },
+  {
+    title: "Resume editing and version history", label: "Resume",
+    steps: [
+      ["Upload or edit", "PDF / text / LaTeX source"],
+      ["Focused assistant", "Active resume plus job/document evidence"],
+      ["Inactive AI draft", "Review text and source before activating"],
+      ["Active version", "Earlier versions remain available"],
+      ["Preview / download", "Original PDF, text-layout PDF, .tex or .txt"],
+    ],
+    notes: ["Manual saves create an active version. AI proposals stay inactive. Opening an archive does not activate it; the assistant always uses the active resume.", "PDF → LaTeX is AI reconstruction, not recovery of the original source. Hosted preview does not run a full TeX compiler. Export .tex for exact compilation. A 30-version cap bounds storage; delete inactive versions to make room."],
+    code: "app/resume/page.tsx → routers/resume.py / assistant.py → services/resume_editor.py → ResumeVersion + UserProfile",
+  },
+  {
+    title: "Inbox updates and notifications", label: "Activity",
+    steps: [
+      ["Sync inbox", "Explicit user action; Gmail read consent"],
+      ["Classify candidates", "Rules inspect recent subject/snippet text"],
+      ["User reviews", "Confirm application and interview stage"],
+      ["SQL tracker", "Application history and app notifications"],
+    ],
+    notes: ["Calendar reads also create app reminder notifications. The visible website checks the bell about every 60 seconds and on focus/open. Google Calendar can deliver its own configured reminders when the app is closed.", "No always-on scheduler, Kafka, Airflow or durable queue worker runs in this deployment. Job-feed refresh is on demand with an hourly SQL cache. These diagrams and their controls make no model calls."],
+    code: "routers/inbox.py → Application / InboxCandidate / Notification · routers/connectors.py · NotificationBell.tsx",
+  },
+];
+
+export default function ArchitectureFlows() {
+  const [expanded, setExpanded] = useState(false);
+  return <section className="mt-8 min-w-0 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4 sm:p-6" aria-labelledby="architecture-title">
+    <div className="flex flex-wrap items-center justify-between gap-4">
+      <div><h2 id="architecture-title" className="text-lg font-semibold">Follow the data</h2><p className="mt-2 text-sm text-[var(--text-secondary)]">From a button click to the service that does the work.</p></div>
+      <button type="button" aria-expanded={expanded} aria-controls="architecture-flows" onClick={() => setExpanded(!expanded)} className="rounded-xl border border-[var(--border-strong)] px-4 py-2.5 text-sm font-medium hover:bg-[var(--surface-sunken)]">{expanded ? "Hide architecture ↑" : "Explore architecture ↓"}</button>
+    </div>
+    {expanded && <div id="architecture-flows" className="mt-5 space-y-3">{flows.map((flow, index) => <details key={flow.title} className="group rounded-xl border border-[var(--border-subtle)]" open={index === 0 ? true : undefined}>
+      <summary className="cursor-pointer px-4 py-4 text-sm font-medium marker:text-[var(--accent)]"><span className="ml-1">{flow.title}</span><span className="ml-3 inline-block text-[10px] font-normal uppercase tracking-wider text-[var(--text-muted)]">{flow.label}</span></summary>
+      <div className="border-t border-[var(--border-subtle)] p-4 sm:p-5">
+        <ol aria-label={`${flow.label} flow`} className="flex flex-col gap-2 lg:flex-row lg:items-stretch">{flow.steps.map(([title, detail], step) => <li key={title} className="flex min-w-0 flex-1 flex-col items-center gap-2 lg:flex-row">
+          <div className="h-full w-full min-w-0 rounded-xl border border-teal-500/25 bg-teal-500/5 p-3"><span className="text-[10px] font-semibold text-[var(--accent)]">{step + 1}</span><p className="mt-1 text-xs font-semibold">{title}</p><p className="mt-2 break-words text-[11px] leading-5 text-[var(--text-secondary)]">{detail}</p></div>
+          {step < flow.steps.length - 1 && <span aria-hidden className="shrink-0 text-[var(--accent)]"><span className="lg:hidden">↓</span><span className="hidden lg:inline">→</span></span>}
+        </li>)}</ol>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">{flow.notes.map((note) => <p key={note} className="text-xs leading-6 text-[var(--text-secondary)]">{note}</p>)}</div>
+        <p className="mt-4 break-words rounded-lg bg-[var(--surface-sunken)] px-3 py-2 font-mono text-[10px] leading-5 text-[var(--text-muted)] [overflow-wrap:anywhere]">{flow.code}</p>
+      </div>
+    </details>)}</div>}
+  </section>;
+}

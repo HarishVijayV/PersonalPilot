@@ -24,6 +24,7 @@ from app.services.connector_tools import (
 )
 from app.core.crypto import decrypt, encrypt
 from app.services.tools import TOOL_SCHEMAS, known_names, run_tool
+from app.services.resume_editor import extract_draft, ensure_capacity
 from app.core.usage import reserve
 from app.workspace_models import (
     AgentTrace,
@@ -328,7 +329,10 @@ async def ask(
         (
             "You are a resume editor working only on the user's resume. For a greeting, ask what resume change they want. "
             "Do not advertise inbox, general assistant or unrelated tasks. Call get_resume before specific resume advice. "
-            "For a requested rewrite, return a complete revised plain-text resume in a fenced resume block. "
+            "For a requested rewrite, return the complete revised document. If get_resume includes LaTeX source, preserve its layout/macros and return a fenced latex block. "
+            "For conversion from PDF/text to LaTeX, reconstruct a clean article using standard packages and only real resume content; do not claim the original PDF layout is recovered exactly. "
+            "A complete LaTeX draft needs documentclass and begin/end document. If source_truncated is true, or text_truncated is true without complete LaTeX source, request a shorter source rather than inventing missing content. "
+            "For plain-text rewrites, return a fenced resume block. "
             "Do not rewrite a resume for a greeting. Never invent experience or measurable achievements. "
             if agent == "resume_tailor"
             else "You are PersonalPilot, a personal document and connected-tools assistant. Keep greetings brief. "
@@ -468,21 +472,25 @@ async def ask(
             restored = registry.restore(final) if payload.mask_pii else final
         except ValueError as error:
             raise HTTPException(422, str(error)) from None
-        if agent == "resume_tailor" and "```resume" in restored:
-            content = restored.split("```resume", 1)[1].split("```", 1)[0].strip()
-            if content:
-                # Save a proposal, not an active replacement. Activation remains a user action.
-                db.add(
-                    ResumeVersion(
+        resume_draft = None
+        resume_draft_notice = None
+        if agent == "resume_tailor":
+            draft = extract_draft(restored)
+            if draft:
+                try:
+                    ensure_capacity(db, claims["sub"])
+                except HTTPException as error:
+                    resume_draft_notice = error.detail + " Your draft is still available in this reply."
+                else:
+                    resume_draft = ResumeVersion(
                         user_id=claims["sub"],
                         label="AI draft — review before activation",
-                        content_text=content,
+                        **draft,
                         origin="ai_tailored",
-                        source_format="txt",
                         is_active=False,
                         change_summary="Assistant proposal; verify every qualification and number",
                     )
-                )
+                    db.add(resume_draft)
         log_registry = AliasRegistry()
         trace = AgentTrace(
             user_id=claims["sub"],
@@ -598,6 +606,8 @@ async def ask(
         return {
             "agent": agent,
             "conversation_id": session.id,
+            "resume_draft_id": resume_draft.id if resume_draft else None,
+            "resume_draft_notice": resume_draft_notice,
             "mode": "routed",
             "routing_reason": "One bounded planner with permission-checked tools",
             "answer": restored,

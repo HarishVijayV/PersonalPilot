@@ -4,6 +4,7 @@ import Image from "next/image";
 import AppShell from "@/components/AppShell";
 import Icon from "@/components/Icon";
 import ServiceLogo from "@/components/ServiceLogo";
+import ArchitectureFlows from "@/components/ArchitectureFlows";
 import { technologies, technologyGroups, Technology } from "@/lib/technology";
 
 function Mark({ item, size = 30 }: { item: Technology; size?: number }) {
@@ -71,7 +72,7 @@ const toolRoutes = [
   },
   {
     name: "Gmail", tools: "Inbox sync · propose_gmail_send",
-    transport: "Our Python adapters → Gmail REST API; read and send grants are separate",
+    transport: "Our Python adapters → Gmail REST API; one Gmail consent grants inbox, sending and contacts",
     assistant: "Propose mail for up to 5 recipients; inbox sync lives in Applications", privacy: "Propose mail with approved aliases; no fresh inbox-reading tool", resume: "No Gmail tool",
   },
   {
@@ -355,6 +356,7 @@ export default function TechnologyPage() {
           </p>
         </div>
       </section>
+      <ArchitectureFlows />
       <p className="mt-6 text-xs leading-6 text-[var(--text-muted)]">
         Three cloud compute components: website, FastAPI and masker. Connections
         require user grants; free tiers and model credits have limits.
