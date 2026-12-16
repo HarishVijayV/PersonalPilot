@@ -13,7 +13,7 @@ import AppShell from "@/components/AppShell";
 import Icon from "@/components/Icon";
 import ActionReview from "@/components/ActionReview";
 import PrivacyJourney, { WorkflowTrace } from "@/components/PrivacyJourney";
-import MaskerSourceControl, { MaskerSource } from "@/components/MaskerSourceControl";
+import MaskerSourceControl, { LocalMaskerAvailability, MaskerSource } from "@/components/MaskerSourceControl";
 import {
   ModelBadge,
   FeedbackButtons,
@@ -69,6 +69,16 @@ const suggestions = [
     text: "List my connected GitHub repositories and help me understand a project.",
   },
 ];
+const privacySamples = [
+  {
+    title: "Personal information",
+    text: "Contact Maya Patel at maya.patel@example.com. Her phone number is +1 202-555-0146 and her home address is 42 Example Lane, Sampletown. Her candidate reference is CAND-DEMO-1042.\n\nThis personal profile belongs to a Python developer preparing a job application. The requested assistance is an email-format check and a brief introduction containing the person's name and email. The address, phone number and candidate reference are not needed in the introduction. This is a draft-only request; no messages or external changes are authorized.",
+  },
+  {
+    title: "Company information",
+    text: "Northstar Example Labs onboarding record: HR contact Jordan Lee uses jordan.lee@northstar.example and +1 202-555-0187. Employee contact Elena Brooks has employee ID EMP-DEMO-2048 and email elena.brooks@northstar.example. The internal portal is https://hr.northstar.example and the server address is 10.24.7.18.\n\nThe requested assistance is an email-format check for the employee and a short employee contact card containing the person's name, company and email. The HR contact details, employee ID and internal server details are not needed in the card. This is a draft-only request; no messages, portal access or external changes are authorized.",
+  },
+];
 interface Collection {
   id: string;
   name: string;
@@ -101,6 +111,9 @@ export default function AssistantWorkspace({
     workspaceMode, "maskerSource", "auto",
   );
   const [exampleOpen, setExampleOpen] = useWorkspaceState(workspaceMode, "exampleOpen", true);
+  const [samplesOpen, setSamplesOpen] = useState(false);
+  const [localAvailability, setLocalAvailability] = useState<LocalMaskerAvailability | null>(null);
+  const [maskerAttempt, setMaskerAttempt] = useState(0);
   const historyPath = protectedMode
     ? "/privacy/replays"
     : "/conversations?mask_pii=false&agent=assistant";
@@ -148,6 +161,9 @@ export default function AssistantWorkspace({
       false,
     ),
     [masking, setMasking] = useWorkspaceState(workspaceMode, "masking", false);
+  const localMaskingBlocked = protectedMode && !preview && (
+    maskerSource === "laptop" || (maskerSource === "auto" && Boolean(localAvailability?.autoLocal))
+  ) && localAvailability?.available !== true;
   const [contacts, setContacts] = useState<{ name: string; email: string }[]>(
       [],
     ),
@@ -313,6 +329,10 @@ export default function AssistantWorkspace({
   async function send(e: React.FormEvent) {
     e.preventDefault();
     if ((!message.trim() && !preview) || busy || masking) return;
+    if (localMaskingBlocked) {
+      setNotice("The local connection is not ready. Start start-masker.bat and check the connection, or choose Modal explicitly.");
+      return;
+    }
     const question = preview
       ? previewSource
       : message.trim() +
@@ -352,6 +372,7 @@ export default function AssistantWorkspace({
         ]);
       } finally {
         setMasking(false);
+        setMaskerAttempt((value) => value + 1);
       }
       return;
     }
@@ -594,14 +615,29 @@ export default function AssistantWorkspace({
           )}
           {protectedMode && (
             <MaskerSourceControl source={maskerSource} onChange={setMaskerSource}
-              previewId={preview?.preview_id}
+              previewId={`${preview?.preview_id || "none"}:${maskerAttempt}`}
+              onAvailabilityChange={setLocalAvailability}
               disabled={busy || masking || !!preview} />
           )}
           {protectedMode && (
-            <p className="mt-2 text-[10px] leading-5 text-[var(--text-muted)]">
-              Saved demos are encrypted and kept for 30 days.{" "}
-              <Link href="/privacy/example" className="text-[var(--accent)] underline underline-offset-2">Full example ↗</Link>
-            </p>
+            <div className="mt-2 flex shrink-0 flex-wrap items-center justify-between gap-2">
+              <p className="text-[10px] leading-5 text-[var(--text-muted)]">
+                Saved demos are encrypted and kept for 30 days.{" "}
+                <Link href="/privacy/example" className="text-[var(--accent)] underline underline-offset-2">Full example ↗</Link>
+              </p>
+              <button type="button" aria-expanded={samplesOpen} aria-controls="privacy-samples"
+                className="flex items-center gap-1.5 rounded-lg px-2 py-1 text-[11px] text-[var(--accent)] hover:bg-[var(--surface-sunken)]"
+                onClick={() => {
+                  setSamplesOpen((value) => !value);
+                  if (!samplesOpen) {
+                    followRef.current = false;
+                    scrollRef.current?.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+                  }
+                }}>
+                <Icon name="file" size={13} />
+                {samplesOpen ? "Hide samples" : "Sample prompts"}
+              </button>
+            </div>
           )}
           <div
             ref={scrollRef}
@@ -616,6 +652,29 @@ export default function AssistantWorkspace({
             tabIndex={0}
             aria-busy={busy || opening || masking}
           >
+            {protectedMode && samplesOpen && (
+              <section id="privacy-samples" aria-label="Sample prompts" className="my-2 shrink-0 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-3">
+                <p className="mb-3 text-[11px] leading-5 text-[var(--text-muted)]">Fictional data for testing. Choose a sample to fill a new chat; nothing is sent automatically. Review the masking before sending to the LLM.</p>
+                <div className="grid gap-3 md:grid-cols-2">
+                  {privacySamples.map((sample) => (
+                    <article key={sample.title} className="min-w-0 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-sunken)] p-3">
+                      <h2 className="mb-2 text-xs font-semibold">{sample.title}</h2>
+                      <div className="max-h-48 space-y-3 overflow-y-auto text-xs leading-6 text-[var(--text-secondary)] [overflow-wrap:anywhere]">
+                        {sample.text.split("\n\n").map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
+                      </div>
+                      <button type="button" disabled={busy || masking || opening}
+                        className="mt-3 rounded-lg border border-[var(--border-strong)] px-3 py-1.5 text-[11px] font-medium text-[var(--accent)] hover:bg-[var(--surface-card)] disabled:opacity-40"
+                        onClick={() => {
+                          newChat();
+                          setMessage(sample.text);
+                          setSamplesOpen(false);
+                          requestAnimationFrame(() => composerRef.current?.focus());
+                        }}>Use in a new chat</button>
+                    </article>
+                  ))}
+                </div>
+              </section>
+            )}
             {protectedMode && (
               <details open={exampleOpen} onToggle={(event) => setExampleOpen(event.currentTarget.open)}
                 className="my-2 shrink-0 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-2">
@@ -1152,7 +1211,7 @@ export default function AssistantWorkspace({
                   <span className="px-2 text-[10px] text-[var(--text-muted)]">
                     {preview
                       ? "Review the masked text above to continue"
-                      : "Enter to send · /collection"}
+                      : localMaskingBlocked ? "Start the local model, then check the connection" : "Enter to send · /collection"}
                   </span>
                 </div>
                 <button
@@ -1163,7 +1222,7 @@ export default function AssistantWorkspace({
                   }
                   type="submit"
                   disabled={
-                    busy || masking || opening || !message.trim() || !!preview
+                    busy || masking || opening || !message.trim() || !!preview || localMaskingBlocked
                   }
                   className={`flex h-9 shrink-0 items-center justify-center gap-2 rounded-xl bg-[var(--accent)] px-3 text-xs font-medium text-[var(--accent-text)] transition disabled:opacity-35 ${protectedMode ? "" : "w-9"}`}
                 >
