@@ -95,7 +95,7 @@ const flows = [
       ["Show the list", "Refresh button forces a new fetch"],
       ["Execute a tool", "Backend checks current permissions again"],
     ],
-    notes: ["Only model names and tool descriptions/availability are cached. The cache is in memory and clears on logout, account switches and connection/model updates. In-flight results from an old scope cannot replace the current account's list.", "No Redis or new paid service. API tokens, private documents and tool results are not stored in this catalogue cache. Returning to Integrations resets the open card; browser Back/Forward restores its hash-selected view."],
+    notes: ["Only model names and tool descriptions/availability are cached. The cache is in memory and clears on logout, account switches and connection/model updates. In-flight results from an old scope cannot replace the current account's list.", "No Redis or new paid service. API tokens, private documents and tool results are not stored in this catalogue cache. Returning to Integrations resets the open card; browser Back/Forward restores its hash-selected view. Separately, saved-contact names/emails use a 120-second encrypted SQL cache bound to the user and credential; disconnect removes it. Loading indicators cover imports, collections, integrations, model checks and approvals."],
     code: "ModelBrowser / AvailableTools → browserCatalogues.ts → catalogueCache.ts · AppShell.onNavigate → Settings.showOverview",
   },
 ];

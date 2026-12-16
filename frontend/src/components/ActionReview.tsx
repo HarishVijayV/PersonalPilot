@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { request } from "@/lib/api";
-import { button, secondary } from "./WorkspaceUI";
+import { button, secondary, Spinner } from "./WorkspaceUI";
 export interface Proposal {
   id: string;
   operation: string;
@@ -103,6 +103,7 @@ export default function ActionReview({ id }: { id: string }) {
                   className={button}
                   onClick={() => void act(true)}
                 >
+                  {busy && <Spinner />}
                   {busy
                     ? "Working…"
                     : data.operation === "gmail_send"

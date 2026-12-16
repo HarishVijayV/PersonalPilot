@@ -23,9 +23,11 @@ import {
   FeedbackButtons,
   Notice,
   modelLabel,
+  Spinner,
 } from "@/components/WorkspaceUI";
 import { api, request, AgentAnswer, Delegation } from "@/lib/api";
 import { useWorkspaceState } from "@/lib/useWorkspaceState";
+import { selectedDriveIds } from "@/lib/driveSelection";
 import {
   getSessionSnapshot,
   getServerSessionSnapshot,
@@ -186,8 +188,9 @@ export default function AssistantWorkspace({
     [recipients, setRecipients] = useWorkspaceState<
       { name: string; email: string }[]
     >(workspaceMode, "recipients", []);
+  const [contactsLoading, setContactsLoading] = useState(false), [contactsError, setContactsError] = useState("");
   const slash = message.match(/(?:^|\s)\/([^\n/]*)$/);
-  const mention = message.match(/(?:^|\s)@([^@\n]*)$/);
+  const mention = message.match(/(?:^|\s)@([^\n]*)$/);
   const collectionMatches = slash
     ? collections
         .filter(
@@ -219,13 +222,17 @@ export default function AssistantWorkspace({
   useEffect(() => {
     if (!contactQuery || protectedMode) return;
     const controller = new AbortController();
+    void Promise.resolve().then(() => {
+      if (!controller.signal.aborted) { setContactsLoading(true); setContactsError(""); setContacts([]); }
+    });
     const timer = setTimeout(() => {
       void request<{ contacts: { name: string; email: string }[] }>(
         `/contacts/search?q=${encodeURIComponent(contactQuery)}`,
         { signal: controller.signal },
       )
-        .then((data) => setContacts(data.contacts))
-        .catch(() => setContacts([]));
+        .then((data) => { if (!controller.signal.aborted) setContacts(data.contacts); })
+        .catch((error) => { if (!controller.signal.aborted) { setContacts([]); setContactsError((error as Error).message); } })
+        .finally(() => { if (!controller.signal.aborted) setContactsLoading(false); });
     }, 350);
     return () => {
       clearTimeout(timer);
@@ -233,18 +240,21 @@ export default function AssistantWorkspace({
     };
   }, [contactQuery, protectedMode]);
   useEffect(() => {
-    if (!userId) return;
+    if (!userId || protectedMode) return;
     void Promise.resolve().then(() => {
-      const query = new URLSearchParams(window.location.search),
-        fileId = query.get("drive_file");
-      if (fileId && /^[A-Za-z0-9_-]{8,200}$/.test(fileId))
+      const query = new URLSearchParams(window.location.search);
+      let ids: string[];
+      try {
+        ids = selectedDriveIds((query.get("drive_files") || query.get("drive_file") || "").split(",").filter(Boolean).map((id) => ({ id })));
+      } catch { return; }
+      if (ids.length)
         setMessage(
           query.get("kind") === "sheets"
-            ? `Inspect spreadsheet ${fileId}: read its sheet names first, then summarize a small relevant range.`
-            : `Read Google document ${fileId} and summarize its main points.`,
+            ? `Inspect these spreadsheets: ${ids.join(", ")}. Read their sheet names first, then help me choose a small relevant range.`
+            : `I selected these Drive files: ${ids.join(", ")}. List their types and help me choose which ones to analyze first.`,
         );
     });
-  }, [userId, setMessage]);
+  }, [userId, setMessage, protectedMode]);
   const [conversation, setConversation] = useWorkspaceState<string | undefined>(
       workspaceMode,
       "conversation",
@@ -1055,9 +1065,9 @@ export default function AssistantWorkspace({
                   )}
                 </div>
               )}
-              {contactQuery && !protectedMode && (
+              {mention && !protectedMode && (
                 <div className="mb-2 max-h-44 overflow-y-auto rounded-xl border border-[var(--border-subtle)] p-2">
-                  {contacts.length ? (
+                  {!contactQuery ? <p className="px-3 py-2 text-xs text-[var(--text-muted)]">Type a name or email from your saved Google Contacts.</p> : contactsLoading ? <p role="status" className="px-3 py-2 text-xs text-[var(--text-muted)]"><Spinner />Searching Google Contacts…</p> : contactsError ? <p role="alert" className="px-3 py-2 text-xs text-red-500">{contactsError} <Link href="/settings#google-contacts" className="underline">Check connection</Link></p> : contacts.length ? (
                     contacts.map((person) => (
                       <button
                         type="button"
@@ -1071,7 +1081,7 @@ export default function AssistantWorkspace({
                           );
                           setMessage(
                             message
-                              .replace(/(?:^|\s)@([^@\n]*)$/, " ")
+                              .replace(/(?:^|\s)@([^\n]*)$/, " ")
                               .trimStart(),
                           );
                           setContacts([]);
@@ -1082,13 +1092,8 @@ export default function AssistantWorkspace({
                     ))
                   ) : (
                     <p className="px-3 py-2 text-xs text-[var(--text-muted)]">
-                      No matching connected contacts.{" "}
-                      <Link
-                        href="/settings#google-contacts"
-                        className="underline"
-                      >
-                        Manage Contacts
-                      </Link>
+                      No saved email contacts match. You can type an email directly, or add it in{" "}
+                      <a href="https://contacts.google.com/" target="_blank" rel="noreferrer" className="underline">Google Contacts</a>. New contact changes can take up to two minutes.
                     </p>
                   )}
                 </div>

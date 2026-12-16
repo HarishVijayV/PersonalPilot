@@ -1,6 +1,6 @@
 # PersonalPilot — demo cases and tool test report
 
-Updated **16 December 2026** · [Open app](https://personalpilot-hv.vercel.app) · [How the code works](BUILD_AND_INTERVIEW_GUIDE.md) · [50 interview answers](INTERVIEW_50.md)
+Updated **17 December 2026** · [Open app](https://personalpilot-hv.vercel.app) · [How the code works](BUILD_AND_INTERVIEW_GUIDE.md) · [50 interview answers](INTERVIEW_50.md)
 
 Use the short demo first. The full checklist below is for testing over several sessions, not one interview. **A = Assistant, R = Resume, P = Privacy Lab.** They share your selected reasoning model; P adds the fine-tuned Qwen masker.
 
@@ -16,7 +16,7 @@ Use the short demo first. The full checklist below is for testing over several s
 | 6 | Resume: **“Convert my active resume to complete LaTeX without inventing facts.”** | `get_resume`, inactive draft, review/activate and `.tex` export. |
 | 7 | Technology Map → Explore architecture; Dashboard → More insights. | Frontend → FastAPI → SQL/provider; real activity and bounded analytics. No extra LLM ask needed. |
 
-This uses about **five asks**. Normal users have **10/day**, resetting at **00:00 UTC / 05:30 IST**. Cloud masking has a separate **3/day** normal-user limit; local masking allows **30/day**. Agentic flow adds model calls inside an ask and can cost more or take longer. Replay viewing makes no inference calls.
+This uses about **five asks**. Normal users share **25/day across Assistant, Resume and Privacy Lab** (owner: 30/day), resetting at **00:00 UTC / 05:30 IST**. Cloud masking has a separate **3/day** normal-user limit; local masking allows **30/day**. Agentic flow adds model calls inside an ask and can cost more or take longer. Replay viewing makes no inference calls.
 
 **If quota or model availability prevents a live run:** open the saved Privacy replay beginning **“My name is Maya Patel…”**. It expires **15 January 2027, 14:19 UTC**. Label it a saved, read-only result; do not present playback as a new execution.
 
@@ -27,7 +27,7 @@ This uses about **five asks**. Normal users have **10/day**, resetting at **00:0
 | Model | Start with **Inkling 2 Mini**. **DeepSeek V4.1 Flash** also passed long Resume conversion. Refresh/test the catalogue before the interview. |
 | Google/GitHub | Connect your own accounts; enable a small GitHub test repository. Drive/Docs/Sheets share one grant; Gmail/Contacts and Calendar are separate. |
 | Placeholders | Replace `{REPO}`, `{SELF_EMAIL}`, `{DOC_URL}`, `{SHEET_URL}`, `{JOB_ID}`, `{EVENT_ID}` and `{DATE}` only in cases that use them. Use a future `YYYY-MM-DD` date. Never leave placeholders in the actual prompt. |
-| Google file access | A URL alone grants no access. Use an app-created file or select the file through Google Picker first. The Picker key is now configured; its interactive browser check is tracked below. |
+| Google file access | A URL alone grants no access. Use an app-created file or select up to 30 files together through Google Picker first. Selection is reused; it is not needed for each question. The Picker key is now configured; its interactive browser check is tracked below. |
 | Jobs/events | Get exact job/event IDs from the corresponding read case. Do not invent resource IDs, recipients or repository names. |
 | Safe writes | Use a disposable document, sheet range and no-guest event. For email, use your own connected mailbox. Review every approval card. |
 | Flow choice | Technology Map → Assistant execution. **Single** is the default. **Agentic** adds scoped service specialists. It affects the next A/P message; Resume stays single. |
@@ -122,7 +122,8 @@ Resume has **four tools**: I2, I3, I4 and I7. It uses a 6,000-token output ceili
 | Profile | Save name/skills/target roles; optionally extract suggestions from the active resume; review then Save. Add the note for I6. | Name supports greeting/masking checks. Extraction suggests fields; it does not silently save. **Optional profile preferences do not auto-filter Job search.** |
 | Job search | Enter role **Data Analyst**, a location and Remote if wanted; Search; open a posting; Refresh jobs. | Explicit filters over the real SQL cache; title aliases are normalized. Default list is recent cached jobs, not profile recommendations. Public feeds refresh on demand with an hourly cache; no job API key. |
 | Documents | Create/open a collection first; upload TXT/PDF/DOCX or a printed-English PNG; review/correct/index; rename a collection. | Files belong to owned collections; OCR text can be corrected. Deleting a collection preserves files. Uploading alone is not retrieval proof—run I4. |
-| Drive import/upload | In the collection choose Drive import; in Integrations upload a disposable text file to Drive. | Import produces a local document for review/indexing. Upload and import are different directions. Picker selection must grant access to an existing file. |
+| Drive import/upload | In an open collection choose Drive import; select two disposable files together. In Integrations, try Choose files or Choose spreadsheets. | Up to 30 selections; each collection import is indexed with visible progress/counts. Partial failures retain successful files. Integrations selection grants file access without importing. |
+| Loading / contacts | Create a collection, upload, refresh/test models, then type `@` and a saved contact name/email in Assistant. | Immediate spinner/status; contacts with saved emails only. Errors and no matches are explained. Contact changes may take two minutes. Phone-only entries/recent Gmail correspondents do not appear. |
 | Resume | Run R1–R3; check unsaved edits when navigating away and back. | Account-scoped in-memory navigation state; full browser reload can discard unsaved edits. |
 | Applications | Add a disposable application; Sync inbox; review a proposed assessment/interview/next-round update. | Gmail subject/snippet rules suggest changes. The user chooses whether to apply them; no invented updates when no matching mail exists. |
 | Dashboard / More insights | Compare counts with Documents/Applications; expand analytics; use filters and CSV export. | SQL-backed data, not generated statistics. Calendar reminders and activity are not job-model predictions. |
@@ -137,13 +138,14 @@ These results apply to the stated fixtures. They do not guarantee every prompt, 
 
 | Area | Latest evidence | Remaining limit |
 |---|---|---|
-| Automated / frontend | **152 backend tests**, Ruff, **13 frontend state/cache tests**, lint, typecheck and production build passed. Deployed health/login/Dashboard/flow-setting checks passed. | Local checks are not an independent security audit. |
+| Automated / frontend | **159 backend tests**, Ruff, **20 frontend state/cache/import tests**, lint, typecheck and production build passed. Deployed health/login/Dashboard/flow-setting checks passed. | Local checks are not an independent security audit. |
 | Agent flow | Single compatibility, shared budgets, account isolation, wrong-tool/recursive-delegation rejection and unchanged Resume scope passed. Browser mode button persisted after reload. | Agentic may cost more and need more time. Limits: 8 shared model turns, 12 total tool/delegation calls, 3 handoffs; Single/Resume use 5 turns. |
 | Real cross-service Agentic case | **Inkling 2 Mini** read a real app-created Google Doc and produced a real pending Gmail proposal through two specialists: **7 model turns / 4 tool-delegation calls / 15.80 s**. | Service-level harness; no email sent and no claim that this bypassed or reset the app’s daily ask quota. Single measured sample. |
 | Drive | List, synthetic text upload and Google Doc import into a disposable collection passed after API activation. | `drive.file` covers app-created/selected files, not all Drive. |
 | Google Docs | Created a disposable Doc; normal approval path appended a 45-day policy; real readback matched. | Plain-text edits, selected file and revision checks apply. |
 | Google Sheets | Created a disposable Sheet; read tabs; approved a 2×2 change; read back exact cells. | Range/cell limits and snapshot checks apply. |
-| Contacts | People API accepted a fictional lookup with **zero matches**. | This proves the API/search path, not that a particular contact exists. |
+| Contacts | A real existing saved email matched after replacing Google typeahead with bounded saved-contact lookup. Six automated cases passed for encryption, matching, isolation, expiry/reconnect and disconnect. | First 1,000 saved contacts; up to 10 matches. Phone-only contacts and recent Gmail correspondents are excluded. Encrypted SQL cache: 120 seconds. |
+| Ask limit / multi-file import | Normal-user 25th ask succeeds and 26th returns 429 in controlled tests; previous usage is preserved. Seven Drive import cases passed, including partial failure and account-change cancellation. | Owner remains 30/day. Other budgets unchanged. Actual Google Picker popup/multi-selection still needs the separate browser check below. |
 | Calendar | Normal approval path created a 10-minute no-guest event, updated it, and confirmed it through `calendar_events`. | Dedicated app calendar only; no invitations tested. |
 | Gmail | Earlier real self-send/readback passed. Repeating approval returned **409** before another send. | Up to five separate recipients; use only your own mailbox for a demo. |
 | Protected flow | Real RTX Qwen masking → alias-only reasoning → restored self-email → delivery/readback and encrypted replay passed. Protected specialist HTTP tests kept originals out of all four model calls and produced a pending restored proposal. | Live self-send was Single flow; protected specialist send was not repeated. Masking took 15.95 s for that sample; detection can miss entities. |

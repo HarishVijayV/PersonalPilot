@@ -59,7 +59,7 @@ const toolRoutes = [
   {
     name: "Google Drive", tools: "drive_files · selected-file import",
     transport: "Our Python adapter → Google-hosted Drive REST API; not Google MCP",
-    assistant: "List app-accessible files", privacy: "Import into Documents and review first", resume: "No direct Drive tool",
+    assistant: "List app-accessible files; select up to 30 together", privacy: "Import into Documents and review first", resume: "No direct Drive tool",
   },
   {
     name: "Google Docs", tools: "google_read_document · propose_docs_edit",
@@ -78,8 +78,8 @@ const toolRoutes = [
   },
   {
     name: "Google Contacts", tools: "contacts_search · @contact suggestions",
-    transport: "Our Python adapter → Google People REST API",
-    assistant: "Search real names/email addresses", privacy: "Fresh contact lookup is hidden", resume: "No Contacts tool",
+    transport: "Our Python adapter → Google People REST API; encrypted 120-second SQL cache, cleared on disconnect",
+    assistant: "Search up to 1,000 saved contacts; 10 email matches", privacy: "Fresh contact lookup is hidden", resume: "No Contacts tool",
   },
   {
     name: "Google Calendar", tools: "calendar_events · propose_calendar_create/update",

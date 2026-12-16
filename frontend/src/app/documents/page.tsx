@@ -11,9 +11,13 @@ import {
   input,
   button,
   secondary,
+  LoadingIndicator,
+  Spinner,
 } from "@/components/WorkspaceUI";
 import { request, uploadFile } from "@/lib/api";
-import { pickDriveFile } from "@/lib/drivePicker";
+import { pickDriveFiles } from "@/lib/drivePicker";
+import { importDriveSelection } from "@/lib/driveSelection";
+import { getSessionRevision } from "@/lib/session";
 
 interface Collection {
   id: string;
@@ -44,6 +48,7 @@ export default function DocumentsPage() {
     [creating, setCreating] = useState(false),
     [busy, setBusy] = useState(false),
     [message, setMessage] = useState("");
+  const [pending, setPending] = useState("Working…"), [picking, setPicking] = useState(false);
   const [drive, setDrive] = useState<Drive | null>(null),
     [driveFiles, setDriveFiles] = useState<{ id: string; name: string }[]>([]);
   const [text, setText] = useState(""),
@@ -68,8 +73,10 @@ export default function DocumentsPage() {
       .then(setDrive)
       .catch(() => {});
   }, [load]);
-  async function action(work: () => Promise<unknown>, success: string) {
+  async function action(work: () => Promise<unknown>, success: string, progress = "Working…") {
+    if (busy) return;
     setBusy(true);
+    setPending(progress);
     setMessage("");
     try {
       await work();
@@ -93,18 +100,32 @@ export default function DocumentsPage() {
       });
       await prepare(row);
       if (row.source === "image_ocr") setReview(row.id);
-    }, "Ready for Standard chat. Review private details before using Privacy Lab.");
+    }, "Ready for Standard chat. Review private details before using Privacy Lab.", "Uploading and indexing your file…");
   }
-  async function importFile(id: string) {
-    if (!current || current === "unfiled") return;
-    await action(async () => {
-      const row = await request<Doc>("/drive/import", {
-        method: "POST",
-        body: JSON.stringify({ file_id: id, collection_id: current }),
-      });
-      await prepare(row);
+  async function importFiles(ids: string[]) {
+    if (!current || current === "unfiled" || busy) return;
+    const collectionId = current, revision = getSessionRevision();
+    setBusy(true);
+    setPending(`Importing and indexing ${ids.length} ${ids.length === 1 ? "file" : "files"}…`);
+    setMessage(`Importing ${ids.length} ${ids.length === 1 ? "file" : "files"}…`);
+    try {
+      const result = await importDriveSelection(ids, (id) => request<Doc>("/drive/import", {
+        method: "POST", body: JSON.stringify({ file_id: id, collection_id: collectionId }),
+      }), prepare, () => revision === getSessionRevision());
+      if (revision !== getSessionRevision()) return;
+      await load();
       setDriveFiles([]);
-    }, "Imported and searchable.");
+      setMessage(`${result.imported.length} imported; ${result.indexed.length} searchable.${result.failures.length ? ` ${result.failures.length} failed: ${result.failures.map((item) => item.message).join(" ")}` : ""} Review private details before using Privacy Lab.`);
+    } catch (error) { setMessage((error as Error).message); }
+    finally { setBusy(false); }
+  }
+  async function chooseDriveFiles() {
+    if (busy || picking) return;
+    setPicking(true);
+    setMessage("");
+    try { await pickDriveFiles(importFiles); }
+    catch (error) { setMessage((error as Error).message); }
+    finally { setPicking(false); }
   }
   const collection = collections.find((item) => item.id === current);
   const filed = new Set(collections.flatMap((item) => item.document_ids));
@@ -131,7 +152,7 @@ export default function DocumentsPage() {
             Organize your files. Ask questions with /collection in Assistant.
           </p>
         </div>
-        <button className={secondary} onClick={() => setCreating(!creating)}>
+        <button className={secondary} disabled={busy || picking} onClick={() => setCreating(!creating)}>
           + New collection
         </button>
       </div>
@@ -148,7 +169,7 @@ export default function DocumentsPage() {
               openCollection(row.id);
               setName("");
               setCreating(false);
-            }, "Collection created.");
+            }, "Collection created.", "Creating your collection…");
           }}
         >
           <input
@@ -160,12 +181,13 @@ export default function DocumentsPage() {
             onChange={(e) => setName(e.target.value)}
             placeholder="Interview notes"
           />
-          <button disabled={busy || !name.trim()} className={button}>
-            Create
+          <button disabled={busy || !name.trim()} aria-busy={busy && pending.startsWith("Creating")} className={button}>
+            {busy && pending.startsWith("Creating") && <Spinner />}{busy && pending.startsWith("Creating") ? "Creating…" : "Create"}
           </button>
         </form>
       )}
       {message && <Notice>{message}</Notice>}
+      {(busy || picking) && <LoadingIndicator label={busy ? pending : "Opening Google Drive… select files or cancel to continue."} />}
       {!current ? (
         <div>
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -241,6 +263,7 @@ export default function DocumentsPage() {
                 <div className="flex flex-wrap gap-2">
                   <FilePicker
                     disabled={busy}
+                    busy={busy}
                     accept=".pdf,.docx,.txt,.md,.png,.jpg,.jpeg,.webp"
                     label="Upload"
                     onChoose={(file) => void upload(file)}
@@ -248,12 +271,10 @@ export default function DocumentsPage() {
                   {drive?.connected ? (
                     <button
                       className={secondary}
-                      disabled={busy}
+                      disabled={busy || picking}
                       onClick={() => {
                         if (drive.picker_available)
-                          void pickDriveFile((id) => void importFile(id)).catch(
-                            (e) => setMessage(e.message),
-                          );
+                          void chooseDriveFiles();
                         else
                           void request<{
                             files: { id: string; name: string }[];
@@ -262,7 +283,7 @@ export default function DocumentsPage() {
                             .catch((e) => setMessage(e.message));
                       }}
                     >
-                      Import from Drive
+                      {(picking || busy) && <Spinner />}{picking ? "Selecting files…" : "Import from Drive"}
                     </button>
                   ) : (
                     <Link href="/settings#google-drive" className={secondary}>
@@ -278,16 +299,11 @@ export default function DocumentsPage() {
                 to a collection.
               </p>
             )}
-            {busy && (
-              <p role="status" className="mb-4 text-xs text-[var(--accent)]">
-                Preparing file… OCR and indexing can take a moment.
-              </p>
-            )}
             {driveFiles.map((file) => (
               <button
                 disabled={busy}
                 key={file.id}
-                onClick={() => void importFile(file.id)}
+                onClick={() => void importFiles([file.id])}
                 className="mb-2 block w-full rounded-lg border border-[var(--border-subtle)] p-3 text-left text-sm"
               >
                 Import {file.name}

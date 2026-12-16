@@ -283,7 +283,7 @@ async def ask(
     reserve(
         claims["sub"],
         "assistant requests",
-        30 if claims["role"] == "superadmin" else 10,
+        30 if claims["role"] == "superadmin" else 25,
     )
     if payload.retrieval_mode not in {"vector", "keyword"}:
         raise HTTPException(400, "Choose vector or keyword retrieval")

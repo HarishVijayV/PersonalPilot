@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { pickDriveFile } from "@/lib/drivePicker";
+import { pickDriveFiles } from "@/lib/drivePicker";
 import AppShell from "@/components/AppShell";
 import Icon from "@/components/Icon";
 import ServiceLogo from "@/components/ServiceLogo";
@@ -14,6 +14,8 @@ import {
   Notice,
   button,
   secondary,
+  LoadingIndicator,
+  Spinner,
 } from "@/components/WorkspaceUI";
 import { request, uploadFile } from "@/lib/api";
 const AdvancedSettings = dynamic(() => import("@/components/AdvancedSettings"));
@@ -57,7 +59,7 @@ const cards = [
 ];
 const gmailServices = ["gmail", "gmail_send", "contacts"];
 export default function SettingsPage() {
-  const [picked, setPicked] = useState<{ id: string; kind: string } | null>(
+  const [picked, setPicked] = useState<{ ids: string[]; kind: string } | null>(
     null,
   );
   const [services, setServices] = useState<Record<string, Service>>({}),
@@ -70,6 +72,7 @@ export default function SettingsPage() {
     [setupSection, setSetupSection] = useState<"github" | undefined>();
   const [busy, setBusy] = useState(false),
     [message, setMessage] = useState("");
+  const [pending, setPending] = useState("Working…"), [picking, setPicking] = useState("");
   const [repos, setRepos] = useState<{ name: string; private: boolean }[]>([]),
     [enabled, setEnabled] = useState<string[]>([]),
     [page, setPage] = useState(1),
@@ -138,8 +141,10 @@ export default function SettingsPage() {
     },
     [open],
   );
-  async function action(work: () => Promise<unknown>, success = "Saved.") {
+  async function action(work: () => Promise<unknown>, success = "Saved.", progress = "Saving your changes…") {
+    if (busy) return;
     setBusy(true);
+    setPending(progress);
     setMessage("");
     try {
       await work();
@@ -160,10 +165,11 @@ export default function SettingsPage() {
           : `/connectors/google/${name}/connect`,
       );
       window.location.assign(data.authorization_url);
-    }, "Opening account authorization…");
+    }, "Opening account authorization…", "Opening account authorization…");
   }
   const listRepos = useCallback(async (next = 1) => {
     setBusy(true);
+    setPending("Loading your repositories…");
     setMessage("");
     try {
       const result = await request<{
@@ -183,6 +189,15 @@ export default function SettingsPage() {
       setBusy(false);
     }
   }, []);
+  async function chooseFiles(kind: "drive" | "sheets") {
+    if (busy || picking) return;
+    setPicking(kind);
+    setMessage("");
+    try {
+      await pickDriveFiles((ids) => setPicked({ ids, kind }), kind === "sheets" ? "application/vnd.google-apps.spreadsheet" : undefined);
+    } catch (error) { setMessage((error as Error).message); }
+    finally { setPicking(""); }
+  }
   useEffect(() => {
     if (open === "github" && services.github?.connected)
       void Promise.resolve().then(() => listRepos());
@@ -231,6 +246,7 @@ export default function SettingsPage() {
       </p>
       {!open && <GoogleAccount />}
       {message && <Notice>{message}</Notice>}
+      {(busy || picking) && <LoadingIndicator label={busy ? pending : "Opening Google Drive… select files or cancel to continue."} />}
       {!open && (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {cards.map((card) => (
@@ -368,10 +384,10 @@ export default function SettingsPage() {
                         )
                       }
                     >
-                      Save repository access
+                      {busy && <Spinner />}Save repository access
                     </button>
                     <button
-                      disabled={busy}
+                      disabled={busy || !!picking}
                       className={secondary}
                       onClick={() => void listRepos()}
                     >
@@ -445,21 +461,19 @@ export default function SettingsPage() {
                   <div className="mt-4 flex flex-wrap items-center gap-3">
                     <button
                       className={secondary}
-                      disabled={busy}
+                      disabled={busy || !!picking}
                       onClick={() =>
-                        void pickDriveFile(
-                          (id) => setPicked({ id, kind: "drive" }),
-                          undefined,
-                        ).catch((error) => setMessage(error.message))
+                        void chooseFiles("drive")
                       }
                     >
-                      Choose file
+                      {picking === "drive" && <Spinner />}{picking === "drive" ? "Selecting files…" : "Choose files"}
                     </button>
-                    <button className={secondary} disabled={busy} onClick={() => void pickDriveFile((id) => setPicked({ id, kind: "sheets" }), "application/vnd.google-apps.spreadsheet").catch((error) => setMessage(error.message))}>Choose spreadsheet</button>
+                    <button className={secondary} disabled={busy || !!picking} aria-busy={picking === "sheets"} onClick={() => void chooseFiles("sheets")}>{picking === "sheets" && <Spinner />}{picking === "sheets" ? "Selecting spreadsheets…" : "Choose spreadsheets"}</button>
                     {open === "drive" && (
                       <FilePicker
                         label="Upload to Drive"
-                        disabled={busy}
+                        disabled={busy || !!picking}
+                        busy={busy}
                         onChoose={(file) =>
                           void action(
                             () => uploadFile("/drive/upload", file),
@@ -472,12 +486,12 @@ export default function SettingsPage() {
                 )}
               {picked && open === "drive" && (
                 <p className="mt-3 text-xs text-[var(--text-secondary)]">
-                  File access granted.{" "}
+                  Access granted to {picked.ids.length} {picked.ids.length === 1 ? "file" : "files"}. You can use them again without selecting each time.{" "}
                   <Link
                     className="text-[var(--accent)] underline"
-                    href={`/copilot?drive_file=${encodeURIComponent(picked.id)}&kind=${picked.kind}`}
+                    href={`/copilot?drive_files=${encodeURIComponent(picked.ids.join(","))}&kind=${picked.kind}`}
                   >
-                    Ask Assistant about this file ↗
+                    Ask Assistant about {picked.ids.length === 1 ? "this file" : "these files"} ↗
                   </Link>
                 </p>
               )}

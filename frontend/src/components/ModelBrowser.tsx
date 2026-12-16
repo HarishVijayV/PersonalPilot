@@ -9,6 +9,7 @@ import {
   ModelConfig,
   secondary,
   modelLabel,
+  Spinner,
 } from "./WorkspaceUI";
 
 interface CatalogueModel {
@@ -115,7 +116,7 @@ export default function ModelBrowser({
           disabled={loading || testing}
           onClick={() => void refresh()}
         >
-          {loading ? "Loading models…" : "Refresh available models"}
+          {loading && <Spinner />}{loading ? "Loading models…" : "Refresh available models"}
         </button>
       </div>
       {!!models.length && (
@@ -148,7 +149,7 @@ export default function ModelBrowser({
             disabled={!model || testing || loading}
             onClick={() => void testAndUse()}
           >
-            {testing ? "Testing chat + tools…" : "Test & use this model"}
+            {testing && <Spinner />}{testing ? "Testing chat + tools…" : "Test & use this model"}
           </button>
         </>
       )}

@@ -25,6 +25,14 @@ export const button =
 export const secondary =
   "rounded-xl border border-[var(--border-strong)] px-3 py-2.5 text-sm transition hover:bg-[var(--surface-sunken)] disabled:cursor-not-allowed disabled:opacity-40";
 
+export function Spinner() {
+  return <span aria-hidden="true" className="mr-2 inline-block h-3.5 w-3.5 shrink-0 rounded-full border-2 border-current border-t-transparent align-[-2px] motion-safe:animate-spin" />;
+}
+
+export function LoadingIndicator({ label = "Working…" }: { label?: string }) {
+  return <p role="status" className="my-3 flex items-center text-xs text-[var(--accent)]"><Spinner />{label}</p>;
+}
+
 export function Panel({
   title,
   children,
@@ -94,20 +102,23 @@ export function ModelBadge() {
 export function FilePicker({
   onChoose,
   disabled,
+  busy = false,
   accept,
   label = "Choose file",
 }: {
   onChoose: (file: File) => void;
   disabled?: boolean;
+  busy?: boolean;
   accept?: string;
   label?: string;
 }) {
   const [filename, setFilename] = useState("");
   return (
     <label
-      className={`inline-flex max-w-full cursor-pointer items-center gap-3 rounded-xl border border-[var(--border-strong)] px-3 py-2.5 text-sm ${disabled ? "pointer-events-none opacity-40" : "hover:bg-[var(--surface-sunken)]"}`}
+      aria-busy={busy}
+      className={`inline-flex max-w-full cursor-pointer items-center gap-3 rounded-xl border border-[var(--border-strong)] px-3 py-2.5 text-sm ${disabled || busy ? "pointer-events-none opacity-40" : "hover:bg-[var(--surface-sunken)]"}`}
     >
-      <span aria-hidden="true">▤</span>
+      {busy ? <Spinner /> : <span aria-hidden="true">▤</span>}
       <span className="shrink-0 font-medium">{label}</span>
       <span className="max-w-64 truncate text-xs text-[var(--text-muted)]">
         {filename}
@@ -115,7 +126,7 @@ export function FilePicker({
       <input
         type="file"
         className="sr-only"
-        disabled={disabled}
+        disabled={disabled || busy}
         accept={accept}
         onChange={(event) => {
           const file = event.target.files?.[0];

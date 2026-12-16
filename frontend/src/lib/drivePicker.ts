@@ -1,8 +1,12 @@
 import { request } from "./api";
+import { getSessionRevision } from "./session";
+import { MAX_DRIVE_SELECTION, selectedDriveIds } from "./driveSelection";
 
 type PickerData = { action: string; docs?: { id: string }[] };
 interface PickerBuilder {
   setOrigin(origin: string): PickerBuilder;
+  enableFeature(feature: string): PickerBuilder;
+  setMaxItems(count: number): PickerBuilder;
   setDeveloperKey(key: string): PickerBuilder;
   setAppId(id: string): PickerBuilder;
   setOAuthToken(token: string): PickerBuilder;
@@ -28,6 +32,7 @@ declare global {
         PickerBuilder: new () => PickerBuilder;
         DocsView: new () => PickerView;
         Action: { PICKED: string; CANCEL: string };
+        Feature: { MULTISELECT_ENABLED: string };
       };
     };
   }
@@ -54,10 +59,11 @@ function loadPicker() {
     });
   return loading;
 }
-export async function pickDriveFile(
-  onPick: (id: string) => void,
+export async function pickDriveFiles(
+  onPick: (ids: string[]) => void | Promise<void>,
   mimeTypes?: string,
 ) {
+  const revision = getSessionRevision();
   await loadPicker();
   const data = await request<{
     access_token: string;
@@ -73,16 +79,25 @@ export async function pickDriveFile(
       mimeTypes ||
         "application/vnd.google-apps.document,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,text/markdown",
     );
-  new picker.PickerBuilder()
+  await new Promise<void>((resolve, reject) => { new picker.PickerBuilder()
     .setOrigin(window.location.origin)
+    .enableFeature(picker.Feature.MULTISELECT_ENABLED)
+    .setMaxItems(MAX_DRIVE_SELECTION)
     .setDeveloperKey(data.developer_key)
     .setAppId(data.app_id)
     .setOAuthToken(data.access_token)
     .addView(view)
     .setCallback((value) => {
-      if (value.action === picker.Action.PICKED && value.docs?.[0])
-        onPick(value.docs[0].id);
+      if (value.action === picker.Action.CANCEL) return resolve();
+      if (value.action !== picker.Action.PICKED) return;
+      if (revision !== getSessionRevision()) return reject(new Error("Your session changed. Open the file picker again."));
+      try {
+        const ids = selectedDriveIds(value.docs || []);
+        if (!ids.length) return resolve();
+        Promise.resolve(onPick(ids)).then(resolve, reject);
+      } catch (error) { reject(error); }
     })
     .build()
     .setVisible(true);
+  });
 }

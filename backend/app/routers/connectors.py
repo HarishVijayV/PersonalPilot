@@ -22,7 +22,7 @@ from app.routers.drive import begin_connect, SCOPES, GMAIL_SERVICES
 from app.routers.settings import saved_setting
 from app.services.google import credential, google_config
 from app.services import connectors as service
-from app.workspace_models import OAuthState, ServiceCredential, ActionProposal
+from app.workspace_models import OAuthState, ServiceCredential, ActionProposal, AppSetting
 
 router = APIRouter(tags=["integrations"])
 
@@ -84,6 +84,8 @@ def disconnect(
         row = credential(db, claims["sub"], service_name)
         if row:
             db.delete(row)
+    if "contacts" in names:
+        db.query(AppSetting).filter_by(key="contacts-cache:user:" + claims["sub"]).delete()
     db.commit()
     return {"disconnected": True}
 
@@ -231,29 +233,9 @@ async def contacts(
     if not 1 <= len(q.strip()) <= 100:
         return {"contacts": []}
     reserve(claims["sub"], "contact lookups", 100)
-    await service.google_request(
-        db,
-        claims["sub"],
-        "contacts",
-        "GET",
-        "people/v1/people:searchContacts",
-        params={"query": "", "readMask": "names,emailAddresses", "pageSize": 1},
-    )
-    body = await service.google_request(
-        db,
-        claims["sub"],
-        "contacts",
-        "GET",
-        "people/v1/people:searchContacts",
-        params={"query": q.strip(), "readMask": "names,emailAddresses", "pageSize": 8},
-    )
-    result = []
-    for item in body.get("results", []):
-        person = item.get("person", {})
-        name = next((value.get("displayName") for value in person.get("names", [])), "")
-        for email in person.get("emailAddresses", [])[:2]:
-            result.append({"name": name, "email": email["value"]})
-    return {"contacts": result[:10]}
+    from app.services.contact_search import search_contacts
+
+    return await search_contacts(db, claims["sub"], q.strip())
 
 
 @router.get("/calendar/events")
