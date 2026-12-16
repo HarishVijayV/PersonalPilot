@@ -292,7 +292,7 @@ export const technologies: Technology[] = [
     runs: "Gmail / People REST APIs",
     code: "backend/app/routers/inbox.py",
     detail:
-      "Inbox reading, sending and contact lookup have separate delegated scopes. Sync inbox produces reviewed tracker suggestions; email proposals send only after approval.",
+      "One Connect Gmail consent requests inbox-read, send and contact scopes together. Encrypted per-user records enable the three capabilities; Drive stays separate. Inbox sync proposes tracker updates; emails send only after approval.",
   },
   {
     id: "calendar",

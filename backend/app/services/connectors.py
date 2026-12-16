@@ -83,15 +83,109 @@ def github_credential(db, user_id):
     return row
 
 
-async def github_request(db, user_id, method, path, **kwargs):
+def github_token_values(data, require_refresh=False):
+    token, refresh = data.get("access_token"), data.get("refresh_token") or ""
+    if not isinstance(token, str) or not token or not isinstance(refresh, str):
+        raise HTTPException(502, "GitHub returned an invalid token response")
+    expires_at = None
+    if data.get("expires_in") is not None:
+        try:
+            lifetime = int(data["expires_in"])
+            if lifetime <= 0 or lifetime > 31_536_000:
+                raise ValueError
+            expires_at = datetime.now(timezone.utc) + timedelta(seconds=lifetime)
+        except (ValueError, TypeError, OverflowError):
+            raise HTTPException(502, "GitHub returned an invalid token expiry") from None
+    if require_refresh and (not refresh or expires_at is None):
+        raise HTTPException(502, "GitHub returned incomplete refresh credentials")
+    return {
+        "encrypted_access_token": encrypt(token),
+        "encrypted_refresh_token": encrypt(refresh) if refresh else "",
+        "access_token_expires_at": expires_at,
+    }
+
+
+async def github_access_token(db, user_id):
     row = github_credential(db, user_id)
+    now = datetime.now(timezone.utc)
+    if row.encrypted_access_token and (
+        row.access_token_expires_at is None
+        or utc(row.access_token_expires_at) > now + timedelta(minutes=2)
+    ):
+        return decrypt(row.encrypted_access_token)
+    # PostgreSQL serializes refresh-token rotation per credential. Read it again
+    # after acquiring the lock, since another request may already have refreshed.
+    row = (
+        db.query(ServiceCredential)
+        .filter_by(user_id=user_id, service="github")
+        .populate_existing()
+        .with_for_update()
+        .first()
+    )
+    if row and row.encrypted_access_token and (
+        row.access_token_expires_at is None
+        or utc(row.access_token_expires_at) > datetime.now(timezone.utc) + timedelta(minutes=2)
+    ):
+        token = decrypt(row.encrypted_access_token)
+        db.commit()
+        return token
+    if row is None or not row.encrypted_refresh_token:
+        db.rollback()
+        raise HTTPException(409, "GitHub session expired. Reconnect GitHub in Integrations")
+    from app.routers.connectors import github_config
+
+    config = github_config(db)
+    if not config["client_id"] or not config["client_secret"]:
+        db.rollback()
+        raise HTTPException(503, "The owner must configure the GitHub OAuth app")
+    previous = row.encrypted_refresh_token
+    try:
+        async with httpx.AsyncClient(timeout=25) as client:
+            response = await client.post(
+                "https://github.com/login/oauth/access_token",
+                headers={"Accept": "application/json"},
+                data={
+                    "client_id": config["client_id"],
+                    "client_secret": config["client_secret"],
+                    "grant_type": "refresh_token",
+                    "refresh_token": decrypt(previous),
+                },
+            )
+        data = response.json()
+        if not response.is_success or data.get("error"):
+            raise HTTPException(409, "GitHub access expired or was revoked. Reconnect GitHub")
+        values = github_token_values(data, require_refresh=True)
+    except (httpx.HTTPError, ValueError):
+        db.rollback()
+        raise HTTPException(502, "GitHub token refresh is temporarily unavailable. Try again") from None
+    except HTTPException:
+        db.rollback()
+        raise
+    changed = db.execute(
+        update(ServiceCredential)
+        .where(
+            ServiceCredential.id == row.id,
+            ServiceCredential.user_id == user_id,
+            ServiceCredential.encrypted_refresh_token == previous,
+        )
+        .values(**values)
+    )
+    if changed.rowcount != 1:
+        db.rollback()
+        raise HTTPException(409, "The GitHub connection changed. Try the request again")
+    db.commit()
+    return data["access_token"]
+
+
+async def github_request(db, user_id, method, path, **kwargs):
+    token = await github_access_token(db, user_id)
     async with httpx.AsyncClient(timeout=30) as client:
         try:
             response = await client.request(
                 method,
                 "https://api.github.com/" + path,
                 headers={
-                    "Authorization": "Bearer " + decrypt(row.encrypted_access_token),
+                    "Authorization": "Bearer " + token,
                     "Accept": "application/vnd.github+json",
                     "X-GitHub-Api-Version": "2022-11-28",
                 },
@@ -127,7 +221,7 @@ async def github_mcp(db, user_id, name, arguments):
     from mcp import ClientSession
     from mcp.client.streamable_http import streamable_http_client
 
-    token = decrypt(github_credential(db, user_id).encrypted_access_token)
+    token = await github_access_token(db, user_id)
     try:
         async with asyncio.timeout(45):
             async with httpx.AsyncClient(

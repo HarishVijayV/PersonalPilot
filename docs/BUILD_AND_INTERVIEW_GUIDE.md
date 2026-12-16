@@ -159,9 +159,9 @@ Connected tools are offered only to Assistant/Privacy Lab, not globally to every
 
 Google integrations use official Google HTTP APIs, **not** a Google-hosted MCP server. MCP standardizes tool discovery/schema/transport; it does not grant permissions, make the model smarter, or automatically expose every server tool to the LLM. Our adapter still enforces the repository allowlist and approvals.
 
-## 7. Why Google has several Connect buttons
+## 7. Google sign-in, service consent and the Gmail connection
 
-Google **identity login** uses OpenID Connect to prove who signed in. It does not authorize mail/files/calendar. Gmail has three rows because reading inbox, sending mail and reading contacts are different privileges:
+Google **identity login** uses OpenID Connect to prove who signed in. It does not authorize mail/files/calendar. The Gmail card has one Connect Gmail button and three capability/status rows: inbox reading, sending and contacts. Those are different scopes requested together in one consent flow:
 
 | Capability | Scope | Why separate? |
 |---|---|---|
@@ -171,9 +171,11 @@ Google **identity login** uses OpenID Connect to prove who signed in. It does no
 | Contacts | `contacts.readonly` | Google People API for names/emails; not mailbox access |
 | Calendar | `calendar.app.created` | A dedicated app-created calendar, not unrestricted personal calendars |
 
-The Tools menu gives each function a plain operation label such as Read, Search, List, Send, Create, Edit, Update or Rename, plus its short use case. Approval means the tool prepares a proposal and shows a review card; only the approved action executes. A single grant can cover several operations, such as reading and editing selected Drive files or reading/creating/updating app-calendar events. Gmail's three optional rows normally reuse the same Google sign-in session; they request different permissions, not three accounts.
+The Tools menu gives each function a plain operation label such as Read, Search, List, Send, Create, Edit, Update or Rename, plus its short use case. Approval means the tool prepares a proposal and shows a review card; only the approved action executes. A single grant can cover several operations, such as reading and editing selected Drive files or reading/creating/updating app-calendar events. Gmail's three status rows describe one account's granted capabilities, not three sign-ins.
 
-One Google account can grant all of these, but the current application asks for each permission separately. It deliberately sets `include_granted_scopes=false`; the Drive/Picker token must stay Drive-only, so replacing all grants with one broad token is not equivalent. A future combined-consent UI could still preserve separate least-privilege tokens internally.
+Connect Gmail calls `GET /api/connectors/google/gmail_bundle/connect`, requesting `gmail.readonly`, `gmail.send` and `contacts.readonly` together. The callback verifies that all three were granted and verifies the Google account before atomically updating that user's Gmail credential and send/contacts service records. These records share the combined mail/contacts grant; they are not three independently scoped tokens. Partial consent leaves existing credentials unchanged. Missing refresh tokens can reuse only existing grants for the same verified account and required purpose; they cannot silently reuse another account's token or create new feature records. Legacy individual grants remain supported by existing endpoints, including read-only inbox connection from Applications.
+
+Drive/Picker and Calendar still have their own consent flows. `include_granted_scopes=false` keeps unrelated prior grants out of the requested bundle; the Drive/Picker access token must remain Drive-only and never reuse the Gmail bundle token. Disconnect Gmail removes all three stored Gmail/contact records for that user while retaining Drive and Calendar. Removing local credential records does not revoke the app-wide grant at Google; users can also revoke the application from their Google account, which can affect its other connections.
 
 OAuth flow: click Connect → backend creates expiring state + PKCE challenge → Google consent → exact registered callback → code/token exchange → verify granted scope → encrypt access/refresh tokens in SQL. Later `access_token()` uses a still-valid token or refreshes it. Revocation/expired testing tokens need reconnect. Gmail read, Drive and other services have separate credential records.
 
@@ -544,17 +546,23 @@ Use `start-personalpilot.bat` for all localhost services, or `start-masker.bat` 
 
 ## 15. Connect your own Google and GitHub accounts
 
-These are account permissions, not extra microservices. Keep credentials out of source and chat. A card may need provider setup/consent before its functions work.
+Follow this order: the owner registers the application once, saves server-only credentials, then each user authorizes their own services. One Google registration and one GitHub registration can serve multiple users; users do not create their own OAuth applications. Each user's tokens, files and repository selection remain account-scoped. Google and GitHub registrations are separate. Google is already registered for this deployment; GitHub's missing registration is why its Connect button can require owner setup. These are account permissions, not extra microservices. Keep credentials out of source and chat.
 
-### Google
+### Step 1: Google app setup (owner, already registered)
 
-Use the existing OAuth Web application and callback:
-`https://personalpilot-hv.vercel.app/api/drive/callback`
+Open [Google Cloud credentials](https://console.cloud.google.com/apis/credentials) and select the existing Web application OAuth client in the correct project. The client ID identifies PersonalPilot; the secret is used only by the backend. The consent screen is the registration users see when approving access. Keep the existing registration rather than making one per user.
 
 1. Enable Google Drive API, Google Docs API, Google Sheets API, Gmail API, People API, Google Calendar API and Google Picker API in that project's API library.
-2. Add `https://personalpilot-hv.vercel.app` to authorized JavaScript origins and `https://personalpilot-hv.vercel.app/api/drive/callback` to authorized redirect URIs. Keep the old `https://careerlens-workspace-hv.vercel.app` origin and its `/api/drive/callback` entry while the legacy link is supported. Add the new website to the Picker key’s allowed HTTP referrers too. Keep existing localhost entries for development.
+2. Add the exact origins and callbacks in the table below. Keep the old `https://careerlens-workspace-hv.vercel.app` origin and its `/api/drive/callback` entry while the legacy link is supported. Add the new website to the Picker key's allowed HTTP referrers too.
 3. Configure the consent screen and add intended users while the app is in Testing. Public sensitive/restricted scopes can require Google verification. Testing-mode refresh tokens for these scopes commonly expire after seven days; this is not a permanent unattended deployment guarantee.
-4. In PersonalPilot → Integrations, grant only the services needed. Google identity login alone does not grant them.
+4. Save the client ID/secret in the owner account's Integrations → Advanced settings. On the website each user chooses the required cards. Connect Gmail requests its three scopes together; Drive and Calendar remain separate. Google identity login alone does not grant service access.
+
+| Environment | Authorized JavaScript origin | Authorized redirect URI |
+|---|---|---|
+| Hosted | `https://personalpilot-hv.vercel.app` | `https://personalpilot-hv.vercel.app/api/drive/callback` |
+| Full localhost | `http://localhost:3000` | `http://localhost:3000/api/drive/callback` |
+
+Callbacks use the website origin, including its exact scheme/hostname/port, rather than the API or masking-model port. Renaming Docker does not change them. After changing Google Cloud configuration, start a fresh sign-in from the website; an earlier state can expire. Multiple users can authorize the same registered application, but Testing-mode users must be added to the Google test-user list and all account/provider limits still apply.
 
 | Card / feature | Delegated scope |
 |---|---|
@@ -568,15 +576,41 @@ Existing file access is limited to files selected/created for the app. Select a 
 
 Test real operations with a disposable Doc, spreadsheet range, event and an email to your own address. Review each exact proposal first. Do not send to other people merely to test integration wiring.
 
-### GitHub account tools
+### Step 2: GitHub app setup (owner, once)
 
-1. Create an OAuth App under the owner account's developer settings. Homepage is the production website; callback is `https://personalpilot-hv.vercel.app/api/github/callback`.
-2. Save Client ID and Client secret in PersonalPilot → Integrations → Advanced → GitHub OAuth application. The secret stays encrypted server-side. Environment variables `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` are also supported.
+Registration account chosen by the project owner: the GitHub account using **juliprema00@gmail.com**. The user completed registration and supplied its client credentials privately; the GitHub username/application-settings URL can be recorded here when confirmed. This account owns the OAuth app; it does not need to own the PersonalPilot source repository. Future credential changes are made under that account's Settings → Developer settings → OAuth Apps, then saved in PersonalPilot's owner settings or server-only environment configuration. Never record the client secret in this guide.
+
+1. Use the existing GitHub owner account; a dummy account is unnecessary. Open [New GitHub OAuth App](https://github.com/settings/applications/new) (Settings → Developer settings → OAuth Apps). Enter application name `PersonalPilot`, homepage `https://personalpilot-hv.vercel.app`, and callback `https://personalpilot-hv.vercel.app/api/github/callback`.
+2. Register the app, generate its client secret, and save Client ID + Client secret in the PersonalPilot owner's Integrations → Advanced settings → GitHub sign-in setup. The secret stays encrypted server-side. Environment variables `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` are also supported. This one registration enables the production app for all users; each user does not register another app. GitHub and Google email addresses do not need to match for a service connection.
 3. Each user connects their GitHub account, then enables up to 20 repositories. The OAuth `repo` grant can include private repositories; the assistant additionally enforces the user's enabled list.
 4. Use a disposable repository to verify read/search, a reviewed README change, new branch and draft PR. GitHub hosted MCP is `https://api.githubcopilot.com/mcp/`; its currently available tools are checked at runtime. Provider availability is not guaranteed forever.
 5. Private repository search remains bounded. Editing credentials and `.github` workflows is excluded from the file-edit proposal tool. No arbitrary generated code runs in production FastAPI.
 
-### GitHub → Vercel automatic deployment
+The current GitHub registration form supports multiple redirect URIs. Add `http://localhost:3000/api/github/callback` as a second exact URI for localhost testing, alongside the production callback. Leave wildcard matching and Device Flow disabled. Keep user access-token expiry enabled. The callback stores the access-token deadline and encrypted refresh token. Before REST or MCP calls, `services/connectors.py:github_access_token()` reuses a valid token or renews it near expiry, then saves the rotated credentials. PostgreSQL row locking and a conditional update protect concurrent rotation. Expired/revoked refresh grants require reconnect; failures never automatically replay a repository write. Separate development registrations remain optional for stronger environment isolation; they are not required per user.
+
+For private setup, fill `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` in ignored `deployment/.env`; never paste the secret in chat or Git. The local configuration helper copies them into ignored `backend/.env` when not already configured. Production Vercel needs these server-only backend variables followed by a deployment; the owner settings form is an encrypted SQL-backed alternative. Preserve existing database/encryption secrets when configuring GitHub. Changing an app owner's account email does not itself transfer or recreate the OAuth application.
+
+### Step 3: Each user authorizes their account
+
+```mermaid
+flowchart TD
+  Owner[Owner registers PersonalPilot with Google and GitHub once] --> Config[Server-only client ID and secret]
+  Config --> User[Each user clicks Connect in Integrations]
+  User --> Consent[Provider signs in that user and requests permissions]
+  Consent --> Callback[Exact website callback with expiring single-use state]
+  Callback --> API[FastAPI exchanges the code and verifies the result]
+  API --> SQL[(Encrypted credentials scoped to that user)]
+  SQL --> Tools[Connected and allowed tools become available]
+  Tools --> Read[Read / search / list]
+  Tools --> Proposal[Prepare a write proposal]
+  Proposal --> Card[User sees an approval card]
+  Card --> Approved[Approve: Python executes the exact action]
+  Card --> Rejected[Reject: no write]
+```
+
+Google service consent uses state + PKCE; Google identity login additionally verifies the signed identity token and nonce. The GitHub OAuth flow uses state and a backend code exchange. OAuth consent permits an account connection; a later approval card authorizes an exact email/edit/event/rename. It does not expose provider tokens to the LLM. In Gmail, one consent grants all three mail/contact scopes, and Python records them against the same provider account. Public distribution may need provider verification; one successful developer login does not prove every unrelated account is eligible yet.
+
+### Separate: GitHub → Vercel automatic deployment
 
 This is a different integration from the app's GitHub card. Grant the existing Vercel GitHub installation access to **PersonalPilot**, then link that repository to both existing Vercel projects:
 
@@ -594,6 +628,7 @@ The previously identified installation configuration is https://github.com/setti
 
 | Evidence as of 16 December 2026 | What it supports |
 |---|---|
+| Gmail/GitHub authorization update: 58 targeted backend tests, frontend lint/types/build, isolated browser check | One Gmail consent creates all three encrypted user-scoped grants; partial consent and wrong-account refresh reuse are blocked; bundle disconnect preserves Drive/Calendar. Expiring GitHub tokens rotate before API calls, and failed refresh never runs the requested write. The UI shows one Gmail Connect button. Provider exchanges were mocked; real user consent/repository actions still need their own controlled checks. |
 | 104 Python tests and four subtests; seven session and two workspace tests; Ruff, frontend lint/types/build; GitHub CI passed for source routing `189d8e8` and container exclusions `4af0fcf` | Specific auth, scope, tool, approval, masking, cache and ingestion regressions. It is not a general security audit or an overall model-accuracy benchmark. |
 | Hosted RAG/reasoning check | SQL model preference; collection membership and empty-scope isolation; real BGE retrieval; cited Standard/protected answers; approved alias restoration; account isolation. |
 | Actual protected tool trace | `search_documents` and `validate_contact` ran. Python restored the approved email internally and returned masked tool output to reasoning. No email was sent. |

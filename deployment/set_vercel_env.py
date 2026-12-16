@@ -26,6 +26,8 @@ if sys.argv[1] == "backend":
             "FIREWORKS_API_KEY",
             "GOOGLE_CLIENT_ID",
             "GOOGLE_CLIENT_SECRET",
+            "GITHUB_CLIENT_ID",
+            "GITHUB_CLIENT_SECRET",
             "MASKING_API_TOKEN",
             "LOCAL_MASKER_TOKEN",
             "LOCAL_PAIRING_KEY",

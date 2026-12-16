@@ -18,7 +18,7 @@ from app.core.usage import reserve
 from app.db import get_db
 from app.deps import get_current_claims
 from app.models import Notification
-from app.routers.drive import begin_connect, SCOPES
+from app.routers.drive import begin_connect, SCOPES, GMAIL_SERVICES
 from app.routers.settings import saved_setting
 from app.services.google import credential, google_config
 from app.services import connectors as service
@@ -79,9 +79,11 @@ def disconnect(
 ):
     if name not in {*SCOPES, "github"}:
         raise HTTPException(404, "Service not supported")
-    row = credential(db, claims["sub"], name)
-    if row:
-        db.delete(row)
+    names = GMAIL_SERVICES if name == "gmail_bundle" else (name,)
+    for service_name in names:
+        row = credential(db, claims["sub"], service_name)
+        if row:
+            db.delete(row)
     db.commit()
     return {"disconnected": True}
 
@@ -159,6 +161,7 @@ async def github_callback(
         )
         if not identity.is_success:
             raise HTTPException(502, "Could not verify the GitHub account")
+    token_values = service.github_token_values(data)
     account = credential(db, user_id, "github")
     if account is None:
         account = ServiceCredential(user_id=user_id, service="github")
@@ -166,7 +169,8 @@ async def github_callback(
     elif account.google_email != identity.json()["login"]:
         account.encrypted_settings = encrypt(json.dumps({"repositories": []}))
     account.google_email = identity.json()["login"]
-    account.encrypted_access_token = encrypt(data["access_token"])
+    for field, value in token_values.items():
+        setattr(account, field, value)
     account.scopes = data.get("scope", "")
     db.commit()
     return RedirectResponse(settings.frontend_url + "/settings?github=connected")

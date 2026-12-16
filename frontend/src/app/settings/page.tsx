@@ -61,6 +61,7 @@ const cards = [
     text: "Explore repositories through MCP and review changes.",
   },
 ];
+const gmailServices = ["gmail", "gmail_send", "contacts"];
 export default function SettingsPage() {
   const [picked, setPicked] = useState<{ id: string; kind: string } | null>(
     null,
@@ -189,8 +190,13 @@ export default function SettingsPage() {
   const activeModel =
     configs.find((item) => item.id === selected) ||
     configs.find((item) => item.is_primary);
+  const gmailConnectedCount = gmailServices.filter((name) => services[name]?.connected).length;
+  const gmailAccounts = new Set(gmailServices.filter((name) => services[name]?.connected).map((name) => services[name].account));
+  const gmailComplete = gmailConnectedCount === 3 && gmailAccounts.size === 1;
   function statusFor(id: string) {
     if (id === "models") return activeModel?.name || "Choose a model";
+    if (id === "gmail" && gmailConnectedCount > 0)
+      return gmailComplete ? services.gmail?.account || "Connected" : gmailConnectedCount === 3 ? "Multiple accounts · reconnect Gmail" : `${gmailConnectedCount} of 3 permissions connected`;
     const service = services[id === "sheets" ? "drive" : id];
     return service?.connected
       ? service.account || "Connected"
@@ -407,11 +413,16 @@ export default function SettingsPage() {
                 {open === "calendar"
                   ? "Read, create and update events in your dedicated PersonalPilot calendar. Changes require approval. Google delivers reminders when this website is closed; in-app alerts update while you are here."
                   : open === "gmail"
-                    ? "Use the same Google account for these three optional permissions. Connect only what you need: reading inbox updates, sending approved mail, or finding contacts. Each can be disconnected separately."
+                    ? "Connect Gmail once to enable inbox updates, approved email sending and contact lookup. Google asks for all three permissions together. Drive and Calendar stay separate, and sending still requires your approval."
                     : open === "sheets"
                       ? "Read spreadsheet tabs and cell ranges, then propose updates. This shares the Drive connection for files you select. Updates require approval."
                       : "List and import selected files, upload files, and read or propose edits to Google Docs. One Drive permission covers these actions for files created or explicitly selected for this app. AI edits require approval."}
               </p>
+              {open === "gmail" && <div className="mt-4 flex flex-wrap items-center gap-3">
+                <button className={button} disabled={busy || !services.gmail?.configured} onClick={() => void connect("gmail_bundle")}>{gmailComplete ? "Reconnect Gmail" : "Connect Gmail"}</button>
+                {gmailConnectedCount > 0 && <button className={secondary} disabled={busy} onClick={() => void action(() => request("/connectors/gmail_bundle", { method: "DELETE" }), "Gmail, sending and contacts disconnected.")}>Disconnect Gmail</button>}
+                <p className="text-xs text-[var(--text-secondary)]">{gmailComplete ? services.gmail?.account || "All three permissions connected" : gmailConnectedCount > 0 ? "Reconnect once to enable all three permissions for the same account." : services.gmail?.configured ? "One account · one Google consent flow" : "The app owner needs to configure Google sign-in first."}</p>
+              </div>}
               {(open === "drive" || open === "sheets") &&
                 services.drive?.connected && (
                   <div className="mt-4 flex flex-wrap items-center gap-3">
@@ -486,7 +497,7 @@ export default function SettingsPage() {
                             : "Owner setup needed"}
                       </p>
                     </div>
-                    <div className="flex gap-2">
+                    {open !== "gmail" && <div className="flex gap-2">
                       <button
                         disabled={busy || !services[id]?.configured}
                         className={secondary}
@@ -511,7 +522,7 @@ export default function SettingsPage() {
                           Disconnect
                         </button>
                       )}
-                    </div>
+                    </div>}
                   </div>
                 ))}
               </div>

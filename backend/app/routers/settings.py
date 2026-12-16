@@ -323,7 +323,7 @@ class IntegrationSettings(BaseModel):
 def integrations(_=Depends(require_owner), db: Session = Depends(get_db)):
     data = saved_setting(db, "integrations")
     return {
-        "github_client_id": data.get("github_client_id", settings.github_client_id),
+        "github_client_id": data.get("github_client_id") or settings.github_client_id,
         "github_secret_configured": bool(
             data.get("encrypted_github_secret") or settings.github_client_secret
         ),

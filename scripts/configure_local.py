@@ -40,7 +40,13 @@ for name in (
 ):
     if not current.get(name):
         set_key(local, name, values[name])
-for name in ("FIREWORKS_API_KEY", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"):
+for name in (
+    "FIREWORKS_API_KEY",
+    "GOOGLE_CLIENT_ID",
+    "GOOGLE_CLIENT_SECRET",
+    "GITHUB_CLIENT_ID",
+    "GITHUB_CLIENT_SECRET",
+):
     value = values.get(name)
     if value and not current.get(name):
         set_key(local, name, value)

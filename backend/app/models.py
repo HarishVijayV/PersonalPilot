@@ -166,10 +166,10 @@ class ResumeVersion(Base):
 class GoogleCredential(Base):
     """Google OAuth tokens for Gmail access.
 
-    The refresh token is what lets the WORKER poll your inbox on a schedule while you're
-    not sitting at the browser — that's the whole reason offline access exists. It never
-    touches the frontend: the browser only ever sees a one-time authorization code, and
-    the code→token exchange happens server-side.
+    The refresh token renews access during on-demand inbox sync. The combined
+    Gmail consent also enables send/contacts credentials for the same user;
+    Drive remains separate. Tokens stay on the backend: the browser receives
+    a one-time authorization code and the exchange happens server-side.
 
     Stored encrypted at rest (see app/core/crypto.py). A leaked database should not equal
     a leaked inbox.

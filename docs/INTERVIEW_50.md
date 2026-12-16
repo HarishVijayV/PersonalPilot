@@ -60,17 +60,17 @@ Updated: 15 December 2026. These answers describe the implemented source, not gu
 18. **Why doesn't Google login connect every Google service?**
     Login proves identity through OpenID Connect. File/mail/contact/calendar access requires separate delegated OAuth scopes. One Google account can grant them all, but signing in is not blanket authorization.
 
-19. **Why are there three Gmail-related Connect rows?**
-    `gmail.readonly` reads inbox metadata/snippets, `gmail.send` sends approved mail, and `contacts.readonly` reads the People API. A person may want contacts or sending without granting inbox access. Drive/Picker is kept on a separate Drive-only grant too.
+19. **Why does one Gmail connection show three capabilities?**
+    Connect Gmail requests `gmail.readonly`, `gmail.send` and `contacts.readonly` together in one Google consent flow. The three rows show inbox reading, approved sending and People API contact lookup. The callback requires all scopes, verifies the Google account and atomically updates three encrypted per-user records sharing that mail/contacts grant. Partial consent cannot falsely mark all three connected. Drive/Picker keeps its separate Drive-only token. Disconnect Gmail removes its three stored records without deleting Drive/Calendar connections. Legacy individual endpoints remain available for existing read-only flows.
 
-20. **Is this delegated access or application-wide access?**
-    Delegated access: each user grants scopes for their own account. We do not use a Google Workspace admin/service-account domain-wide delegation setup. Drive access is `drive.file`; Calendar is limited to a dedicated app-created calendar.
+20. **Can one registered app serve many users? Is access delegated?**
+    The owner registers one application per provider/environment and stores its client ID/secret server-side. Every user then authorizes their own Google/GitHub account; they do not create another OAuth app. Their tokens and repository/file access remain separate. Google Testing mode needs intended test users, and public sensitive/restricted scopes can need verification. Google already has a registration here; GitHub requires its own OAuth App registration. This is delegated access, not Google Workspace domain-wide delegation. Drive uses `drive.file`; Calendar is limited to an app-created calendar. Full registration links, exact callbacks and the user/token/approval flowchart are in guide section 15.
 
 21. **Explain a Google Connect click through callback.**
     Backend creates expiring single-use state and PKCE, redirects to Google's consent page, receives the code at an exact registered callback, exchanges it and checks granted scopes. Tokens are encrypted in SQL against the signed-in user/purpose. An incorrect redirect URI is provider configuration, not a chat-model failure.
 
 22. **Are the app refresh token and Google refresh token the same?**
-    No. Our opaque hashed refresh token renews our 15-minute access JWT and rotates once used. Google's encrypted refresh token obtains short-lived Google API access tokens. Revoked/expired Google grants require reconnect; website login can still work separately.
+    Our opaque hashed refresh token renews our 15-minute access JWT and rotates once used. Google's encrypted refresh token obtains short-lived Google API access tokens. Expiring GitHub tokens also have their own encrypted refresh token: the REST and hosted-MCP adapters renew near expiry and persist the rotation before the actual operation. A database lock/conditional update protects concurrent GitHub refreshes; failures never replay repository writes automatically. Provider revocation or refresh expiry requires reconnect, while website login can still work separately.
 
 23. **Is connecting enough to use every tool?**
     The relevant grant makes those connector schemas available to Assistant; provider access, file selection/repository allowlists and runtime checks still apply. Lab withholds fresh external reads. Writes always need an exact proposal approval. The same grants also power explicit UI features such as Drive import and inbox sync.

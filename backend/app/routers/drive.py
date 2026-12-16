@@ -36,6 +36,8 @@ SCOPES = {
     "contacts": "https://www.googleapis.com/auth/contacts.readonly",
     "calendar": "https://www.googleapis.com/auth/calendar.app.created",
 }
+GMAIL_SERVICES = ("gmail", "gmail_send", "contacts")
+SCOPES["gmail_bundle"] = " ".join(SCOPES[name] for name in GMAIL_SERVICES)
 
 
 @router.get("/drive/status")
@@ -172,21 +174,21 @@ async def callback(
             )
         tokens = response.json()
         granted = tokens.get("scope", "")
-        if SCOPES[purpose] not in granted.split():
+        if not set(SCOPES[purpose].split()).issubset(granted.split()):
             raise HTTPException(
-                403, "The required Google file/mail permission was not granted"
+                403, "The required Google permissions were not all granted; connect again and review the requested access"
             )
         if purpose == "drive" and "gmail." in granted:
             raise HTTPException(
                 403,
                 "Drive Picker requires a separate Drive-only grant; reconnect with only Drive permissions",
             )
-        existing = credential(db, user_id, purpose)
+        purposes = GMAIL_SERVICES if purpose == "gmail_bundle" else (purpose,)
+        existing_rows = {name: credential(db, user_id, name) for name in purposes}
         refresh = tokens.get("refresh_token")
-        if not refresh and not existing:
+        if not tokens.get("access_token"):
             raise HTTPException(
-                409,
-                "Google returned no refresh token; reconnect and approve offline access",
+                502, "Google returned no access token; connect again"
             )
         info = await client.get(
             "https://www.googleapis.com/oauth2/v3/userinfo",
@@ -196,30 +198,42 @@ async def callback(
             raise HTTPException(
                 502, "Google account identity could not be verified. Connect again"
             )
-    model = (
-        DriveCredential
-        if purpose == "drive"
-        else GoogleCredential
-        if purpose == "gmail"
-        else ServiceCredential
-    )
-    if existing is None:
-        existing = model(user_id=user_id, encrypted_refresh_token=encrypt(refresh))
-        if purpose not in {"drive", "gmail"}:
-            existing.service = purpose
-        db.add(existing)
-    if refresh:
-        existing.encrypted_refresh_token = encrypt(refresh)
-    existing.encrypted_access_token = encrypt(tokens["access_token"])
-    existing.access_token_expires_at = datetime.now(timezone.utc) + timedelta(
+    email = info.json()["email"]
+    if not refresh:
+        # A refresh token from a different account or a narrower grant must not
+        # silently back a newly connected feature. Validate the entire bundle
+        # before modifying any credential.
+        for name, existing in existing_rows.items():
+            if (
+                existing is None
+                or not existing.encrypted_refresh_token
+                or (existing.google_email or "").casefold() != email.casefold()
+                or not set(SCOPES[name].split()).issubset(existing.scopes.split())
+            ):
+                raise HTTPException(
+                    409, "Google returned no reusable refresh token; reconnect and approve offline access for this account"
+                )
+    expires_at = datetime.now(timezone.utc) + timedelta(
         seconds=tokens.get("expires_in", 3600)
     )
-    existing.scopes = granted
-    existing.google_email = (
-        info.json().get("email") if info.status_code == 200 else None
-    )
+    for name, existing in existing_rows.items():
+        if existing is None:
+            model = DriveCredential if name == "drive" else GoogleCredential if name == "gmail" else ServiceCredential
+            existing = model(user_id=user_id)
+            if name not in {"drive", "gmail"}:
+                existing.service = name
+            db.add(existing)
+        if refresh:
+            existing.encrypted_refresh_token = encrypt(refresh)
+        existing.encrypted_access_token = encrypt(tokens["access_token"])
+        existing.access_token_expires_at = expires_at
+        existing.scopes = granted
+        if name == "gmail" and existing.google_email != email:
+            existing.last_synced_at = None
+        existing.google_email = email
     db.commit()
-    return RedirectResponse(frontend + destination + "?google=connected")
+    suffix = "#google-gmail" if purpose == "gmail_bundle" else ""
+    return RedirectResponse(frontend + destination + "?google=connected" + suffix)
 
 
 @router.delete("/drive/disconnect")
