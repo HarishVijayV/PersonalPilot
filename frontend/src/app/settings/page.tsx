@@ -71,6 +71,8 @@ export default function SettingsPage() {
     [open, setOpen] = useState(""),
     [permission, setPermission] = useState(""),
     [advanced, setAdvanced] = useState(false);
+  const [canManage, setCanManage] = useState(false),
+    [setupSection, setSetupSection] = useState<"github" | undefined>();
   const [busy, setBusy] = useState(false),
     [message, setMessage] = useState("");
   const [repos, setRepos] = useState<{ name: string; private: boolean }[]>([]),
@@ -83,12 +85,14 @@ export default function SettingsPage() {
       request<{
         configurations: ModelConfig[];
         selected_config_id: string | null;
+        can_manage: boolean;
       }>("/settings/llm"),
     ]);
     setServices(result[0]);
     setEnabled(result[0].github?.repositories || []);
     setConfigs(result[1].configurations);
     setSelected(result[1].selected_config_id || "");
+    setCanManage(result[1].can_manage);
   }, []);
   useEffect(() => {
     const openHash = () => {
@@ -302,7 +306,7 @@ export default function SettingsPage() {
                   ? `Signed in as ${services.github.account}. Enable up to 20 repositories for the assistant.`
                   : "Authorize your GitHub account, then enable repositories. OAuth repo permission can include private repositories; the assistant is restricted to your selection."}
               </p>
-              {!services.github?.connected ? (
+              {!services.github?.connected && services.github?.configured !== false ? (
                 <button
                   disabled={busy || !services.github?.configured}
                   className={button + " mt-4"}
@@ -310,7 +314,7 @@ export default function SettingsPage() {
                 >
                   Connect GitHub
                 </button>
-              ) : (
+              ) : services.github?.connected ? (
                 <>
                   <div className="mt-4 grid max-h-72 gap-2 overflow-y-auto sm:grid-cols-2">
                     {repos.map((repo) => (
@@ -388,12 +392,13 @@ export default function SettingsPage() {
                     </button>
                   </div>
                 </>
-              )}
-              {!services.github?.configured && (
-                <p className="mt-3 text-xs">
-                  The owner needs to add a GitHub OAuth app in Advanced
-                  settings.
-                </p>
+              ) : null}
+              {services.github?.configured === false && (
+                <div role="status" className="mt-4 rounded-xl border border-amber-500/25 bg-amber-500/5 p-4 text-xs leading-6">
+                  <p className="font-medium">Not connected (app setup needed)</p>
+                  <p className="mt-1 text-[var(--text-secondary)]">GitHub sign-in hasn’t been configured for PersonalPilot yet. The app owner must add GitHub OAuth credentials once. Then each user can connect their own account and choose repositories.</p>
+                  {canManage && <button type="button" className={secondary + " mt-3"} onClick={() => { setSetupSection("github"); setAdvanced(true); }}>Set up GitHub sign-in</button>}
+                </div>
               )}
             </>
           ) : (
@@ -518,11 +523,11 @@ export default function SettingsPage() {
       >
         {advanced
           ? "Hide advanced settings"
-          : "Advanced: provider keys, workspace access & MCP"}
+          : "Advanced settings"}
       </button>
       {advanced && (
         <div className="mt-5">
-          <AdvancedSettings />
+          <AdvancedSettings focusSection={setupSection} />
         </div>
       )}
     </AppShell>

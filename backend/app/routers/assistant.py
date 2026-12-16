@@ -65,17 +65,37 @@ def workspace_tools(
     db: Session = Depends(get_db),
 ):
     agent = "resume_tailor" if workspace == "resume" else "assistant"
-    services = {tool["name"]: service for service, tool in READ_TOOLS + WRITE_TOOLS}
+    protected = workspace == "privacy"
+    enabled = {
+        tool["name"] for tool in planner_functions(db, claims["sub"], agent, protected)
+    }
+    catalogue = [
+        ("workspace", tool)
+        for tool in TOOL_SCHEMAS
+        if tool["name"] in AGENTS[agent]["tools"]
+        and not (protected and tool["name"] == "read_memory")
+    ]
+    if workspace != "resume":
+        catalogue += WRITE_TOOLS if protected else READ_TOOLS + WRITE_TOOLS
+    connection_urls = {
+        "drive": "/settings#google-drive",
+        "contacts": "/settings#google-contacts",
+        "calendar": "/settings#google-calendar",
+        "gmail_send": "/settings#google-gmail-send",
+        "github": "/settings#google-github",
+    }
     return {
         "workspace": workspace,
         "tools": [
             {
                 "name": tool["name"],
                 "description": tool["description"],
-                "service": services.get(tool["name"], "workspace"),
+                "service": service,
                 "requires_approval": tool["name"].startswith("propose_"),
+                "available": tool["name"] in enabled,
+                "connect_url": connection_urls.get(service),
             }
-            for tool in planner_functions(db, claims["sub"], agent, workspace == "privacy")
+            for service, tool in catalogue
         ],
     }
 

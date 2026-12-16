@@ -1,11 +1,13 @@
 "use client";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
+import ServiceLogo from "./ServiceLogo";
+import Icon from "./Icon";
 import { request } from "@/lib/api";
 import { getSessionSnapshot, getServerSessionSnapshot, subscribeSession } from "@/lib/session";
 
 type Workspace = "assistant" | "resume" | "privacy";
-interface Tool { name: string; description: string; service: string; requires_approval: boolean }
+interface Tool { name: string; description: string; service: string; requires_approval: boolean; available?: boolean; connect_url?: string | null }
 interface Catalogue { workspace: Workspace; tools: Tool[] }
 interface Hint { title: string; detail: string; example: string; privateExample?: string }
 interface Props { workspace: Workspace; onUseExample: (text: string) => void; disabled?: boolean }
@@ -36,7 +38,15 @@ const hints: Record<string, Hint> = {
   propose_github_edit: { title: "Propose a code edit", detail: "Review a diff before creating a branch and draft pull request.", example: "Read a README in an enabled repository and propose a clearer introduction as a draft pull request.", privateExample: "Using reviewed repository content I provide, propose a README edit for approval as a draft pull request." },
   propose_github_rename: { title: "Rename a repository", detail: "Requires repository admin rights and your approval.", example: "Prepare a repository rename after I supply its current and new name. Show it for approval." },
 };
-const services: Record<string, string> = { workspace: "Workspace", drive: "Google Drive · Docs · Sheets", contacts: "Google Contacts", calendar: "Google Calendar", gmail_send: "Gmail", github: "GitHub" };
+const services: Record<string, string> = { workspace: "PersonalPilot", drive: "Google Drive", docs: "Google Docs", sheets: "Google Sheets", contacts: "Google Contacts", calendar: "Google Calendar", gmail: "Gmail", github: "GitHub" };
+function displayService(tool: Tool) {
+  if (["google_read_document", "propose_docs_edit"].includes(tool.name)) return "docs";
+  if (["google_sheet_info", "google_read_sheet", "propose_sheets_edit"].includes(tool.name)) return "sheets";
+  return tool.service === "gmail_send" ? "gmail" : tool.service;
+}
+function connectionUrl(tool: Tool) {
+  return displayService(tool) === "sheets" ? "/settings#google-sheets" : tool.connect_url || "/settings";
+}
 
 function ToolMenu({ workspace, onUseExample, disabled }: Props) {
   const [data, setData] = useState<Catalogue | null>(null), [loading, setLoading] = useState(false), [error, setError] = useState("");
@@ -63,32 +73,41 @@ function ToolMenu({ workspace, onUseExample, disabled }: Props) {
     } finally { if (!controller.signal.aborted) setLoading(false); }
   }
   const groups = new Map<string, Tool[]>();
-  for (const tool of data?.tools || []) groups.set(tool.service, [...(groups.get(tool.service) || []), tool]);
+  for (const tool of data?.tools || []) {
+    const service = displayService(tool);
+    groups.set(service, [...(groups.get(service) || []), tool]);
+  }
+  const availableCount = data?.tools.filter((tool) => tool.available !== false).length || 0;
   return (
     <details ref={menu} className="relative shrink-0" onToggle={(event) => { if (event.currentTarget.open) void load(); }}>
       <summary aria-label="Available tools" title="See what you can ask in this workspace" className="flex cursor-pointer list-none items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[11px] text-[var(--text-secondary)] hover:bg-[var(--surface-sunken)]">
-        Tools {data && <span className="text-[var(--text-muted)]">{data.tools.length}</span>} <span aria-hidden>⌄</span>
+        Tools {data && <span className="text-[var(--text-muted)]">{availableCount}/{data.tools.length}</span>} <span aria-hidden>⌄</span>
       </summary>
       <div className="absolute right-0 top-full z-40 mt-2 flex max-h-[min(70dvh,520px)] w-[23rem] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] shadow-xl">
         <div className="flex shrink-0 items-start justify-between gap-3 px-4 pb-2 pt-4">
-          <div><h2 className="text-sm font-semibold">Available tools</h2><p className="mt-1 text-[11px] leading-5 text-[var(--text-muted)]">Choose an example to fill your message. Nothing is sent.</p></div>
+          <div><h2 className="text-sm font-semibold">Tools in this chat</h2><p className="mt-1 text-[11px] leading-5 text-[var(--text-muted)]">{data ? `${availableCount} of ${data.tools.length} available. ` : ""}Connect a service to enable its tools. Choose an available tool to fill an example.</p></div>
           <button type="button" disabled={loading} onClick={() => void load()} aria-label="Refresh available tools" className="rounded-lg px-2 py-1 text-sm text-[var(--accent)] disabled:opacity-40">↻</button>
         </div>
         <div className="min-h-0 overflow-y-auto px-2 pb-2">
-          {loading ? <p role="status" className="p-3 text-xs text-[var(--text-muted)]">Checking this workspace’s tools…</p> : error ? <p role="alert" className="p-3 text-xs text-amber-600 dark:text-amber-400">{error}</p> : [...groups].map(([service, tools]) => (
-            <section key={service} aria-label={services[service] || service}>
-              <h3 className="px-2 pb-1 pt-3 text-[10px] font-medium uppercase tracking-wide text-[var(--text-muted)]">{services[service] || service}</h3>
+          {loading ? <p role="status" className="p-3 text-xs text-[var(--text-muted)]">Checking this workspace’s tools…</p> : error ? <p role="alert" className="p-3 text-xs text-amber-600 dark:text-amber-400">{error}</p> : [...groups].map(([service, tools]) => {
+            const connected = tools.some((tool) => tool.available !== false);
+            return <section key={service} aria-label={services[service] || service} className="border-b border-[var(--border-subtle)] pb-1 last:border-0">
+              <div className="flex items-center gap-2 px-2 pb-1 pt-3">
+                {service === "workspace" ? <span className="text-[var(--accent)]"><Icon name="grid" size={20} /></span> : <ServiceLogo service={service} size={20} />}
+                <h3 className="min-w-0 flex-1 text-xs font-medium">{services[service] || service}<span className={`ml-1 text-[10px] font-normal ${connected ? "text-[var(--accent)]" : "text-[var(--text-muted)]"}`}>({service === "workspace" ? "Available" : connected ? "Connected · available" : "Not connected"})</span></h3>
+                {!connected && <Link href={connectionUrl(tools[0])} className="shrink-0 rounded-md px-1.5 py-1 text-[11px] font-medium text-[var(--accent)] hover:bg-[var(--surface-sunken)]" onClick={() => { if (menu.current) menu.current.open = false; }}>Connect</Link>}
+              </div>
               {tools.map((tool) => {
                 const hint = hints[tool.name];
-                return <button type="button" key={tool.name} disabled={disabled || !hint} title={hint ? "Use an example in your message" : tool.description}
+                return <button type="button" key={tool.name} disabled={disabled || !hint || tool.available === false} title={tool.available === false ? `Connect ${services[service] || service} to use this tool` : hint ? "Use an example in your message" : tool.description}
                   onClick={() => { if (!hint) return; if (menu.current) menu.current.open = false; onUseExample(workspace === "privacy" && hint.privateExample ? hint.privateExample : hint.example); }}
                   className="block w-full rounded-xl px-2 py-2.5 text-left hover:bg-[var(--surface-sunken)] disabled:cursor-default disabled:opacity-60">
                   <span className="flex items-center justify-between gap-2 text-xs font-medium"><span>{hint?.title || tool.name.replace(/_/g, " ")}</span>{tool.requires_approval && <span className="shrink-0 rounded-full bg-amber-500/10 px-1.5 py-0.5 text-[9px] font-normal text-amber-700 dark:text-amber-300">Approval</span>}</span>
                   <span className="mt-1 block text-[11px] leading-5 text-[var(--text-secondary)]">{hint?.detail || tool.description}</span>
                 </button>;
               })}
-            </section>
-          ))}
+            </section>;
+          })}
         </div>
         <div className="shrink-0 border-t border-[var(--border-subtle)] px-4 py-3 text-[10px] leading-5 text-[var(--text-muted)]">
           {workspace === "privacy" ? "Use reviewed collections for private context. Live external reads and saved memory stay in Assistant." : workspace === "resume" ? "Start with an active resume. Ask for feedback or a tailored draft; new drafts stay inactive until you activate them." : "Connected-service permissions apply. Sending or changing external data always needs your approval."}

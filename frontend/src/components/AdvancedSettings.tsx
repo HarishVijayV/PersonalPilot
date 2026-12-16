@@ -34,7 +34,7 @@ interface KeyRow {
   label: string;
   created_at: string;
 }
-export default function AdvancedSettings() {
+export default function AdvancedSettings({ focusSection }: { focusSection?: "github" } = {}) {
   const [owner, setOwner] = useState<boolean | null>(null),
     [configs, setConfigs] = useState<ModelConfig[]>([]),
     [provider, setProvider] = useState("fireworks"),
@@ -75,6 +75,11 @@ export default function AdvancedSettings() {
       })
       .catch((e) => setMessage(e.message));
   }, [load]);
+  useEffect(() => {
+    if (focusSection === "github" && owner) {
+      document.getElementById("github-oauth-setup")?.scrollIntoView({ block: "start" });
+    }
+  }, [focusSection, owner]);
   async function action(work: () => Promise<unknown>, success: string) {
     setBusy(true);
     setMessage("");
@@ -379,10 +384,9 @@ export default function AdvancedSettings() {
                 </button>
               </div>
             </Panel>
-            <Panel title="GitHub OAuth application">
+            <div id="github-oauth-setup" className="scroll-mt-24"><Panel title="GitHub sign-in setup">
               <p className="mb-3 text-xs leading-6 text-[var(--text-secondary)]">
-                Create a GitHub OAuth App for per-user repository access. This
-                is separate from Vercel’s deployment integration.
+                Owner setup, once for this app. Add the credentials of a GitHub OAuth App below. Users can then sign in to GitHub from its integration card and choose repositories. This is separate from Vercel deployments and PersonalPilot’s optional MCP access keys.
               </p>
               <label className="block text-sm">
                 Client ID
@@ -430,7 +434,7 @@ export default function AdvancedSettings() {
               >
                 Save GitHub settings
               </button>
-            </Panel>
+            </Panel></div>
             <Panel title="Masking model & laptop fallback">
               <div className="space-y-3">
                 <p className="text-sm">
@@ -496,11 +500,9 @@ export default function AdvancedSettings() {
             </Panel>
           </>
         )}
-        <Panel title="Your read-only MCP connection">
+        <Panel title="Use PersonalPilot from another AI app">
           <p className="mb-3 text-sm">
-            Connect a compatible MCP client to this app’s reviewed document
-            search and public job search. Each key is limited to your account.
-            This is separate from Google’s OAuth connection.
+            Optional: connect a compatible MCP client to your reviewed document search and public job search in PersonalPilot. You do not need this to connect Google or GitHub. Each read-only key is limited to your account.
           </p>
           <p className="mb-3 break-all text-xs">
             Streamable HTTP URL: <code>{origin}/api/mcp</code>
@@ -517,12 +519,12 @@ export default function AdvancedSettings() {
               }, "MCP key created. Copy it before leaving this page.")
             }
           >
-            Create MCP key
+            Create PersonalPilot access key
           </button>
           {newToken && (
             <div className="mt-3">
               <label className="text-xs">
-                Bearer token (shown once)
+                PersonalPilot access token (shown once)
                 <input
                   readOnly
                   type="password"
@@ -565,6 +567,7 @@ export default function AdvancedSettings() {
               </div>
             ))}
           </div>
+          <details className="mt-3 text-xs text-[var(--text-muted)]"><summary className="cursor-pointer">MCP client authentication</summary><p className="mt-2 leading-6">In your external MCP client, send this token as <code>Authorization: Bearer &lt;token&gt;</code>. It is a PersonalPilot key, not a GitHub token.</p></details>
         </Panel>
       </div>
       {busy && <Notice>Working… connection tests can take a minute.</Notice>}
