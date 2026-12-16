@@ -57,10 +57,10 @@ const flows = [
       ["Collection upload", "PDF, DOCX, text or supported images"],
       ["Parse / RapidOCR", "3.10.1 · PP-OCRv4 English; review text"],
       ["Chunk + embed", "900 chars / 140 overlap; BGE 384-D"],
-      ["SQL retrieval", "Owned scope; vector + keyword ranking"],
+      ["Automatic scoped search", "Attached collection → Python retrieval before reasoning"],
       ["Cited answer", "Standard originals or Lab-reviewed excerpts"],
     ],
-    notes: ["OCR and BGE ONNX inference run inside FastAPI. User text is not sent to Hugging Face inference; public model artifacts are packaged with the backend.", "Our own chats call Python search directly. External MCP clients can call our two read-only tools at /api/mcp/ with a revocable personal key. Large-corpus vector indexing is outside this bounded personal deployment."],
+    notes: ["OCR and BGE ONNX inference run inside FastAPI. User text is not sent to Hugging Face inference; public model artifacts are packaged with the backend.", "Selecting /collection automatically retrieves its evidence before the first model call in both Single and Agentic flow. Lab still requires reviewed, masked excerpts; empty results do not widen the scope. Our own chats call Python search directly. External MCP clients can call our two read-only tools at /api/mcp/ with a revocable personal key. Large-corpus vector indexing is outside this bounded personal deployment."],
     code: "routers/documents.py → core/resume_parser.py / services/ocr.py → services/rag.py → services/tools.py",
   },
   {

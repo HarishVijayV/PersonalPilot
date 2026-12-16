@@ -385,6 +385,16 @@ async def ask(
             else "Standard mode: context is supplied in its original form with the user's permission."
         )
     )
+    if scope is not None:
+        instructions += (
+            " The user explicitly attached documents or collections. A scoped search_documents result "
+            "is supplied before you answer. Use that evidence to answer the question and cite its exact "
+            "[D:document_id:chunk] references, even if the question sounds general. "
+            "If the supplied evidence does not answer the question, say you could not find the answer "
+            "in the selected documents; do not substitute an uncited general-knowledge answer. "
+            "You may refine the search within the same scope. Never broaden to unattached documents. "
+            "In protected mode, only reviewed evidence is available; explain that missing files may need review/indexing."
+        )
     messages = [
         {"role": "system", "content": instructions},
     ]
@@ -466,7 +476,10 @@ async def ask(
                 )
             return result
 
-        plan = await run_planner(messages, functions, generate, execute, coordinated=flow_mode == "specialists")
+        plan = await run_planner(
+            messages, functions, generate, execute, coordinated=flow_mode == "specialists",
+            initial_tool=("search_documents", {"query": question}) if scope is not None else None,
+        )
         final, stopped = plan.answer, plan.stopped
         try:
             restored = registry.restore(final) if payload.mask_pii else final

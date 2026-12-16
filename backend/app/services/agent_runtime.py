@@ -72,7 +72,7 @@ class PlannerResult:
     delegations: list = field(default_factory=list)
 
 
-async def run_planner(messages, functions, generate, execute, *, coordinated=False):
+async def run_planner(messages, functions, generate, execute, *, coordinated=False, initial_tool=None):
     """generate/execute retain the router's identity, privacy and approval checks.
 
     Specialists share the selected provider/model and request counters. They cannot
@@ -175,5 +175,26 @@ async def run_planner(messages, functions, generate, execute, *, coordinated=Fal
         state.stopped = True
         return BUDGET_MESSAGE, used
 
+    if initial_tool is not None:
+        # Explicit attachments require retrieval even when the model would answer directly.
+        name, arguments = initial_tool
+        schema = next((tool for tool in coordinator_tools if tool["name"] == name), None)
+        if schema is None:
+            raise HTTPException(403, "Required tool is outside the assigned scope")
+        try:
+            validate(arguments, schema["parameters"])
+        except ValidationError:
+            raise HTTPException(422, "Required tool arguments were invalid") from None
+        state.tool_calls += 1
+        result = await execute(name, arguments, "retrieval")
+        call_id = "selected-document-search"
+        root_messages.extend([
+            {"role": "assistant", "content": None, "tool_calls": [{
+                "id": call_id, "type": "function", "function": {
+                    "name": name, "arguments": json.dumps(arguments, ensure_ascii=False),
+                },
+            }]},
+            {"role": "tool", "tool_call_id": call_id, "content": json.dumps(result, ensure_ascii=False)},
+        ])
     state.answer, _ = await loop(root_messages, coordinator_tools, "coordinator" if coordinated else "planner", 5)
     return state

@@ -81,7 +81,7 @@ Updated: 17 December 2026. These answers describe the implemented source, not gu
 ## RAG, NLP and data
 
 25. **What is your RAG pipeline?**
-    Parse/OCR → store text → chunk with offsets → local embeddings → scope-filtered hybrid retrieval → original or approved masked excerpts → reasoning answer with citations. Retrieval can be chosen as a tool during the bounded planner loop.
+    Parse/OCR → store text → chunk with offsets → local embeddings → scope-filtered hybrid retrieval → original or approved masked excerpts → reasoning answer with citations. When a collection/document is attached, Python automatically retrieves it before reasoning, even for a general question. The first result counts toward the shared tool budget; it needs no extra LLM turn. Further search remains optional within the same scope. Lab sends only reviewed aliases, with the private map saved before reasoning.
 
 26. **How do you chunk documents, and why overlap?**
     About 900 characters with 140 overlap, preferring word boundaries. Overlap reduces lost context around boundaries. Original start/end offsets support correct masking of spans that cross chunk edges. These are engineering defaults, not proven optimal for every dataset.
@@ -96,7 +96,7 @@ Updated: 17 December 2026. These answers describe the implemented source, not gu
     Vector mode scores 85% cosine similarity plus 15% query-token overlap, accepts scores above 0.18 and returns a bounded top set. API keyword-only mode avoids embedding use when explicitly selected. A score is not a calibrated correctness probability.
 
 30. **How do collections prevent accidental scope widening?**
-    Python verifies owned collection/document IDs and resolves membership. Selecting an empty collection produces an explicit empty scope, not all files. Changing scope starts a new conversation. Without selection, the existing API can search all owned ready documents.
+    Python verifies owned collection/document IDs and resolves membership. An attachment requires a first scoped search; selecting an empty collection produces an explicit empty scope, not all files. The reasoning policy requires citations or a clear missing-evidence response. Changing scope starts a new conversation. Without selection, the existing API can search all owned ready documents.
 
 31. **Why store vectors in SQL JSON rather than a vector database?**
     The personal corpus is bounded to 30 files/3,000 chunks per user, so simple SQL storage plus Python ranking keeps deployment small and portable. Resume history also has a 30-version cap, but originals still use SQL bytes. At larger scale I would measure latency and consider pgvector/indexed search, not claim the current scan scales indefinitely.
