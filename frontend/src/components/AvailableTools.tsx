@@ -4,6 +4,7 @@ import Link from "next/link";
 import ServiceLogo from "./ServiceLogo";
 import Icon from "./Icon";
 import { request } from "@/lib/api";
+import { loadCatalogue } from "@/lib/browserCatalogues";
 import { getSessionSnapshot, getServerSessionSnapshot, subscribeSession } from "@/lib/session";
 
 type Workspace = "assistant" | "resume" | "privacy";
@@ -87,14 +88,14 @@ function ToolMenu({ workspace, onUseExample, disabled }: Props) {
     document.addEventListener("keydown", escape);
     return () => { pending.current?.abort(); document.removeEventListener("pointerdown", outside); document.removeEventListener("keydown", escape); };
   }, []);
-  async function load() {
+  async function load(force = false) {
     pending.current?.abort();
     const controller = new AbortController();
     pending.current = controller;
     setLoading(true); setError("");
     try {
-      const result = await request<Catalogue>(`/agents/tools?workspace=${workspace}`, { signal: controller.signal });
-      if (!controller.signal.aborted) setData(result);
+      const result = await loadCatalogue<Catalogue>(`tools:${workspace}`, () => request<Catalogue>(`/agents/tools?workspace=${workspace}`), force);
+      if (!controller.signal.aborted) setData(result.value);
     } catch (err) {
       if (!controller.signal.aborted) setError((err as Error).message);
     } finally { if (!controller.signal.aborted) setLoading(false); }
@@ -113,7 +114,7 @@ function ToolMenu({ workspace, onUseExample, disabled }: Props) {
       <div className="absolute right-0 top-full z-40 mt-2 flex max-h-[min(70dvh,520px)] w-[23rem] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] shadow-xl">
         <div className="flex shrink-0 items-start justify-between gap-3 px-4 pb-2 pt-4">
           <div><h2 className="text-sm font-semibold">Tools in this chat</h2><p className="mt-1 text-[11px] leading-5 text-[var(--text-muted)]">{data ? `${availableCount} of ${data.tools.length} available. ` : ""}Connect a service to enable its tools. Choose an available tool to fill an example.</p></div>
-          <button type="button" disabled={loading} onClick={() => void load()} aria-label="Refresh available tools" className="rounded-lg px-2 py-1 text-sm text-[var(--accent)] disabled:opacity-40">↻</button>
+          <button type="button" disabled={loading} onClick={() => void load(true)} aria-label="Refresh available tools" className="rounded-lg px-2 py-1 text-sm text-[var(--accent)] disabled:opacity-40">↻</button>
         </div>
         <div className="min-h-0 overflow-y-auto px-2 pb-2">
           {loading ? <p role="status" className="p-3 text-xs text-[var(--text-muted)]">Checking this workspace’s tools…</p> : error ? <p role="alert" className="p-3 text-xs text-amber-600 dark:text-amber-400">{error}</p> : [...groups].map(([service, tools]) => {

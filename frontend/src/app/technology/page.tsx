@@ -113,7 +113,7 @@ const toolRoutes = [
 ];
 export default function TechnologyPage() {
   const [group, setGroup] = useState("all"),
-    [selected, setSelected] = useState(technologies[0]);
+    [selected, setSelected] = useState(technologies.find((item) => item.id === "next") || technologies[0]);
   const detail = useRef<HTMLElement>(null);
   function choose(item: Technology) {
     setSelected(item);

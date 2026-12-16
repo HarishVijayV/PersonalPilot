@@ -80,6 +80,7 @@ frontend/src/lib/api.ts          typed HTTP requests and silent refresh
 frontend/src/lib/session.ts      in-memory verified identity cache
 frontend/src/lib/useWorkspaceState.ts account/mode-scoped in-flight UI state
 frontend/src/lib/technology.ts   Technology Map content
+frontend/src/lib/catalogueCache.ts + browserCatalogues.ts  account-scoped 60-second metadata cache
 backend/main.py                 Vercel entry point
 backend/app/main.py             FastAPI instance, middleware and router registration
 backend/app/routers/             HTTP endpoints
@@ -115,7 +116,7 @@ The endpoint map in section 12 names the specific helpers used by UI actions. `d
 | `/notifications`, `/logs` | Notifications, action status, traces and feedback | `routers/notifications.py`, `assistant.py`, `connectors.py` |
 | `/analytics` | Compatibility route for analytics; main experience is Dashboard → More insights | Redirects to `/dashboard?insights=1#insights`; `DashboardInsights.tsx` |
 | `/privacy/example` | Enlarged synthetic flow or selected completed-run replay; live chats continue in account-scoped memory during this visit | `PrivacyJourney.tsx`; animation stays outside chat; no inference/tool calls |
-| `/technology` | Logo explorer, tool/workspace matrix, then Explore architecture → six expandable hosting/account/privacy/RAG/resume/activity flows | `lib/technology.ts`, `ArchitectureFlows.tsx`; static UI, no model calls or diagram dependency |
+| `/technology` | Logo explorer, tool/workspace matrix, then Explore architecture → seven expandable hosting/account/privacy/RAG/resume/activity/cache flows | `lib/technology.ts`, `ArchitectureFlows.tsx`; static UI, no model calls or diagram dependency |
 
 Files are uploaded inside a collection in the UI. Earlier unfiled files are preserved and can be assigned from their menu. The API still accepts an omitted collection for older clients; this is compatibility, not an ownership bypass. Collections may contain the same file. Removing a collection keeps files.
 
@@ -320,6 +321,12 @@ Caches: account/mode-scoped pending chat and masking state in browser memory (`W
 
 Default Job search displays cached postings ordered by fetch recency, not optional profile preferences. Refresh pulls public Arbeitnow and Remotive feeds without a job API key and reuses the hourly cache. It is not LinkedIn scraping or an automatic scheduler. Inbox sync reads at most 50 matching messages from 30 days, applies deterministic stage rules and requires user review before tracker updates; it does not run the LLM over the entire mailbox.
 
+### Browser catalogue caching and navigation
+
+Model names and Tools-menu metadata use a **60-second in-memory cache**, keyed by signed-in account plus provider or chat workspace. Concurrent views share a request. Refresh available models and the Tools refresh icon force a new fetch. Logout/account switches, connection changes and model/setup updates clear the cache; old in-flight responses cannot repopulate the new scope. This stores no provider tokens, private document bodies or tool results and adds no paid cache service. Server permission/ownership checks still run for actual actions.
+
+Clicking the sidebar Integrations link or account-menu Connections now calls `AppShell.onNavigate()` → Settings `showOverview()` before returning to `/settings`. It clears the selected card and refreshes saved connection status. The page also listens for browser `popstate` and `hashchange`, so Back/Forward and old Docs/Sheets links restore the correct view. The old bug came from clearing a URL hash through Next navigation without resetting the component's open-card state.
+
 ## 11. Security controls and trust boundaries
 
 ### Trust boundaries
@@ -405,7 +412,7 @@ All backend paths below start with `/api`.
 | Saved full Lab demos | `GET /privacy/replays`, `GET/DELETE /privacy/replays/{id}` | `routers/lab.py`, `services/privacy_replays.py`; user-scoped `PrivacyReplay`; created server-side only from a reviewed completed ask with the explicit save flag |
 | Mask input | `POST /privacy/preview`, `POST /privacy/review` | `routers/lab.py` → `services/masking.py` → Qwen → alignment + narrow missed-name guard → encrypted `MaskingPreview`; correction repeats checks |
 | Masker source/check | `GET /privacy/sources`; `POST /privacy/preview` with `source: auto/modal/laptop` | `MaskerSourceControl` → `routers/lab.py` → `services/masking.py`; authenticated health check, separate cloud/local SQL quotas |
-| Technology map / expand flows | `/technology` page | `lib/technology.ts`, `ArchitectureFlows.tsx`; six expandable diagrams below the matrix, no inference/API requests from those controls |
+| Technology map / expand flows | `/technology` page | `lib/technology.ts`, `ArchitectureFlows.tsx`; seven expandable diagrams below the matrix, no inference/API requests from those controls |
 | Resume upload/save/list | `POST /resume/upload`, `POST /resume/save`, `GET /resume/versions` | `parse_upload()` / `latex_to_text()` → bounded owned `ResumeVersion`; manual save activates and mirrors `UserProfile` |
 | Review/activate/delete version | `GET /resume/versions/{id}`, `POST /resume/versions/{id}/activate`, `DELETE /resume/versions/{id}` | Owner filters; opening is read-only; activation is explicit; active/last version protected from deletion |
 | Resume preview/export | `GET /resume/download?fmt=pdf|tex|txt&version_id=...` | Original PDF bytes or ReportLab text-layout PDF; raw source export, no server TeX execution |
@@ -699,18 +706,18 @@ These are controlled checks, not an accuracy benchmark or a guarantee that a pro
 
 | Feature / boundary | Latest evidence and remaining limit |
 |---|---|
-| Automated checks | **132 maintained backend tests passed**, including auth/refresh, ownership, collections, tools, proposal claims, aliases, replays, OCR and model routing. New tests cover each official Google API host, safe API-disabled errors and Resume's separate output budget. Frontend lint/types/build passed. |
+| Automated checks | **132 maintained backend tests passed**, including auth/refresh, ownership, collections, tools, proposal claims, aliases, replays, OCR and model routing. New tests cover each official Google API host, safe API-disabled errors and Resume's separate output budget. Thirteen browser session/workspace/catalogue cache tests and frontend lint/types/build passed. The Integrations same-path navigation bug was reproduced in the browser before its state-reset fix. |
 | Protected email: real useful action | A real local Qwen proposal masked the test name/address. Assertions checked all three reasoning calls contained neither original value. The LLM requested an alias-based email proposal; Python restored the approved recipient/body, the normal approval function sent exactly one self-email, and Gmail readback contained the restored name. The encrypted 30-day Lab replay was saved. The replay records the proposal; the later delivery result remains in the action record. |
 | Approval safeguards | Safeguards were never disabled. The maintenance test invoked the existing approval path only for the explicitly authorized test actions. Repeating approval of the completed email returned 409 before a second send. No outside recipient or calendar guest was used. |
 | GitHub: real provider | Identity, enabled-repo listing, hosted-MCP README reading/code search and build-status adapters worked. MCP created a temporary branch, commit and draft PR. Branch readback matched the proposed text and default-branch SHA stayed unchanged. The test PR was closed without merge and its branch deleted. Existing repo names and repository selections stayed unchanged. Rename execution was not attempted because there was no disposable repo with deletion permission; automated tests cover it. |
 | Ordinary Assistant | Inkling 2 Mini read an enabled repository's README and produced the requested three-line explanation. This verifies that narrow task, not arbitrary whole-repository coding. |
 | OCR / embeddings / RAG | A synthetic PNG produced real RapidOCR text, was reviewed/indexed with BGE and retrieved inside its collection. The backend saved a correct cited 45-day answer. One diagnostic HTTP response timed out; history recovered the completed answer. A fresh-session HTTP recheck then returned the correct cited answer in 17.31 seconds; the initial delivery failure was not reproduced. Do not silently repeat costly requests before checking history. |
-| Resume | Hosted PDF extraction/original-PDF export, real `get_resume` use, complete inactive LaTeX draft, source download and explicit activation worked on a disposable account. With the new 6,000-token budget, both Inkling 2 Mini and DeepSeek V4.1 Flash completed a 4,242-character fictional resume with all 45 task identifiers: 7.12 s / 13.66 s respectively, without fallback. These are single samples. Exact edited-source TeX PDF rendering is still unavailable. |
+| Resume | Hosted PDF extraction/original-PDF export, real `get_resume` use, complete inactive LaTeX draft, source download and explicit activation worked on a disposable account. With the new 6,000-token budget, both Inkling 2 Mini and DeepSeek V4.1 Flash completed a 4,242-character fictional resume with all 45 task identifiers: 7.12 s / 13.66 s respectively, without fallback. These are single samples from the server-side route harness with real SQL/provider calls; browser HTTP upload/editor/activation were checked separately. Exact edited-source TeX PDF rendering is still unavailable. |
 | Google API activation: blocked | Saved grants existed, but Drive, Docs, Sheets, People and Calendar APIs were disabled in the registered Google Cloud project. Contacts also had a wrong URL prefix; that code issue is fixed. Live document/spreadsheet/event writes and Picker interaction remain unverified until the owner enables those APIs. Reconnection alone does not enable an API. Gmail read/send were verified separately. |
 | Privacy accuracy and retention | Source alignment, alias ownership, coverage review, encrypted maps, expiry and read-only archives are tested. Detection can still miss names; no perfect anonymization is claimed. Old replay execution is rejected even when its 30-day archive remains readable. |
 | Masker / quotas / data | The protected email check used the registered local model, not Modal inference. It still spent reasoning-provider tokens. Read-only SQL measured approximately 17.24 MB for this database during these checks; this is a snapshot, not reserved free capacity. Personal daily app budgets still apply. |
 
-The disposable test account and its documents/resume data are removed after visual verification. The successful protected replay and requested ordinary GitHub explanation remain in the connected user's history. One self-addressed test email and a closed test PR are intentional provider audit records. No real application status, existing document, default-branch file or repository name was overwritten. PersonalPilot remains web-only; the separately preserved Electron application is outside this runtime.
+The disposable document/resume test account was removed after visual verification. The published merged card showed all three logos and exactly one Connect control. The successful protected replay and requested ordinary GitHub explanation remain in the connected user's history. One self-addressed test email and a closed test PR are intentional provider audit records. No real application status, existing document, default-branch file or repository name was overwritten. PersonalPilot remains web-only; the separately preserved Electron application is outside this runtime.
 
 ### How to run the checks
 
@@ -721,7 +728,7 @@ python -m pytest backend/tests model-deployment-check/test_masking_runtime.py -q
 python -m ruff check backend/app backend/tests --select E9,F63,F7,F82
 ```
 
-From `frontend/`, run `npm ci`, `npm run lint`, `npm run typecheck`, `npm run test:session`, `npm run test:workspace`, then `npm run build`. Use `scripts/check_redesign.py` only when intending to make real synthetic provider calls; it consumes inference quota and cleans its own synthetic account. `scripts/smoke_web.py` is guarded for a disposable owner workspace and refuses an established owner. Do not reset a real user's data to make a test pass.
+From `frontend/`, run `npm ci`, `npm run lint`, `npm run typecheck`, `npm run test:session`, `npm run test:workspace`, `npm run test:catalogue`, then `npm run build`. Use `scripts/check_redesign.py` only when intending to make real synthetic provider calls; it consumes inference quota and cleans its own synthetic account. `scripts/smoke_web.py` is guarded for a disposable owner workspace and refuses an established owner. Do not reset a real user's data to make a test pass.
 
 ### How to improve the model responsibly
 

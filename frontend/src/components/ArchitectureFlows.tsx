@@ -16,13 +16,13 @@ const flows = [
   {
     title: "Google and GitHub authorization", label: "Accounts",
     steps: [
-      ["Owner registers app", "Provider client ID and server-only secret"],
+      ["Owner sets up app", "Register OAuth and enable required APIs"],
       ["User clicks Connect", "Authorize their own Google or GitHub account"],
       ["Provider callback", "Check state, code and granted permissions"],
       ["Encrypted SQL tokens", "Account-scoped access and refresh credentials"],
       ["Permitted tools", "Python checks grants and selected files/repos"],
     ],
-    notes: ["Google sign-in proves identity. Connect Gmail grants inbox, sending and contacts together. Drive/Docs/Sheets and Calendar keep separate consent flows with narrower access.", "Google uses our direct REST adapters. GitHub uses its hosted MCP plus selected REST operations. OAuth connection permits access; a later approval card authorizes each external write. App-session tokens and provider tokens are different."],
+    notes: ["Google sign-in proves identity. Gmail grants inbox, sending and contacts together. Drive, Docs & Sheets share one card and file grant; Calendar stays separate. Google APIs must be enabled in the registered project as well as authorized by the user.", "Our direct REST adapters use the official service hosts, including docs.googleapis.com, sheets.googleapis.com and people.googleapis.com. GitHub uses its hosted MCP plus selected REST operations. An external write still needs exact proposal approval."],
     code: "routers/google_login.py · routers/connectors.py · routers/drive.py → services/connectors.py / connector_tools.py",
   },
   {
@@ -42,7 +42,7 @@ const flows = [
     title: "Documents, OCR and cited retrieval", label: "RAG",
     steps: [
       ["Collection upload", "PDF, DOCX, text or supported images"],
-      ["Parse / RapidOCR", "Review and correct extracted text"],
+      ["Parse / RapidOCR", "3.10.1 · PP-OCRv4 English; review text"],
       ["Chunk + embed", "900 chars / 140 overlap; BGE 384-D"],
       ["SQL retrieval", "Owned scope; vector + keyword ranking"],
       ["Cited answer", "Standard originals or Lab-reviewed excerpts"],
@@ -54,12 +54,12 @@ const flows = [
     title: "Resume editing and version history", label: "Resume",
     steps: [
       ["Upload or edit", "PDF / text / LaTeX source"],
-      ["Focused assistant", "Active resume plus job/document evidence"],
+      ["Focused assistant", "Active resume; up to 6,000 output tokens"],
       ["Inactive AI draft", "Review text and source before activating"],
       ["Active version", "Earlier versions remain available"],
       ["Preview / download", "Original PDF, text-layout PDF, .tex or .txt"],
     ],
-    notes: ["Manual saves create an active version. AI proposals stay inactive. Opening an archive does not activate it; the assistant always uses the active resume.", "PDF → LaTeX is AI reconstruction, not recovery of the original source. Hosted preview does not run a full TeX compiler. Export .tex for exact compilation. A 30-version cap bounds storage; delete inactive versions to make room."],
+    notes: ["Manual saves create an active version. AI proposals stay inactive until review. Source editing, archived versions and exports use owned SQL records. Resume has a larger 6,000-token response ceiling; normal Assistant/Lab use 1,800.", "PDF → LaTeX is AI reconstruction, not recovery of original source. Original PDFs keep layout; edited source uses a ReportLab text-layout PDF, without full TeX compilation. Export .tex for a TeX editor. Keep up to 30 versions."],
     code: "app/resume/page.tsx → routers/resume.py / assistant.py → services/resume_editor.py → ResumeVersion + UserProfile",
   },
   {
@@ -72,6 +72,18 @@ const flows = [
     ],
     notes: ["Calendar reads also create app reminder notifications. The visible website checks the bell about every 60 seconds and on focus/open. Google Calendar can deliver its own configured reminders when the app is closed.", "No always-on scheduler, Kafka, Airflow or durable queue worker runs in this deployment. Job-feed refresh is on demand with an hourly SQL cache. These diagrams and their controls make no model calls."],
     code: "routers/inbox.py → Application / InboxCandidate / Notification · routers/connectors.py · NotificationBell.tsx",
+  },
+  {
+    title: "Browser caching and manual refresh", label: "Responsiveness",
+    steps: [
+      ["Open Models / Tools", "Catalogue metadata, not private content"],
+      ["Scope the cache", "Account + provider / chat workspace"],
+      ["Check freshness", "Reuse for 60 seconds; fetch on miss"],
+      ["Show the list", "Refresh button forces a new fetch"],
+      ["Execute a tool", "Backend checks current permissions again"],
+    ],
+    notes: ["Only model names and tool descriptions/availability are cached. The cache is in memory and clears on logout, account switches and connection/model updates. In-flight results from an old scope cannot replace the current account's list.", "No Redis or new paid service. API tokens, private documents and tool results are not stored in this catalogue cache. Returning to Integrations resets the open card; browser Back/Forward restores its hash-selected view."],
+    code: "ModelBrowser / AvailableTools → browserCatalogues.ts → catalogueCache.ts · AppShell.onNavigate → Settings.showOverview",
   },
 ];
 

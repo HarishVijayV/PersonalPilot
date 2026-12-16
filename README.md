@@ -15,7 +15,7 @@ A privacy-aware personal AI workspace for turning your documents, preferences an
 - **Compare privacy modes:** Assistant and Resume use original context in Standard mode. Privacy Lab shares the task runner, adds reviewed Qwen masking, encrypted per-run alias storage, validated tool calls and a replay of the actual restored result. Fresh external reads require separate privacy review. Save full encrypted demo replays for 30 days, or watch the inline animated example / Example flow page while a live task runs; replay viewing uses no inference calls.
 - **Use tools and MCP:** one bounded planner calls schema-checked tools. Our MCP server exposes reviewed document/job search. An outbound client uses GitHub’s hosted MCP for repository reading and approved branch/draft-PR changes. Repository rename uses a validated GitHub API action.
 - **Review progress:** Dashboard expands to SQL-backed insights and CSV exports; Notifications shows reminders and pending actions. Profile holds explicit memory notes. Feedback is saved for review, not automatic retraining.
-- **Explore the implementation:** Account menu → Technology map shows 39 components, a workspace/tool matrix and six expandable architecture flows. Assistant and Privacy Lab have separate collapsible histories; pending work survives in-app navigation, not a full reload.
+- **Explore the implementation:** Account menu → Technology map shows 41 components, a workspace/tool matrix and seven expandable architecture flows. Assistant and Privacy Lab have separate collapsible histories; pending work survives in-app navigation, not a full reload.
 
 ## How it fits together
 

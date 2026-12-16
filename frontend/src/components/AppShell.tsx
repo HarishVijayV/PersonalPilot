@@ -26,7 +26,7 @@ const TOOLS = [
   { href: "/settings", label: "Integrations", icon: "settings" },
 ];
 
-export default function AppShell({ children }: { children: React.ReactNode }) {
+export default function AppShell({ children, onNavigate }: { children: React.ReactNode; onNavigate?: (href: string) => void }) {
   const router = useRouter(),
     pathname = usePathname();
   const isChat =
@@ -150,7 +150,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       <Link
         key={item.href}
         href={item.href}
-        onClick={() => setMobile(false)}
+        onClick={(event) => { setMobile(false); if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) onNavigate?.(item.href); }}
         title={collapsed ? item.label : undefined}
         aria-current={active ? "page" : undefined}
         className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-colors ${active ? "bg-[var(--surface-sunken)] font-semibold text-[var(--text-primary)]" : "text-[var(--text-secondary)] hover:bg-[var(--surface-sunken)]"}`}
@@ -295,7 +295,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                     <Link
                       key={href}
                       href={href}
-                      onClick={() => setMenuOpen(false)}
+                      onClick={(event) => { setMenuOpen(false); if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) onNavigate?.(href); }}
                       className="block rounded-lg px-3 py-2 text-sm hover:bg-[var(--surface-sunken)]"
                     >
                       {label}

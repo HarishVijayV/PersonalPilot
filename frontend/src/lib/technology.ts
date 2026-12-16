@@ -20,6 +20,18 @@ export type Technology = {
 };
 export const technologies: Technology[] = [
   {
+    id: "catalogue-cache", name: "Browser memory cache", group: "interface", badge: "60s",
+    role: "Fast model and tool catalogues", runs: "Browser memory only",
+    code: "frontend/src/lib/catalogueCache.ts · browserCatalogues.ts",
+    detail: "One-minute metadata caching is scoped to the signed-in account and provider/workspace. Concurrent views share a request; Refresh forces a new fetch. Logout, account changes and connection/model updates invalidate it. Documents, provider tokens and tool results are not cached here; backend permissions are always checked again.",
+  },
+  {
+    id: "latex-workspace", name: "LaTeX workspace", group: "ai", badge: "TeX",
+    role: "Source editing and reviewed resume versions", runs: "Browser + FastAPI + SQL",
+    code: "app/resume/page.tsx · services/resume_editor.py · routers/resume.py",
+    detail: "PDF text can be reconstructed into LaTeX by the Resume LLM, with a bounded 6,000-token output allowance. Python saves complete source as an inactive draft; the user reviews and activates it. Keep up to 30 versions and export .tex/.txt/PDF. Original PDFs preserve layout; edited-source PDF is a ReportLab text-layout preview, without a full hosted TeX compiler.",
+  },
+  {
     id: "next",
     name: "Next.js",
     group: "interface",
@@ -270,7 +282,7 @@ export const technologies: Technology[] = [
     runs: "Google REST APIs",
     code: "backend/app/routers/drive.py",
     detail:
-      "Delegated drive.file access covers app-created or explicitly selected files. Imports enter a collection; new protected content needs review. Edits require an approved proposal.",
+      "One Drive, Docs & Sheets connection card uses drive.file for app-created or explicitly selected files. Their tools remain separately labelled. Imports enter a collection; edits require approval. Google API activation is required as well as OAuth consent.",
   },
   {
     id: "sheets",
@@ -281,7 +293,7 @@ export const technologies: Technology[] = [
     runs: "Google Sheets API",
     code: "backend/app/services/connector_tools.py",
     detail:
-      "Reads spreadsheet/tab metadata and bounded A1 ranges using the Drive grant. Proposed edits compare previewed cells before an approved write.",
+      "Shares the Drive/Docs file grant and connection card. Reads spreadsheet/tab metadata and bounded A1 ranges through sheets.googleapis.com. Proposed edits compare previewed cells before approval; the project must have Sheets API enabled.",
   },
   {
     id: "gmail",

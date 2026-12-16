@@ -85,6 +85,7 @@ export default function AdvancedSettings({ focusSection }: { focusSection?: "git
     setMessage("");
     try {
       await work();
+      window.dispatchEvent(new Event("careerlens:models-updated"));
       setMessage(success);
       await load();
     } catch (e) {

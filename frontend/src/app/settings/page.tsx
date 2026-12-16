@@ -119,10 +119,11 @@ export default function SettingsPage() {
     };
     void Promise.resolve().then(openHash);
     window.addEventListener("hashchange", openHash);
+    window.addEventListener("popstate", openHash);
     void Promise.resolve()
       .then(load)
       .catch((error) => setMessage(error.message));
-    return () => window.removeEventListener("hashchange", openHash);
+    return () => { window.removeEventListener("hashchange", openHash); window.removeEventListener("popstate", openHash); };
   }, [load]);
   const detailRef = useCallback(
     (node: HTMLElement | null) => {
@@ -142,6 +143,7 @@ export default function SettingsPage() {
     setMessage("");
     try {
       await work();
+      window.dispatchEvent(new Event("personalpilot:connections-updated"));
       setMessage(success);
       await load();
     } catch (error) {
@@ -202,13 +204,16 @@ export default function SettingsPage() {
         ? "Not connected"
         : "Setup needed";
   }
+  function showOverview() {
+    setOpen(""); setPermission(""); setPicked(null); setAdvanced(false); setSetupSection(undefined);
+    void load().catch((error) => setMessage(error.message));
+  }
   return (
-    <AppShell>
+    <AppShell onNavigate={(href) => { if (href === "/settings") showOverview(); }}>
       {open && (
         <button
           onClick={() => {
-            setOpen("");
-            setPermission("");
+            showOverview();
             window.history.pushState(null, "", "/settings");
           }}
           className="mb-5 flex items-center gap-2 text-xs text-[var(--text-secondary)] hover:text-[var(--accent)]"

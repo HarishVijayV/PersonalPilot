@@ -9,7 +9,8 @@
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
     "test:session": "node --experimental-strip-types --test tests/session.test.mjs",
-    "test:workspace": "node --experimental-strip-types --test tests/workspace.test.mjs"
+    "test:workspace": "node --experimental-strip-types --test tests/workspace.test.mjs",
+    "test:catalogue": "node --experimental-strip-types --test tests/catalogue.test.mjs"
   },
   "dependencies": {
     "next": "^16.5.2",

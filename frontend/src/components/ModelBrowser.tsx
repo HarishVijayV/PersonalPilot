@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { request } from "@/lib/api";
+import { loadCatalogue } from "@/lib/browserCatalogues";
 import {
   button,
   input,
@@ -30,21 +31,19 @@ export default function ModelBrowser({
   const [success, setSuccess] = useState("");
   const [checkedAt, setCheckedAt] = useState("");
   const refresh = useCallback(
-    async (signal?: AbortSignal) => {
+    async (force = true, signal?: AbortSignal) => {
       setLoading(true);
       setError("");
       setSuccess("");
       try {
-        const result = await request<{ models: CatalogueModel[] }>(
-          `/settings/llm/catalogue?provider=${encodeURIComponent(provider)}`,
-          { signal },
-        );
+        const entry = await loadCatalogue<{ models: CatalogueModel[] }>(`models:${provider}`, () => request<{ models: CatalogueModel[] }>(`/settings/llm/catalogue?provider=${encodeURIComponent(provider)}`), force);
+        const result = entry.value;
         if (signal?.aborted) return;
         setModels(result.models);
         setModel((value) =>
           result.models.some((item) => item.id === value) ? value : "",
         );
-        setCheckedAt(new Date().toLocaleTimeString());
+        setCheckedAt(new Date(entry.fetchedAt).toLocaleTimeString());
       } catch (failure) {
         if (signal?.aborted) return;
         setModels([]);
@@ -60,7 +59,7 @@ export default function ModelBrowser({
   useEffect(() => {
     const controller = new AbortController();
     void Promise.resolve().then(() => {
-      if (!controller.signal.aborted) return refresh(controller.signal);
+      if (!controller.signal.aborted) return refresh(false, controller.signal);
     });
     return () => controller.abort();
   }, [refresh]);
