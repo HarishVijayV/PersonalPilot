@@ -71,7 +71,8 @@ function displayService(tool: Tool) {
   return tool.service === "gmail_send" ? "gmail" : tool.service;
 }
 function connectionUrl(tool: Tool) {
-  return displayService(tool) === "sheets" ? "/settings#google-sheets" : tool.connect_url || "/settings";
+  const service = displayService(tool);
+  return ["docs", "sheets"].includes(service) ? `/settings#google-${service}` : tool.connect_url || "/settings";
 }
 
 function ToolMenu({ workspace, onUseExample, disabled }: Props) {
@@ -123,6 +124,7 @@ function ToolMenu({ workspace, onUseExample, disabled }: Props) {
                 <h3 className="min-w-0 flex-1 text-xs font-medium">{services[service] || service}<span className={`ml-1 text-[10px] font-normal ${connected ? "text-[var(--accent)]" : "text-[var(--text-muted)]"}`}>({service === "workspace" ? "Available" : connected ? "Connected · available" : "Not connected"})</span></h3>
                 {!connected && <Link href={connectionUrl(tools[0])} className="shrink-0 rounded-md px-1.5 py-1 text-[11px] font-medium text-[var(--accent)] hover:bg-[var(--surface-sunken)]" onClick={() => { if (menu.current) menu.current.open = false; }}>Connect</Link>}
               </div>
+              {["drive", "docs", "sheets"].includes(service) && <p className="px-2 pb-1 text-[10px] text-[var(--text-muted)]">Shared Drive, Docs & Sheets connection · selected files only</p>}
               {tools.map((tool) => {
                 const hint = hints[tool.name];
                 return <button type="button" key={tool.name} disabled={disabled || !hint || tool.available === false} title={tool.available === false ? `Connect ${services[service] || service} to use this tool` : hint ? "Use an example in your message" : tool.description}

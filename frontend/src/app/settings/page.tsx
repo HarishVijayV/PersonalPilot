@@ -32,15 +32,9 @@ const cards = [
   },
   {
     id: "drive",
-    title: "Drive & Docs",
+    title: "Drive, Docs & Sheets",
     icon: "file",
-    text: "Import files, read documents and review edits.",
-  },
-  {
-    id: "sheets",
-    title: "Google Sheets",
-    icon: "chart",
-    text: "Read ranges and approve spreadsheet updates.",
+    text: "One connection for files, documents and spreadsheets.",
   },
   {
     id: "gmail",
@@ -102,7 +96,7 @@ export default function SettingsPage() {
         "ai-models": "models",
         "google-drive": "drive",
         "google-docs": "drive",
-        "google-sheets": "sheets",
+        "google-sheets": "drive",
         "google-gmail": "gmail",
         "google-contacts": "gmail",
         "google-gmail-send": "gmail",
@@ -114,6 +108,10 @@ export default function SettingsPage() {
       setPermission(
         hash === "google-contacts"
           ? "contacts"
+          : hash === "google-sheets"
+            ? "sheets"
+          : hash === "google-docs"
+            ? "docs"
           : hash === "google-gmail-send"
             ? "gmail_send"
             : "",
@@ -197,7 +195,7 @@ export default function SettingsPage() {
     if (id === "models") return activeModel?.name || "Choose a model";
     if (id === "gmail" && gmailConnectedCount > 0)
       return gmailComplete ? services.gmail?.account || "Connected" : gmailConnectedCount === 3 ? "Multiple accounts · reconnect Gmail" : `${gmailConnectedCount} of 3 permissions connected`;
-    const service = services[id === "sheets" ? "drive" : id];
+    const service = services[id];
     return service?.connected
       ? service.account || "Connected"
       : service?.configured
@@ -244,7 +242,7 @@ export default function SettingsPage() {
             >
               <div className="mb-4 flex items-center justify-between">
                 <span className="rounded-xl bg-[var(--surface-sunken)] p-2.5 text-[var(--accent)]">
-                  <span className="relative block">
+                  {card.id === "drive" ? <span className="flex items-center gap-2" aria-label="Google Drive, Docs and Sheets">{["drive", "docs", "sheets"].map((service) => <ServiceLogo key={service} service={service} size={22} />)}</span> : <span className="relative block">
                     <ServiceLogo
                       service={
                         card.id === "models"
@@ -252,15 +250,15 @@ export default function SettingsPage() {
                           : card.id
                       }
                     />
-                    {(card.id === "drive" || card.id === "gmail") && (
+                    {card.id === "gmail" && (
                       <span className="absolute -bottom-1.5 -right-2 rounded bg-[var(--surface-card)] p-0.5">
                         <ServiceLogo
-                          service={card.id === "drive" ? "docs" : "contacts"}
+                          service="contacts"
                           size={13}
                         />
                       </span>
                     )}
-                  </span>
+                  </span>}
                 </span>
                 <span className="flex items-center gap-1.5 rounded-lg bg-[var(--surface-sunken)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-secondary)] transition group-hover:bg-[var(--accent)] group-hover:text-[var(--accent-text)]">
                   Manage
@@ -273,7 +271,7 @@ export default function SettingsPage() {
               </p>
               <p className="mt-4 flex items-center gap-2 truncate text-xs">
                 <span
-                  className={`h-1.5 w-1.5 shrink-0 rounded-full ${(card.id === "models" ? !!activeModel : services[card.id === "sheets" ? "drive" : card.id]?.connected) ? "bg-[var(--accent)]" : "bg-[var(--text-muted)]"}`}
+                  className={`h-1.5 w-1.5 shrink-0 rounded-full ${(card.id === "models" ? !!activeModel : services[card.id]?.connected) ? "bg-[var(--accent)]" : "bg-[var(--text-muted)]"}`}
                 />
                 {statusFor(card.id)}
               </p>
@@ -414,16 +412,30 @@ export default function SettingsPage() {
                   ? "Read, create and update events in your dedicated PersonalPilot calendar. Changes require approval. Google delivers reminders when this website is closed; in-app alerts update while you are here."
                   : open === "gmail"
                     ? "Connect Gmail once to enable inbox updates, approved email sending and contact lookup. Google asks for all three permissions together. Drive and Calendar stay separate, and sending still requires your approval."
-                    : open === "sheets"
-                      ? "Read spreadsheet tabs and cell ranges, then propose updates. This shares the Drive connection for files you select. Updates require approval."
-                      : "List and import selected files, upload files, and read or propose edits to Google Docs. One Drive permission covers these actions for files created or explicitly selected for this app. AI edits require approval."}
+                    : "One Google connection covers Drive, Docs and Sheets for files created or explicitly selected for this app. Connect or disconnect them together. Document and spreadsheet edits require approval."}
               </p>
               {open === "gmail" && <div className="mt-4 flex flex-wrap items-center gap-3">
                 <button className={button} disabled={busy || !services.gmail?.configured} onClick={() => void connect("gmail_bundle")}>{gmailComplete ? "Reconnect Gmail" : "Connect Gmail"}</button>
                 {gmailConnectedCount > 0 && <button className={secondary} disabled={busy} onClick={() => void action(() => request("/connectors/gmail_bundle", { method: "DELETE" }), "Gmail, sending and contacts disconnected.")}>Disconnect Gmail</button>}
                 <p className="text-xs text-[var(--text-secondary)]">{gmailComplete ? services.gmail?.account || "All three permissions connected" : gmailConnectedCount > 0 ? "Reconnect once to enable all three permissions for the same account." : services.gmail?.configured ? "One account · one Google consent flow" : "The app owner needs to configure Google sign-in first."}</p>
               </div>}
-              {(open === "drive" || open === "sheets") &&
+              {open === "drive" && <>
+                <div className="mt-4 flex flex-wrap items-center gap-3">
+                  <button className={button} disabled={busy || !services.drive?.configured} onClick={() => void connect("drive")}>{services.drive?.connected ? "Reconnect Google files" : "Connect Drive, Docs & Sheets"}</button>
+                  {services.drive?.connected && <button className={secondary} disabled={busy} onClick={() => void action(() => request("/connectors/drive", { method: "DELETE" }), "Drive, Docs and Sheets disconnected together.")}>Disconnect Google files</button>}
+                  <p className="text-xs text-[var(--text-secondary)]">{services.drive?.connected ? services.drive.account : "One account · shared file permission"}</p>
+                </div>
+                <div className="mt-4 grid gap-2 sm:grid-cols-3">{[
+                  { id: "drive", title: "Drive", text: "List, upload and import selected files." },
+                  { id: "docs", title: "Docs", text: "Read documents; review append or replacement edits." },
+                  { id: "sheets", title: "Sheets", text: "Read tabs and cell ranges; review cell updates." },
+                ].map((capability) => <div key={capability.id} className={`rounded-xl border p-3 ${permission === capability.id ? "border-[var(--accent)] bg-teal-500/5" : "border-[var(--border-subtle)]"}`}>
+                  <h3 className="flex items-center gap-2 text-xs font-medium"><ServiceLogo service={capability.id} size={20} />{capability.title}</h3>
+                  <p className="mt-2 text-xs leading-5 text-[var(--text-secondary)]">{capability.text}</p>
+                  <p className="mt-2 text-[10px] text-[var(--text-muted)]">{services.drive?.connected ? "Connected · available" : "Connection needed"}{capability.id !== "drive" && " · Approval for edits"}</p>
+                </div>)}</div>
+              </>}
+              {open === "drive" &&
                 services.drive?.connected && (
                   <div className="mt-4 flex flex-wrap items-center gap-3">
                     <button
@@ -431,15 +443,14 @@ export default function SettingsPage() {
                       disabled={busy}
                       onClick={() =>
                         void pickDriveFile(
-                          (id) => setPicked({ id, kind: open }),
-                          open === "sheets"
-                            ? "application/vnd.google-apps.spreadsheet"
-                            : undefined,
+                          (id) => setPicked({ id, kind: "drive" }),
+                          undefined,
                         ).catch((error) => setMessage(error.message))
                       }
                     >
-                      Choose {open === "sheets" ? "spreadsheet" : "file"}
+                      Choose file
                     </button>
+                    <button className={secondary} disabled={busy} onClick={() => void pickDriveFile((id) => setPicked({ id, kind: "sheets" }), "application/vnd.google-apps.spreadsheet").catch((error) => setMessage(error.message))}>Choose spreadsheet</button>
                     {open === "drive" && (
                       <FilePicker
                         label="Upload to Drive"
@@ -454,7 +465,7 @@ export default function SettingsPage() {
                     )}
                   </div>
                 )}
-              {picked && (open === "drive" || open === "sheets") && (
+              {picked && open === "drive" && (
                 <p className="mt-3 text-xs text-[var(--text-secondary)]">
                   File access granted.{" "}
                   <Link
@@ -465,7 +476,7 @@ export default function SettingsPage() {
                   </Link>
                 </p>
               )}
-              <div className="mt-4 space-y-3">
+              {open !== "drive" && <div className="mt-4 space-y-3">
                 {(open === "gmail"
                   ? [
                       ["gmail", "Read inbox updates"],
@@ -474,10 +485,8 @@ export default function SettingsPage() {
                     ]
                   : [
                       [
-                        open === "sheets" ? "drive" : open,
-                        open === "sheets"
-                          ? "Drive file permission"
-                          : "Account access",
+                        open,
+                        "Account access",
                       ],
                     ]
                 ).map(([id, label]) => (
@@ -525,7 +534,7 @@ export default function SettingsPage() {
                     </div>}
                   </div>
                 ))}
-              </div>
+              </div>}
             </>
           )}
         </section>

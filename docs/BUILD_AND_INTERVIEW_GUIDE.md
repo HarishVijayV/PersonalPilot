@@ -10,13 +10,15 @@ A user clicks a button in the browser. React calls a URL such as `/api/agents/as
 
 Read sections 1–4 for the product and files, 5–9 for tools/RAG/privacy, 10–13 for SQL/security/request flow, then 14–18 for operation and terminology. Section 19 is a short demo. Use the interview file for practice after understanding the flow.
 
+For each feature, open its UI and follow **button → `api.ts` → router → service → SQL/provider → response**. Start with Resume upload, then a document collection, Assistant retrieval, Privacy Lab, and finally Integrations. Section 12 is the lookup table; you do not need to memorize every filename before trying the page. The app has two planner configurations, not a separate autonomous agent for every feature.
+
 | Find an answer | Section |
 |---|---|
 | Problem, use cases and hosting | [1](#1-the-problem-and-the-honest-pitch), [2](#2-what-runs-where) |
 | Files, pages and buttons | [3](#3-read-the-project-in-this-order), [4](#4-pages-and-what-happens-when-clicked), [12](#12-button-to-endpoint-and-function-map) |
 | Which tools each chat receives | [5](#5-the-planner-and-all-tools) |
 | Internal tools versus hosted MCP | [6](#6-mcp-three-clearly-different-cases) |
-| Why Google needs several grants | [7](#7-why-google-has-several-connect-buttons), [15](#15-connect-your-own-google-and-github-accounts) |
+| Why Google needs several grants | [7](#7-google-sign-in-service-consent-and-the-gmail-connection), [15](#15-connect-your-own-google-and-github-accounts) |
 | Chunking, embeddings, retrieval and OCR | [8](#8-rag-ingestion-to-cited-answer) |
 | Masking, maps, remapping and limits | [9](#9-privacy-lab-exact-order-and-map-location) |
 | SQL, cache, history, jobs and analytics | [10](#10-sql-memory-caching-and-analytics), [13](#13-login-refresh-tokens-and-browser-state) |
@@ -145,7 +147,7 @@ flowchart LR
 
 PDF → LaTeX is AI reconstruction from extracted text, **not** recovery of original source or identical layout. Original PDF uploads retain their exact bytes and layout. Text/LaTeX versions use a simple **ReportLab text-layout PDF**, not a full TeX renderer. `.tex` download preserves source for compilation in your own TeX editor. This hosted release has no `tectonic`/`pdflatex` compiler; arbitrary TeX is never executed on the server. The old Docker compiler cannot simply be added to the nearly-full Vercel Python bundle. The lightweight browser compiler investigated depended on an unavailable package server, so it was not shipped as a working preview. Exact edited-LaTeX PDF compilation remains a limitation.
 
-There are at most **30 versions per account**, including AI drafts; delete inactive versions to make room. Saved text is bounded to 50,000 characters and LaTeX to 100,000. An AI answer still returns if storage is full, with a notice instead of silently discarding it. These bounds limit one feature; they do not guarantee total database usage stays free. Uploaded originals occupy SQL storage, including archived PDFs.
+There are at most **30 versions per account**, including AI drafts; delete inactive versions to make room. Saved text is bounded to 50,000 characters and LaTeX to 100,000. Resume reasoning now has a 6,000-token output ceiling per call; Standard Assistant/Lab keep 1,800. A whole-resume LaTeX conversion could exceed the old shared 1,800-token limit, especially for reasoning models. The new ceiling gives it room without removing size checks or treating a truncated response as a complete draft. It can increase actual provider token use; it is not a promise that arbitrarily large resumes fit. An AI answer still returns if storage is full, with a notice instead of silently discarding it. These bounds limit one feature; they do not guarantee total database usage stays free. Uploaded originals occupy SQL storage, including archived PDFs.
 
 ## 5. The planner and all tools
 
@@ -177,6 +179,18 @@ Availability means the user has the relevant stored grant; runtime refresh, prov
 
 Connected tools are offered only to Assistant/Privacy Lab, not globally to every AI component. The same grants also power explicit UI features: Drive import/upload, inbox sync, contact suggestions and calendar notifications. Connecting an account does not execute actions automatically.
 
+### Practical tool limits for a demonstration
+
+| Feature | What to ask / practical bound |
+|---|---|
+| Assistant / Lab planner | At most five reasoning iterations and four tool calls per iteration; duplicate requests reuse the earlier result. Narrow a repo question to README or a named file. Normal accounts have 10 ask requests/day, owner 30; failed attempts can still consume a reserved slot. |
+| Gmail / Contacts | Up to five chosen recipients per proposal, separate messages, body up to 12,000 characters. Contact search returns up to 10 addresses. `validate_contact` checks syntax only; the successful self-send/readback is a delivery check for that mailbox, not arbitrary address verification. |
+| Drive / Docs | Only app-created or explicitly selected files. Upload/import 3 MB; Doc read returns up to 16,000 text characters; proposed plain-text append/replace up to 30,000, with a revision check. |
+| Sheets | Inspect tabs, then read an explicit A1 range. Read output is bounded; proposed updates allow 100 rows × 26 columns and 2,000 characters/cell. Cell snapshots detect some concurrent changes, not atomic multi-editor transactions. |
+| Calendar | Dedicated app-created calendar only; no guests/invitations; timezone-aware events shorter than one week. The read tool checks the next 14 days, up to 50 events. |
+| GitHub | Up to 20 enabled repos. File reads return at most 160 lines/call; edits require an existing UTF-8 file up to 40 KB and create a branch/draft PR. Credential/workflow edits are excluded. Rename needs admin rights and approval. |
+| Documents / Resume | Documents: 30 files / 3,000 chunks per account. Resume: 30 versions, 3 MB upload, 50,000 text / 100,000 LaTeX characters. AI context/output limits are smaller than storage limits; review completeness before activation. |
+
 ## 6. MCP: three clearly different cases
 
 | Case | Who hosts it? | What actually happens? |
@@ -186,6 +200,8 @@ Connected tools are offered only to Assistant/Privacy Lab, not globally to every
 | GitHub MCP client | GitHub hosts `https://api.githubcopilot.com/mcp/` | Our Python adapter initializes a session, lists supported tools and calls permitted file/search/branch/PR operations using that user's token. Repo listing, selected revision/build checks and rename use GitHub REST. |
 
 Google integrations use official Google HTTP APIs, **not** a Google-hosted MCP server. MCP standardizes tool discovery/schema/transport; it does not grant permissions, make the model smarter, or automatically expose every server tool to the LLM. Our adapter still enforces the repository allowlist and approvals.
+
+`services/connectors.py:google_request()` uses fixed official service roots: Drive/Gmail/Calendar under `www.googleapis.com`, Docs at `docs.googleapis.com`, Sheets at `sheets.googleapis.com`, and Contacts at `people.googleapis.com`. The previous shared prefix produced a Contacts 404; corrected routing is regression-tested. No provider token is sent to a user-selected host.
 
 ## 7. Google sign-in, service consent and the Gmail connection
 
@@ -199,13 +215,15 @@ Google **identity login** uses OpenID Connect to prove who signed in. It does no
 | Contacts | `contacts.readonly` | Google People API for names/emails; not mailbox access |
 | Calendar | `calendar.app.created` | A dedicated app-created calendar, not unrestricted personal calendars |
 
-The Tools menu gives each function a plain operation label such as Read, Search, List, Send, Create, Edit, Update or Rename, plus its short use case. Approval means the tool prepares a proposal and shows a review card; only the approved action executes. A single grant can cover several operations, such as reading and editing selected Drive files or reading/creating/updating app-calendar events. Gmail's three status rows describe one account's granted capabilities, not three sign-ins.
+The Tools menu gives each function a plain operation label such as Read, Search, List, Send, Create, Edit, Update or Rename, plus its short use case. Approval means the tool prepares a proposal and shows a review card; only the approved action executes. A single grant can cover several operations, such as reading and editing selected Drive files or reading/creating/updating app-calendar events. Gmail's three status rows describe one account's granted capabilities, not three sign-ins. Drive, Docs and Sheets now share one Integrations card with three logos and one Connect/Disconnect control. The three capability rows describe files, document edits and spreadsheet updates. All three use the same `drive.file` grant; disconnecting it disconnects all three. Old Docs/Sheets links still open this shared card and highlight the corresponding capability. Their separate Tools-menu groups keep operation labels and shared-connection hints.
 
 Connect Gmail calls `GET /api/connectors/google/gmail_bundle/connect`, requesting `gmail.readonly`, `gmail.send` and `contacts.readonly` together. The callback verifies that all three were granted and verifies the Google account before atomically updating that user's Gmail credential and send/contacts service records. These records share the combined mail/contacts grant; they are not three independently scoped tokens. Partial consent leaves existing credentials unchanged. Missing refresh tokens can reuse only existing grants for the same verified account and required purpose; they cannot silently reuse another account's token or create new feature records. Legacy individual grants remain supported by existing endpoints, including read-only inbox connection from Applications.
 
 Drive/Picker and Calendar still have their own consent flows. `include_granted_scopes=false` keeps unrelated prior grants out of the requested bundle; the Drive/Picker access token must remain Drive-only and never reuse the Gmail bundle token. Disconnect Gmail removes all three stored Gmail/contact records for that user while retaining Drive and Calendar. Removing local credential records does not revoke the app-wide grant at Google; users can also revoke the application from their Google account, which can affect its other connections.
 
 OAuth flow: click Connect → backend creates expiring state + PKCE challenge → Google consent → exact registered callback → code/token exchange → verify granted scope → encrypt access/refresh tokens in SQL. Later `access_token()` uses a still-valid token or refreshes it. Revocation/expired testing tokens need reconnect. Gmail read, Drive and other services have separate credential records.
+
+**Connected is not a live health test.** A saved OAuth grant makes the relevant tool available, but the project's Google API must also be enabled and the selected file must be accessible. The current live checks found Drive, Docs, Sheets, People and Calendar APIs disabled. The adapter now gives an explicit owner setup error rather than presenting this as a model failure. Enabling the APIs does not require broader OAuth scopes; reconnect only if the grant itself is missing, expired or revoked.
 
 A non-Google password account can still connect a Google account in Integrations. Linking Google identity to an existing password account requires signing into that existing account first; the app does not merge accounts merely because email text matches.
 
@@ -582,13 +600,14 @@ Use `start-personalpilot.bat` for all localhost services, or `start-masker.bat` 
 
 ## 15. Connect your own Google and GitHub accounts
 
-Follow this order: the owner registers the application once, saves server-only credentials, then each user authorizes their own services. One Google registration and one GitHub registration can serve multiple users; users do not create their own OAuth applications. Each user's tokens, files and repository selection remain account-scoped. Google and GitHub registrations are separate. Google is already registered for this deployment; GitHub's missing registration is why its Connect button can require owner setup. These are account permissions, not extra microservices. Keep credentials out of source and chat.
+Follow this order: the owner registers the application once, saves server-only credentials, then each user authorizes their own services. One Google registration and one GitHub registration can serve multiple users; users do not create their own OAuth applications. Each user's tokens, files and repository selection remain account-scoped. Google and GitHub registrations are separate. Google and GitHub are registered for this deployment. A fresh deployment still needs its own server-side setup before users can connect. These are account permissions, not extra microservices. Keep credentials out of source and chat.
 
 ### Step 1: Google app setup (owner, already registered)
 
 Open [Google Cloud credentials](https://console.cloud.google.com/apis/credentials) and select the existing Web application OAuth client in the correct project. The client ID identifies PersonalPilot; the secret is used only by the backend. The consent screen is the registration users see when approving access. Keep the existing registration rather than making one per user.
 
 1. Enable Google Drive API, Google Docs API, Google Sheets API, Gmail API, People API, Google Calendar API and Google Picker API in that project's API library.
+   OAuth registration and API activation are separate steps. Live checks on 16 December found Drive, Docs, Sheets, People and Calendar disabled in project `1071492276624`, although their OAuth grants were saved. The owner must sign into Google Cloud and enable those APIs. Gmail read/send already worked. No billing upgrade or new data scope was introduced by this release.
 2. Add the exact origins and callbacks in the table below. Keep the old `https://careerlens-workspace-hv.vercel.app` origin and its `/api/drive/callback` entry while the legacy link is supported. Add the new website to the Picker key's allowed HTTP referrers too.
 3. Configure the consent screen and add intended users while the app is in Testing. Public sensitive/restricted scopes can require Google verification. Testing-mode refresh tokens for these scopes commonly expire after seven days; this is not a permanent unattended deployment guarantee.
 4. Save the client ID/secret in the owner account's Integrations → Advanced settings. On the website each user chooses the required cards. Connect Gmail requests its three scopes together; Drive and Calendar remain separate. Google identity login alone does not grant service access.
@@ -611,6 +630,20 @@ Callbacks use the website origin, including its exact scheme/hostname/port, rath
 Existing file access is limited to files selected/created for the app. Select a spreadsheet from its card before asking the assistant to read/edit it. Docs/Sheets editing does not grant access to all Drive files. Picker needs the configured browser key/project number, restricted to the website and relevant Google APIs.
 
 Test real operations with a disposable Doc, spreadsheet range, event and an email to your own address. Review each exact proposal first. Do not send to other people merely to test integration wiring.
+
+### Enable the Google APIs before testing their tools
+
+Sign into the Google Cloud account that owns project `1071492276624`, then enable the missing APIs below. Existing saved OAuth grants do not activate APIs. These are the existing integration services; this step does not add billing or new OAuth scopes.
+
+| API | Owner setup page |
+|---|---|
+| Drive | [Enable Google Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com?project=1071492276624) |
+| Docs | [Enable Google Docs API](https://console.cloud.google.com/apis/library/docs.googleapis.com?project=1071492276624) |
+| Sheets | [Enable Google Sheets API](https://console.cloud.google.com/apis/library/sheets.googleapis.com?project=1071492276624) |
+| Contacts | [Enable People API](https://console.cloud.google.com/apis/library/people.googleapis.com?project=1071492276624) |
+| Calendar | [Enable Google Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com?project=1071492276624) |
+
+After activation propagates, test only a disposable document/spreadsheet/event first. Never approve an action whose exact target/content is unclear. Google Picker must also be enabled with the website's referrer restriction; its interactive selection is a separate browser check.
 
 ### Step 2: GitHub app setup (owner, once)
 
@@ -662,26 +695,22 @@ The previously identified installation configuration is https://github.com/setti
 
 ## 16. Tested behaviour and known limits
 
-| Evidence as of 16 December 2026 | What it supports |
-|---|---|
-| Resume/architecture update: 40 targeted backend tests, seven session and two workspace tests; Ruff, frontend lint/typecheck/build | Owned archived version reads/exports, original PDF preservation, inactive complete LaTeX AI drafts, explicit activation, empty/oversize rejection and the 30-version cap. Provider reasoning was mocked for these checks. Six expandable Technology Map flows use static React/CSS without inference or new dependencies. Hosted synthetic API/browser checks verified archive review, source/PDF download bytes, unsaved-edit protection, navigation persistence, saving a new active version, and diagrams in light/dark themes. No LLM/Qwen calls were made for the hosted checks, and the synthetic account was removed. The in-app browser did not display the embedded PDF viewer; valid PDF downloads were checked separately. Exact LaTeX compilation is not available. |
-| Gmail/GitHub authorization update: 58 targeted backend tests, frontend lint/types/build, isolated browser check | One Gmail consent creates all three encrypted user-scoped grants; partial consent and wrong-account refresh reuse are blocked; bundle disconnect preserves Drive/Calendar. Expiring GitHub tokens rotate before API calls, and failed refresh never runs the requested write. The UI shows one Gmail Connect button. Provider exchanges were mocked; real user consent/repository actions still need their own controlled checks. |
-| 104 Python tests and four subtests; seven session and two workspace tests; Ruff, frontend lint/types/build; GitHub CI passed for source routing `189d8e8` and container exclusions `4af0fcf` | Specific auth, scope, tool, approval, masking, cache and ingestion regressions. It is not a general security audit or an overall model-accuracy benchmark. |
-| Hosted RAG/reasoning check | SQL model preference; collection membership and empty-scope isolation; real BGE retrieval; cited Standard/protected answers; approved alias restoration; account isolation. |
-| Actual protected tool trace | `search_documents` and `validate_contact` ran. Python restored the approved email internally and returned masked tool output to reasoning. No email was sent. |
-| Image RAG check | PP-OCRv4 extracted a synthetic 45-day policy; retrieval score 0.7686 and a cited answer. A relevance score is not a correctness probability. |
-| Missed-name regression | Qwen left “vikram” visible in an informal introduction. Latest production preview took 30.35 s server-side/34.26 s client-observed; the guard blocked reasoning with 409 until a source-aligned correction. |
-| Browser checks | Focus/viewport, separate private history, category/logo details on Technology Map and route-change persistence were checked previously. The saved replay reopened after a full reload, and masking/reasoning both completed while visiting the synthetic Example flow page. These checks used local delayed fixtures, not a Qwen speed claim. |
-| Archive regression checks | Complete originals/mapping/tool arguments/restored text encrypted, available after live expiry; owner isolation, authentication, expiry/deletion, opt-out and a size bound. Opening history never invokes the model or revives expired execution. |
-| Provider checks | A normal account saw 19 catalogue models at that time; a read-only GitHub hosted MCP probe discovered tools and read README content. Counts/provider availability can change. |
-| Hosted full-replay check | Real Modal masking took 45.7 seconds on the synthetic contact sample, with no correction. Fireworks Inkling 2 Mini called `validate_contact`; the full encrypted PostgreSQL snapshot remained readable after live expiry, old execution was rejected with 410 and owner deletion was verified. The synthetic account was removed. |
-| Deployed laptop route | An isolated normal account hit its synthetic cloud cap (429), then Local-only masking succeeded through the registered tunnel in **24.56 seconds**, with two aligned aliases and **Laptop CPU** metadata. No Modal call was needed for that local request. Health, both startup modes and local UI/API returned success. This is one short synthetic sample, not a latency average or verified RTX benchmark. |
-| Native GPU check | Windows CUDA 12.4 initialized the RTX 3060; the real model PID had about 2.89 GiB of dedicated VRAM. A synthetic contact preview returned typed name/email aliases in 9.09 seconds with `gpu_verified: true`. This is a single sample, not an average. |
-| Source UI and Technology Map | Browser verified Auto/Modal/Local controls, CPU reachability and the distinct Assistant/Privacy Lab/Resume table columns. Connection checks expose no origin/token and do not infer. |
-| Frontend dependency maintenance | Updated Next.js/eslint-config-next to 16.5.2 and compatible transitive fixes. `npm audit` reported **0 known vulnerabilities** on 16 December 2026. This is a registry advisory check, not proof of complete security. |
-| External writes | Provider-mocked tests only. Google/GitHub consent and controlled real end-to-end writes remain necessary. No real mail, document edit, event, repo rename or PR was created for release testing. |
+These are controlled checks, not an accuracy benchmark or a guarantee that a provider will stay available. Synthetic data was used for document/resume tests. Real connected-account checks used only the requested account and reviewed test actions.
 
-Synthetic cloud test accounts were removed. Sanitized evidence is in `deployment/replay-live-check.json`, `polish-release-check.json`, `redesign-check.json`, `image-upload-result.json` and related check files. The deployed backend and frontend include source selection and saved replays; public health/login returned 200. The cancelled desktop page/API and withdrawn public installer returned 404. PersonalPilot is web-only. The separate original `electron-careerlens` folder/repository is preserved; it is not part of the runtime.
+| Feature / boundary | Latest evidence and remaining limit |
+|---|---|
+| Automated checks | **132 maintained backend tests passed**, including auth/refresh, ownership, collections, tools, proposal claims, aliases, replays, OCR and model routing. New tests cover each official Google API host, safe API-disabled errors and Resume's separate output budget. Frontend lint/types/build passed. |
+| Protected email: real useful action | A real local Qwen proposal masked the test name/address. Assertions checked all three reasoning calls contained neither original value. The LLM requested an alias-based email proposal; Python restored the approved recipient/body, the normal approval function sent exactly one self-email, and Gmail readback contained the restored name. The encrypted 30-day Lab replay was saved. The replay records the proposal; the later delivery result remains in the action record. |
+| Approval safeguards | Safeguards were never disabled. The maintenance test invoked the existing approval path only for the explicitly authorized test actions. Repeating approval of the completed email returned 409 before a second send. No outside recipient or calendar guest was used. |
+| GitHub: real provider | Identity, enabled-repo listing, hosted-MCP README reading/code search and build-status adapters worked. MCP created a temporary branch, commit and draft PR. Branch readback matched the proposed text and default-branch SHA stayed unchanged. The test PR was closed without merge and its branch deleted. Existing repo names and repository selections stayed unchanged. Rename execution was not attempted because there was no disposable repo with deletion permission; automated tests cover it. |
+| Ordinary Assistant | Inkling 2 Mini read an enabled repository's README and produced the requested three-line explanation. This verifies that narrow task, not arbitrary whole-repository coding. |
+| OCR / embeddings / RAG | A synthetic PNG produced real RapidOCR text, was reviewed/indexed with BGE and retrieved inside its collection. The backend saved a correct cited 45-day answer. One diagnostic HTTP response timed out; history recovered the completed answer. A fresh-session HTTP recheck then returned the correct cited answer in 17.31 seconds; the initial delivery failure was not reproduced. Do not silently repeat costly requests before checking history. |
+| Resume | Hosted PDF extraction/original-PDF export, real `get_resume` use, complete inactive LaTeX draft, source download and explicit activation worked on a disposable account. With the new 6,000-token budget, both Inkling 2 Mini and DeepSeek V4.1 Flash completed a 4,242-character fictional resume with all 45 task identifiers: 7.12 s / 13.66 s respectively, without fallback. These are single samples. Exact edited-source TeX PDF rendering is still unavailable. |
+| Google API activation: blocked | Saved grants existed, but Drive, Docs, Sheets, People and Calendar APIs were disabled in the registered Google Cloud project. Contacts also had a wrong URL prefix; that code issue is fixed. Live document/spreadsheet/event writes and Picker interaction remain unverified until the owner enables those APIs. Reconnection alone does not enable an API. Gmail read/send were verified separately. |
+| Privacy accuracy and retention | Source alignment, alias ownership, coverage review, encrypted maps, expiry and read-only archives are tested. Detection can still miss names; no perfect anonymization is claimed. Old replay execution is rejected even when its 30-day archive remains readable. |
+| Masker / quotas / data | The protected email check used the registered local model, not Modal inference. It still spent reasoning-provider tokens. Read-only SQL measured approximately 17.24 MB for this database during these checks; this is a snapshot, not reserved free capacity. Personal daily app budgets still apply. |
+
+The disposable test account and its documents/resume data are removed after visual verification. The successful protected replay and requested ordinary GitHub explanation remain in the connected user's history. One self-addressed test email and a closed test PR are intentional provider audit records. No real application status, existing document, default-branch file or repository name was overwritten. PersonalPilot remains web-only; the separately preserved Electron application is outside this runtime.
 
 ### How to run the checks
 
@@ -714,6 +743,7 @@ For RAG, separately evaluate Recall@k/MRR against relevant chunks, then factual/
 | Masker unavailable / 503 | Check provider endpoint/auth/status, then the authenticated laptop bridge. Start `start-masker.bat` for the model only or `start-personalpilot.bat` for full localhost; laptop must stay awake and tunnel registration must succeed. No raw-task fallback to reasoning is allowed. |
 | Fireworks model not found / 404 | Refresh Integrations catalogue and test/save an accessible model. Check matching provider key. Only previously tested fallback configurations are eligible. |
 | Google `redirect_uri_mismatch` | Register the exact callback/origin for the initiating site in the correct OAuth Web client, then start a fresh Connect flow. |
+| Google API disabled / accessNotConfigured | The OAuth grant exists, but the project API is off. Enable the named API in the registered Google Cloud project; reconnecting alone does not activate it. |
 | Google signed in but Gmail/Drive disconnected | Identity is separate from delegated service scopes. Authorize the required card; selected-file/repository access still applies. |
 | Google grant stopped after a week | Testing-mode sensitive/restricted OAuth refresh tokens can expire; reconnect and check provider publishing/verification status. |
 | No retrieval results | Check indexed/ready state, selected collection membership, OCR text and query wording. An explicitly empty collection intentionally returns no sources. |
@@ -788,6 +818,12 @@ For an interview, choose either fictional Personal information or Company inform
 
 Do not claim a perfect privacy product, arbitrary agent coding, verified mailbox ownership, unrestricted LinkedIn integration, a knowledge graph, background scheduling or a free-service guarantee. The strength is a complete, tested boundary that you can trace from a button to a Python function and SQL/provider operation.
 
+
+### Choose a demo model from evidence
+
+**Inkling 2 Mini** is the tested baseline for this interview demo: the protected self-email proposal, GitHub README summary, cited synthetic RAG and complete Resume conversion worked. **DeepSeek V4.1 Flash** also completed the long fictional Resume after the output-budget fix. These two single Resume samples took 7.12 s and 13.66 s; they are not an average or a general model ranking. Qwen4 Max passed the connection/tool probe previously but was not re-tested through the full updated Resume workflow. It is different from the fine-tuned Qwen privacy masker.
+
+Use the tested model dropdown in Integrations; it applies to Assistant, Resume and Lab together. Availability, rate limits and provider credit can change. Check your app's daily ask allowance before a live demo; changing models does not reset it. A saved 30-day Lab replay needs no inference and is the reliable fallback for showing the actual masking/remapping stages. The animation is synthetic; label it as an explanation rather than a live run.
 
 ## 20. Technology and asset references
 

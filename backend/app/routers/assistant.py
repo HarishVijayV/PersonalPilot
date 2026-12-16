@@ -382,9 +382,14 @@ async def ask(
                 preview_data["run_values"] = registry.values
                 private_preview.encrypted_payload = encrypt(json.dumps(preview_data))
                 db.commit()
-            message, selected = await llm.chat(
-                db, messages, schemas, model_id, claims["role"]
-            )
+            if agent == "resume_tailor":
+                message, selected = await llm.chat(
+                    db, messages, schemas, model_id, claims["role"], 6000
+                )
+            else:
+                message, selected = await llm.chat(
+                    db, messages, schemas, model_id, claims["role"]
+                )
             model_id = getattr(selected, "id", model_id)
             calls = message.get("tool_calls") or []
             messages.append(message)
@@ -480,7 +485,9 @@ async def ask(
                 try:
                     ensure_capacity(db, claims["sub"])
                 except HTTPException as error:
-                    resume_draft_notice = error.detail + " Your draft is still available in this reply."
+                    resume_draft_notice = (
+                        error.detail + " Your draft is still available in this reply."
+                    )
                 else:
                     resume_draft = ResumeVersion(
                         user_id=claims["sub"],

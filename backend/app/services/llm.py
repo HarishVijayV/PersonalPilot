@@ -207,7 +207,9 @@ async def test_configuration(row):
     row.last_error = None
 
 
-async def chat(db: Session, messages, tools=None, config_id=None, role="user"):
+async def chat(
+    db: Session, messages, tools=None, config_id=None, role="user", max_tokens=1800
+):
     primary = (
         db.query(LLMConfiguration).filter(LLMConfiguration.is_primary.is_(True)).first()
     )
@@ -251,7 +253,12 @@ async def chat(db: Session, messages, tools=None, config_id=None, role="user"):
     for row in candidates:
         try:
             result = await send(
-                row.provider, decrypt(row.encrypted_key), row.model, messages, tools
+                row.provider,
+                decrypt(row.encrypted_key),
+                row.model,
+                messages,
+                tools,
+                max_tokens=max_tokens,
             )
             if row.last_error:
                 row.last_error = None

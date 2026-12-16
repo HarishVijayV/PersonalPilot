@@ -21,6 +21,22 @@ from app.services.google import access_token, credential
 from app.workspace_models import ActionProposal, ServiceCredential
 
 GITHUB_MCP = "https://api.githubcopilot.com/mcp/"
+GOOGLE_API_ROOTS = {
+    "drive": "https://www.googleapis.com/drive/",
+    "gmail": "https://www.googleapis.com/gmail/",
+    "calendar": "https://www.googleapis.com/calendar/",
+    "docs": "https://docs.googleapis.com/",
+    "sheets": "https://sheets.googleapis.com/",
+    "people": "https://people.googleapis.com/",
+}
+GOOGLE_API_NAMES = {
+    "drive": "Google Drive API",
+    "gmail": "Gmail API",
+    "calendar": "Google Calendar API",
+    "docs": "Google Docs API",
+    "sheets": "Google Sheets API",
+    "people": "People API",
+}
 
 
 class GoogleRejected(HTTPException):
@@ -45,12 +61,15 @@ def save_service_settings(db, row, values):
 
 
 async def google_request(db, user_id, purpose, method, path, **kwargs):
+    api, separator, remainder = path.partition("/")
+    if not separator or api not in GOOGLE_API_ROOTS:
+        raise HTTPException(422, "Unsupported Google API")
     token = await access_token(db, user_id, purpose)
     async with httpx.AsyncClient(timeout=30) as client:
         try:
             response = await client.request(
                 method,
-                "https://www.googleapis.com/" + path,
+                GOOGLE_API_ROOTS[api] + remainder,
                 headers={
                     "Authorization": "Bearer " + token,
                     **kwargs.pop("headers", {}),
@@ -63,6 +82,22 @@ async def google_request(db, user_id, purpose, method, path, **kwargs):
                 "Google could not be reached. The action may need checking before retrying",
             ) from None
     if response.status_code in {401, 403}:
+        try:
+            error = response.json().get("error", {})
+            disabled = any(
+                item.get("reason") == "accessNotConfigured"
+                for item in error.get("errors", [])
+            ) or any(
+                item.get("reason") == "SERVICE_DISABLED"
+                for item in error.get("details", [])
+            )
+        except (ValueError, TypeError, AttributeError):
+            disabled = False
+        if disabled:
+            raise GoogleRejected(
+                409,
+                f"The app owner must enable {GOOGLE_API_NAMES[api]} in Google Cloud before this connection can be used.",
+            )
         raise GoogleRejected(
             409,
             "Google access denied. Check the service API is enabled, file permission and connected account",
@@ -95,7 +130,9 @@ def github_token_values(data, require_refresh=False):
                 raise ValueError
             expires_at = datetime.now(timezone.utc) + timedelta(seconds=lifetime)
         except (ValueError, TypeError, OverflowError):
-            raise HTTPException(502, "GitHub returned an invalid token expiry") from None
+            raise HTTPException(
+                502, "GitHub returned an invalid token expiry"
+            ) from None
     if require_refresh and (not refresh or expires_at is None):
         raise HTTPException(502, "GitHub returned incomplete refresh credentials")
     return {
@@ -122,16 +159,23 @@ async def github_access_token(db, user_id):
         .with_for_update()
         .first()
     )
-    if row and row.encrypted_access_token and (
-        row.access_token_expires_at is None
-        or utc(row.access_token_expires_at) > datetime.now(timezone.utc) + timedelta(minutes=2)
+    if (
+        row
+        and row.encrypted_access_token
+        and (
+            row.access_token_expires_at is None
+            or utc(row.access_token_expires_at)
+            > datetime.now(timezone.utc) + timedelta(minutes=2)
+        )
     ):
         token = decrypt(row.encrypted_access_token)
         db.commit()
         return token
     if row is None or not row.encrypted_refresh_token:
         db.rollback()
-        raise HTTPException(409, "GitHub session expired. Reconnect GitHub in Integrations")
+        raise HTTPException(
+            409, "GitHub session expired. Reconnect GitHub in Integrations"
+        )
     from app.routers.connectors import github_config
 
     config = github_config(db)
@@ -153,11 +197,15 @@ async def github_access_token(db, user_id):
             )
         data = response.json()
         if not response.is_success or data.get("error"):
-            raise HTTPException(409, "GitHub access expired or was revoked. Reconnect GitHub")
+            raise HTTPException(
+                409, "GitHub access expired or was revoked. Reconnect GitHub"
+            )
         values = github_token_values(data, require_refresh=True)
     except (httpx.HTTPError, ValueError):
         db.rollback()
-        raise HTTPException(502, "GitHub token refresh is temporarily unavailable. Try again") from None
+        raise HTTPException(
+            502, "GitHub token refresh is temporarily unavailable. Try again"
+        ) from None
     except HTTPException:
         db.rollback()
         raise
