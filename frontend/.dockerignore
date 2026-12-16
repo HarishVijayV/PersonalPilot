@@ -2,3 +2,7 @@ node_modules
 .next
 .env*
 .vercel
+src/app/desktop
+src/lib/desktop.ts
+src/lib/site.ts
+public/technology/electron.svg

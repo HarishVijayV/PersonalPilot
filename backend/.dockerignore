@@ -5,3 +5,4 @@ tests
 .pytest_cache
 .vercel
 __pycache__
+app/routers/desktop.py
