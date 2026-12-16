@@ -48,7 +48,7 @@ const flows = [
       ["Python restores", "Validate and remap approved values"],
       ["Reply or action", "External writes need your approval"],
     ],
-    notes: ["Single and Agentic flow preserve the same masking boundary. Neither the coordinator nor specialists receive the private map. Tool results stay masked before further reasoning; fresh external reads remain withheld. Detection needs coverage review; encryption does not make detection perfect.", "start-masker.bat starts the local model and authenticated Cloudflare tunnel. Signed registration updates its changing URL without redeploying Vercel. Your laptop must stay awake. Live execution lasts 20 minutes; optional encrypted replay lasts 30 days and cannot execute old actions."],
+    notes: ["Single and Agentic flow preserve the same masking boundary. Neither the coordinator nor specialists receive the private map. Tool results stay masked before further reasoning; fresh external reads remain withheld. Detection needs coverage review; encryption does not make detection perfect.", "start-masker.bat starts the local GPU model and configured fixed ngrok tunnel; Cloudflare is the no-account fallback. Signed registration and authenticated health connect the hosted app without editing Vercel variables. stop-masker.bat stops this project's model and tunnel. Your laptop must stay awake. Live execution lasts 20 minutes; optional encrypted replay lasts 30 days and cannot execute old actions."],
     code: "MaskerSourceControl → routers/lab.py → services/masking.py → services/privacy.py → routers/assistant.py → ActionReview",
   },
   {

@@ -421,11 +421,22 @@ export const technologies: Technology[] = [
     name: "Cloudflare Tunnel",
     group: "hosting",
     badge: "CF",
-    role: "Optional authenticated laptop reachability",
+    role: "No-account fallback model tunnel",
     runs: "Laptop / HTTPS tunnel",
     code: "scripts/register_laptop.py",
     detail:
-      "cloudflared creates an HTTPS Quick Tunnel, not SSH. Its temporary URL may change on restart; the launcher signs and registers the current origin using HMAC-SHA256. FastAPI checks its timestamp and bearer-authenticated health before saving it. Only the model bridge is tunneled. Cloudflare is part of the trusted transport path; no permanent hostname is configured.",
+      "cloudflared provides the no-account fallback when ngrok is not configured. Its temporary HTTPS URL can change on restart or fail DNS. Signed registration and authenticated health verify the bridge before saving an address. Pasting a broken hostname cannot repair DNS. Only the model bridge is exposed.",
+  },
+  {
+    id: "ngrok",
+    name: "ngrok",
+    group: "hosting",
+    badge: "NG",
+    role: "Fixed-address authenticated local model tunnel",
+    runs: "Windows background agent / HTTPS tunnel",
+    code: "scripts/connect-ngrok-masker.ps1",
+    detail:
+      "The configured free account-assigned address stays the same after restarting start-masker.bat. The official executable signature is verified, the token is protected with Windows DPAPI outside the project, and traffic inspection is disabled. Vercel checks the signed registration and bridge authentication. stop-masker.bat stops only this project's model and tunnel. The laptop must remain awake. Current free limits include 1 GB outgoing traffic and 20,000 requests per month.",
   },
   {
     id: "githubactions",
