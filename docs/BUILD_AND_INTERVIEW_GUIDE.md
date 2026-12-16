@@ -171,6 +171,8 @@ Google **identity login** uses OpenID Connect to prove who signed in. It does no
 | Contacts | `contacts.readonly` | Google People API for names/emails; not mailbox access |
 | Calendar | `calendar.app.created` | A dedicated app-created calendar, not unrestricted personal calendars |
 
+The Tools menu gives each function a plain operation label such as Read, Search, List, Send, Create, Edit, Update or Rename, plus its short use case. Approval means the tool prepares a proposal and shows a review card; only the approved action executes. A single grant can cover several operations, such as reading and editing selected Drive files or reading/creating/updating app-calendar events. Gmail's three optional rows normally reuse the same Google sign-in session; they request different permissions, not three accounts.
+
 One Google account can grant all of these, but the current application asks for each permission separately. It deliberately sets `include_granted_scopes=false`; the Drive/Picker token must stay Drive-only, so replacing all grants with one broad token is not equivalent. A future combined-consent UI could still preserve separate least-privilege tokens internally.
 
 OAuth flow: click Connect → backend creates expiring state + PKCE challenge → Google consent → exact registered callback → code/token exchange → verify granted scope → encrypt access/refresh tokens in SQL. Later `access_token()` uses a still-valid token or refreshes it. Revocation/expired testing tokens need reconnect. Gmail read, Drive and other services have separate credential records.

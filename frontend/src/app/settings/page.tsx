@@ -304,7 +304,7 @@ export default function SettingsPage() {
               <p className="mt-2 text-xs leading-6 text-[var(--text-secondary)]">
                 {services.github?.connected
                   ? `Signed in as ${services.github.account}. Enable up to 20 repositories for the assistant.`
-                  : "Authorize your GitHub account, then enable repositories. OAuth repo permission can include private repositories; the assistant is restricted to your selection."}
+                  : "Connect your GitHub account, then choose repositories. List repositories, read/search code, check builds, and propose file edits or repository renames. Changes require approval. GitHub repo permission can include private repositories; the assistant uses only your selection."}
               </p>
               {!services.github?.connected && services.github?.configured !== false ? (
                 <button
@@ -405,10 +405,12 @@ export default function SettingsPage() {
             <>
               <p className="mt-2 text-xs leading-6 text-[var(--text-secondary)]">
                 {open === "calendar"
-                  ? "Uses a dedicated PersonalPilot calendar. Google delivers its reminders when this website is closed; in-app alerts update while you are here."
+                  ? "Read, create and update events in your dedicated PersonalPilot calendar. Changes require approval. Google delivers reminders when this website is closed; in-app alerts update while you are here."
                   : open === "gmail"
-                    ? "Inbox reading, sending and contacts each require their own permission. Every outgoing draft is reviewed before sending."
-                    : "Access is limited to files created or explicitly selected for this app. Google Docs/Sheets APIs must be enabled in the owner's Google project. Changes require approval."}
+                    ? "Use the same Google account for these three optional permissions. Connect only what you need: reading inbox updates, sending approved mail, or finding contacts. Each can be disconnected separately."
+                    : open === "sheets"
+                      ? "Read spreadsheet tabs and cell ranges, then propose updates. This shares the Drive connection for files you select. Updates require approval."
+                      : "List and import selected files, upload files, and read or propose edits to Google Docs. One Drive permission covers these actions for files created or explicitly selected for this app. AI edits require approval."}
               </p>
               {(open === "drive" || open === "sheets") &&
                 services.drive?.connected && (
@@ -455,9 +457,9 @@ export default function SettingsPage() {
               <div className="mt-4 space-y-3">
                 {(open === "gmail"
                   ? [
-                      ["gmail", "Inbox updates"],
-                      ["gmail_send", "Send mail"],
-                      ["contacts", "Contacts"],
+                      ["gmail", "Read inbox updates"],
+                      ["gmail_send", "Send approved mail"],
+                      ["contacts", "Search contacts"],
                     ]
                   : [
                       [
@@ -475,6 +477,7 @@ export default function SettingsPage() {
                   >
                     <div>
                       <p className="text-sm font-medium">{label}</p>
+                      {open === "gmail" && <p className="mt-1 text-xs text-[var(--text-secondary)]">{id === "gmail" ? "Read job-related updates for your Applications tracker." : id === "gmail_send" ? "Send the exact draft after you approve its review card." : "Find saved names and email addresses for recipients."}</p>}
                       <p className="mt-1 text-xs text-[var(--text-muted)]">
                         {services[id]?.connected
                           ? services[id].account || "Connected"

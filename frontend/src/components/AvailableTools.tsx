@@ -39,6 +39,32 @@ const hints: Record<string, Hint> = {
   propose_github_rename: { title: "Rename a repository", detail: "Requires repository admin rights and your approval.", example: "Prepare a repository rename after I supply its current and new name. Show it for approval." },
 };
 const services: Record<string, string> = { workspace: "PersonalPilot", drive: "Google Drive", docs: "Google Docs", sheets: "Google Sheets", contacts: "Google Contacts", calendar: "Google Calendar", gmail: "Gmail", github: "GitHub" };
+const actions: Record<string, string> = {
+  validate_contact: "Check",
+  search_jobs: "Search",
+  get_job: "Read",
+  search_documents: "Search",
+  get_resume: "Read",
+  application_summary: "Summarize",
+  read_memory: "Read",
+  drive_files: "List",
+  google_read_document: "Read",
+  google_sheet_info: "Read",
+  google_read_sheet: "Read",
+  contacts_search: "Search",
+  calendar_events: "Read",
+  github_repositories: "List",
+  github_read_file: "Read",
+  github_search_code: "Search",
+  github_build_status: "Read",
+  propose_gmail_send: "Send",
+  propose_docs_edit: "Edit",
+  propose_sheets_edit: "Update",
+  propose_calendar_create: "Create",
+  propose_calendar_update: "Update",
+  propose_github_edit: "Edit",
+  propose_github_rename: "Rename",
+};
 function displayService(tool: Tool) {
   if (["google_read_document", "propose_docs_edit"].includes(tool.name)) return "docs";
   if (["google_sheet_info", "google_read_sheet", "propose_sheets_edit"].includes(tool.name)) return "sheets";
@@ -102,7 +128,7 @@ function ToolMenu({ workspace, onUseExample, disabled }: Props) {
                 return <button type="button" key={tool.name} disabled={disabled || !hint || tool.available === false} title={tool.available === false ? `Connect ${services[service] || service} to use this tool` : hint ? "Use an example in your message" : tool.description}
                   onClick={() => { if (!hint) return; if (menu.current) menu.current.open = false; onUseExample(workspace === "privacy" && hint.privateExample ? hint.privateExample : hint.example); }}
                   className="block w-full rounded-xl px-2 py-2.5 text-left hover:bg-[var(--surface-sunken)] disabled:cursor-default disabled:opacity-60">
-                  <span className="flex items-center justify-between gap-2 text-xs font-medium"><span>{hint?.title || tool.name.replace(/_/g, " ")}</span>{tool.requires_approval && <span className="shrink-0 rounded-full bg-amber-500/10 px-1.5 py-0.5 text-[9px] font-normal text-amber-700 dark:text-amber-300">Approval</span>}</span>
+                  <span className="flex items-start justify-between gap-2 text-xs font-medium"><span className="min-w-0 leading-5">{hint?.title || tool.name.replace(/_/g, " ")}</span><span className="flex shrink-0 items-center gap-1">{actions[tool.name] && <span className="rounded-md bg-[var(--surface-sunken)] px-1.5 py-0.5 text-[10px] font-normal text-[var(--text-secondary)]">{actions[tool.name]}</span>}{tool.requires_approval && <span title="Shows a review card; runs only after you approve" className="rounded-md bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-normal text-amber-700 dark:text-amber-300">Approval</span>}</span></span>
                   <span className="mt-1 block text-[11px] leading-5 text-[var(--text-secondary)]">{hint?.detail || tool.description}</span>
                 </button>;
               })}
@@ -110,7 +136,7 @@ function ToolMenu({ workspace, onUseExample, disabled }: Props) {
           })}
         </div>
         <div className="shrink-0 border-t border-[var(--border-subtle)] px-4 py-3 text-[10px] leading-5 text-[var(--text-muted)]">
-          {workspace === "privacy" ? "Use reviewed collections for private context. Live external reads and saved memory stay in Assistant." : workspace === "resume" ? "Start with an active resume. Ask for feedback or a tailored draft; new drafts stay inactive until you activate them." : "Connected-service permissions apply. Sending or changing external data always needs your approval."}
+          {workspace === "privacy" ? "Use reviewed collections for private context. Live external reads and saved memory stay in Assistant. Approval means you review a card before the action runs." : workspace === "resume" ? "Start with an active resume. Ask for feedback or a tailored draft; new drafts stay inactive until you activate them." : "Approval means you review a card before sending or changing anything. The action runs only after you approve."}
           {workspace !== "resume" && <Link href="/settings" className="mt-1 block text-[var(--accent)] hover:underline">Manage connections ↗</Link>}
         </div>
       </div>
