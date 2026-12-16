@@ -95,9 +95,9 @@ The three maintained Markdown files in `docs/` are:
 
 - [Complete application guide](docs/BUILD_AND_INTERVIEW_GUIDE.md): product, code/files, pages, button → endpoint → Python/SQL flow, tools/MCP, RAG/OCR, masking, auth/security, caches, setup, deployment, limits, testing and glossary.
 - [50 interview questions and answers](docs/INTERVIEW_50.md).
-- [Test report and interview demo](docs/TEST_REPORT_AND_DEMO.md): verified results, fixes, model recommendations, limits, retained demo and remaining owner setup.
+- [Demo cases and tool test report](docs/TEST_CASES_AND_TOOL_REPORT.md): copy/paste cases for every tool and main page, a short interview order, then verified results and remaining limits.
 
-Known limits: live checks found Drive, Docs, Sheets, People and Calendar APIs disabled in the registered Google Cloud project; their operations need activation and verification. Gmail read/send and selected GitHub read/write paths passed real tests. The supplied masker has missed entities; OCR covers printed English text rather than general image understanding; edited-source PDF export uses a simple template. Use synthetic data for a public demo and review sensitive fields before AI use.
+Live retests passed Drive listing/upload/import, Docs and Sheets approved edits/readback, Contacts lookup and Calendar create/update/readback after owner API activation. Gmail read/send and selected GitHub read/write paths also passed. Picker uses a separately restricted browser key; its interactive check is recorded in the test report. The supplied masker has missed entities; OCR covers printed English text rather than general image understanding; edited-source PDF export uses a simple template. Use synthetic data for a public demo and review sensitive fields before AI use.
 
 ## Repository separation
 

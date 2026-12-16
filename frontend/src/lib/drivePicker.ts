@@ -2,6 +2,7 @@ import { request } from "./api";
 
 type PickerData = { action: string; docs?: { id: string }[] };
 interface PickerBuilder {
+  setOrigin(origin: string): PickerBuilder;
   setDeveloperKey(key: string): PickerBuilder;
   setAppId(id: string): PickerBuilder;
   setOAuthToken(token: string): PickerBuilder;
@@ -73,6 +74,7 @@ export async function pickDriveFile(
         "application/vnd.google-apps.document,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,text/markdown",
     );
   new picker.PickerBuilder()
+    .setOrigin(window.location.origin)
     .setDeveloperKey(data.developer_key)
     .setAppId(data.app_id)
     .setOAuthToken(data.access_token)
