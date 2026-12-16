@@ -22,7 +22,7 @@ Checked: **16 December 2026**. This is the release report: what changed, what re
 | Google operations used the wrong API root | Fixed official Docs, Sheets and People hosts. API-disabled responses now explain the required owner setup. |
 | Resume-to-LaTeX stopped early even after changing models | Raised Resume output allowance from **1,800 to 6,000 tokens per model call**. Truncated output is still rejected; AI drafts remain inactive until explicitly activated. |
 | Dashboard occasionally showed a generic failure | Production logs identified a lost SQL connection. Its read-only summary discards that connection and retries **once**. Writes are not automatically replayed. |
-| Technology Map missed recent work | Updated to **41 components and seven expandable flows**, including catalogue caching, OCR, Resume/LaTeX, shared Google grants and Dashboard recovery. |
+| Technology Map missed recent work | Updated to **41 components and eight expandable flows**, including agent execution, catalogue caching, OCR, Resume/LaTeX, shared Google grants and Dashboard recovery. |
 
 The broader application retains collection-first uploads, separate Assistant/Privacy histories, focused Resume editing, tool capability menus, approval cards, the enlarged Privacy example/replay and Modal/local-masker selection. The guide explains their wiring.
 
@@ -32,7 +32,7 @@ The broader application retains collection-first uploads, separate Assistant/Pri
 
 | Area | Result and evidence |
 |---|---|
-| Maintained automated checks | **136 backend tests** passed; Ruff passed. **13 frontend state/cache tests** passed: seven session, two workspace and four catalogue tests. Frontend lint, typecheck and production build passed. |
+| Maintained automated checks | **152 backend tests** passed across the maintained suite and final added coverage; Ruff passed. **13 frontend state/cache tests** passed: seven session, two workspace and four catalogue tests. Frontend lint, typecheck and production build passed. |
 | Navigation and UI | All nine main sidebar routes; Profile, Notifications, Privacy Example, Technology Map and Analytics redirect checked. Sidebar/account-menu return from integration details and Back/Forward worked. Models reopened from cache; Models/Tools Refresh fetched again. |
 | Final production smoke check | Website-proxied health, login and Dashboard summary: **200**. A navigation-only test account had zero owned documents/applications and no active resume; all 182 activity days were empty. Shared public jobs are intentionally global. |
 | Gmail | Real mailbox read and **one email to the same connected mailbox** passed. Readback contained the restored name. Duplicate approval returned **409** before another send. No outside recipient was used. |
@@ -104,7 +104,7 @@ At the time of testing, the connected account's catalogue showed **23 Assistant 
 | Google integration | Our Python adapters call **Google REST APIs directly**. This is not a Google-hosted or Python MCP server. |
 | GitHub integration | Our outbound client uses **GitHub-hosted MCP** for supported repository operations, plus selected REST adapters. OAuth and repository selection control access. |
 
-Own chats call internal Python tools directly. Serving two tools over our MCP endpoint does not mean every internal function runs through MCP. One bounded planner has workspace-specific configurations; there is no LangGraph/LangChain framework or independent agent for each service.
+Own chats call internal Python tools directly. Serving two tools over our MCP endpoint does not mean every internal function runs through MCP. The default is one planner; optional Agentic flow adds scoped service specialists. There is no LangGraph/LangChain dependency. Specialists run on demand in the existing backend and use the selected model, not additional always-running deployments.
 
 Google identity login is separate from service authorization. **Drive/Docs/Sheets** share one grant and disconnect together. **Gmail/Contacts** have a separate card/consent, and **Calendar** is separate. GitHub is separate again. OAuth app registration is a one-time owner responsibility; other users authorize their own accounts through it, subject to provider testing/access restrictions.
 
@@ -114,7 +114,7 @@ Google identity login is separate from service authorization. **Drive/Docs/Sheet
 |---|---|
 | AI asks | Normal user **10/day**, owner **30/day**; resets at **00:00 UTC / 05:30 IST** |
 | Masking previews | Modal **3/10** per day and local **30/100** per day, normal user/owner respectively |
-| Planner | At most **five iterations**, up to **four calls/iteration**, with duplicate suppression |
+| Planner | Single/Resume: **5 model turns**. Agentic: **8 shared turns**, **3 handoffs**, **3 turns/specialist**. Both: **12 total tool/delegation calls**, up to **4 per response**, no recursive delegation |
 | Email | Up to **five recipients**, separate sends, body at most **12,000 characters** |
 | Docs / Sheets | Docs read 16,000 characters, plain-text edit 30,000 with revision guard. Sheets edits up to 100 rows × 26 columns; 2,000 characters/cell. |
 | Calendar | App-created calendar only, no guests; event duration under one week |
@@ -159,3 +159,22 @@ Interview pitch: **“I built a workspace that retrieves document evidence and u
 - See [security controls](BUILD_AND_INTERVIEW_GUIDE.md#11-security-controls-and-trust-boundaries) and [login, refresh and browser state](BUILD_AND_INTERVIEW_GUIDE.md#13-login-refresh-tokens-and-browser-state) for signing, encryption, rotating sessions, ownership checks and cache boundaries. These controls do not replace model-output review or provider setup.
 
 The two technical documents explain the stable implementation. This third document records observed results and the next owner actions; update its date when those results change.
+
+## 10. Added: switchable coordinator and specialists
+
+**Where:** Account menu → Technology Map → Assistant execution → **Single flow / Agentic flow**. The button saves your own account setting in SQL via `GET/PUT /api/agents/flow`. Single is the default. It applies to the next Assistant or Privacy Lab message, including the next turn of an existing chat, without changing history or a request already running. Resume always keeps one focused planner.
+
+- **Single:** one planner → permitted tools → reply.
+- **Agentic:** coordinator → needed GitHub / Drive-Docs-Sheets / Gmail-Contacts / Calendar specialist → permitted Python tools → specialist report → coordinator reply. Internal collection retrieval/jobs/validation stay direct coordinator tools.
+- **Assistant:** original context in either mode.
+- **Privacy Lab:** reviewed aliases in either mode; encrypted map remains only in Python/SQL. Every model role preserves the same masking, permission and write-approval boundary.
+
+Each role is a real separate model/tool loop, using the selected model with a narrower tool schema. It is not just a renamed function. Specialists cannot recursively delegate or execute approvals. Disconnected/withheld operations are never assigned. Selecting Agentic flow does not create new Google permissions or enable disabled APIs.
+
+One ask shares the limits in section 7; no specialist receives its own fresh eight-turn allowance. More calls can increase cost and latency; compare using the same small prompt, rather than claiming multi-agent is always faster or better. The app shows total model turns, not a dollar-accurate token bill.
+
+New answers show expandable **Agentic flow** details with the actual task, specialist, tools and returned report. These records survive in encrypted chat history and new 30-day Lab replays. The Privacy Example page also has a clearly labelled synthetic agentic illustration; playback never performs a real action. The earlier retained self-email replay predates specialists and is not rewritten to pretend that a handoff happened.
+
+Automated tests cover real coordinator/specialist routing, Google-file-to-email chaining with synthetic tool results, cross-specialist/recursive-tool rejection, shared budgets, account-setting isolation, single-flow compatibility and unchanged Resume scope. The protected HTTP test asserts that all four coordinator/specialist calls contain aliases only, verifies the encrypted map before each call, and creates a **pending** email proposal with restored values. It does not send mail or prove Google file APIs are enabled. Earlier live provider results in section 3 remain scoped to those tested operations.
+
+A **live reasoning-provider check** also completed a fictional Google-document → Gmail-proposal task through two specialists: **7 model turns**, **4 tool/delegation calls**, **21.51 seconds** for this single sample. It began with Inkling 2 Mini; the configured tested fallback chain also used DeepSeek V4.1 Flash. Tool results were synthetic and no Google service write or real email happened. This verifies model-driven handoff behaviour, not activation of the blocked Google APIs. It consumed provider credits; it is not a speed benchmark or a guarantee that one model always completes the task alone.

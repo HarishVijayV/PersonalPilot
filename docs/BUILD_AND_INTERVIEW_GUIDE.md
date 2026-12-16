@@ -10,7 +10,7 @@ A user clicks a button in the browser. React calls a URL such as `/api/agents/as
 
 Read sections 1–4 for the product and files, 5–9 for tools/RAG/privacy, 10–13 for SQL/security/request flow, then 14–18 for operation and terminology. Section 19 is a short demo. Use the interview file for practice after understanding the flow.
 
-For each feature, open its UI and follow **button → `api.ts` → router → service → SQL/provider → response**. Start with Resume upload, then a document collection, Assistant retrieval, Privacy Lab, and finally Integrations. Section 12 is the lookup table; you do not need to memorize every filename before trying the page. The app has two planner configurations, not a separate autonomous agent for every feature.
+For each feature, open its UI and follow **button → `api.ts` → router → service → SQL/provider → response**. Start with Resume upload, then a document collection, Assistant retrieval, Privacy Lab, and finally Integrations. Section 12 is the lookup table; you do not need to memorize every filename before trying the page. Assistant/Lab can use a single planner or a coordinator with scoped service specialists; Resume keeps its focused single planner. These are roles in one backend, not separately hosted autonomous services.
 
 | Find an answer | Section |
 |---|---|
@@ -85,6 +85,7 @@ backend/main.py                 Vercel entry point
 backend/app/main.py             FastAPI instance, middleware and router registration
 backend/app/routers/             HTTP endpoints
 backend/app/services/            RAG, model clients, tool execution and connectors
+backend/app/services/agent_runtime.py single planner or bounded coordinator/specialist execution
 backend/app/core/                settings, JWT/passwords, encryption, usage budgets, parsers
 backend/app/models.py           account/resume/application ORM classes
 backend/app/workspace_models.py document/collection/model/trace/map/connector ORM classes
@@ -116,7 +117,7 @@ The endpoint map in section 12 names the specific helpers used by UI actions. `d
 | `/notifications`, `/logs` | Notifications, action status, traces and feedback | `routers/notifications.py`, `assistant.py`, `connectors.py` |
 | `/analytics` | Compatibility route for analytics; main experience is Dashboard → More insights | Redirects to `/dashboard?insights=1#insights`; `DashboardInsights.tsx` |
 | `/privacy/example` | Enlarged synthetic flow or selected completed-run replay; live chats continue in account-scoped memory during this visit | `PrivacyJourney.tsx`; animation stays outside chat; no inference/tool calls |
-| `/technology` | Logo explorer, tool/workspace matrix, then Explore architecture → seven expandable hosting/account/privacy/RAG/resume/activity/cache flows | `lib/technology.ts`, `ArchitectureFlows.tsx`; static UI, no model calls or diagram dependency |
+| `/technology` | Logo explorer, tool/workspace matrix, account Single/Agentic flow button, then eight expandable architecture flows | `lib/technology.ts`, `ArchitectureFlows.tsx`, `AgentFlowControl.tsx`; flow setting uses SQL, diagrams make no model calls |
 
 Files are uploaded inside a collection in the UI. Earlier unfiled files are preserved and can be assigned from their menu. The API still accepts an omitted collection for older clients; this is compatibility, not an ownership bypass. Collections may contain the same file. Removing a collection keeps files.
 
@@ -152,7 +153,44 @@ There are at most **30 versions per account**, including AI drafts; delete inact
 
 ## 5. The planner and all tools
 
-The planner was implemented directly in Python using chat/tool-call messages. At most five LLM iterations and four calls per iteration are allowed. Repeated identical tool requests are detected. Tool names must be allowlisted; JSON arguments must match a schema. The LLM proposes a call; **Python** executes it after validation. The model never directly gets database credentials or arbitrary code execution.
+The runtime is implemented directly in Python using chat/tool-call messages; there is no LangGraph/LangChain dependency. Tool names must be allowlisted and JSON arguments match a schema. The LLM proposes a call; **Python** executes it after validation. Models never receive database credentials, the private alias registry or an arbitrary code-execution tool.
+
+### Single flow and Agentic flow
+
+Open **Technology Map → Assistant execution**. The two buttons save `single` or `specialists` through authenticated `GET/PUT /api/agents/flow`, in `AppSetting` key `agent-flow:user:<id>`. Each user changes only their own setting. The default is Single flow. The server reads it once at the beginning of an Assistant/Lab request; switching affects the next message, not a running task. It does not change the model choice, connections, chat history or Resume configuration.
+
+| Mode | Actual execution | Shared limits per ask |
+|---|---|---|
+| Single flow | One planner calls its permitted internal/connector tools directly | 5 model turns, 12 tool calls, up to 4 calls in one model response |
+| Agentic flow | Coordinator uses internal tools directly and delegates connected-service work to scoped specialists; specialist tools/results return to it before the answer | 8 model turns **total**, 12 tool/delegation calls **total**, at most 3 handoffs, 3 turns per specialist, up to 4 calls in one response |
+| Resume | Focused single planner with four tools and a 6,000-token output ceiling per model call | 5 model turns, 12 tool calls; no service specialists |
+
+The final allowed turn is reserved for summarizing verified evidence and unfinished work. All roles use the same selected reasoning configuration and tested fallback policy; a specialist is a separate prompt/tool scope and model call, not another deployed model or server. Delegation is on demand; greetings and internal-only questions need no specialist calls. Extra calls can increase tokens and latency, and are not guaranteed to improve answers. One ask still reserves one daily app slot; nested calls share the request cap instead of receiving fresh budgets. Provider fallback attempts can add HTTP calls within a logical model turn.
+
+| Specialist | Tools it may receive after connection/privacy filtering |
+|---|---|
+| GitHub | Enabled repo listing, bounded file/code/check reads, approved edit/rename proposals |
+| Drive, Docs & Sheets | Selected-file listing, Doc/Sheet reads and edit proposals |
+| Gmail & Contacts | Contact lookup and email-send proposals; inbox sync stays in Applications, not a fresh chat inbox tool |
+| Calendar | App-calendar event reads and create/update proposals |
+
+```mermaid
+flowchart LR
+  Input[Assistant original input / Lab reviewed aliases] --> Choice[Account flow setting]
+  Choice -->|Single| P[One planner]
+  Choice -->|Agentic| C[Coordinator]
+  C <-->|Focused task / evidence report| S[GitHub / Google files / Gmail / Calendar specialist]
+  P <--> T[Permission-checked Python tools]
+  C <-->|Internal RAG / jobs / validation| T
+  S <--> T
+  T --> A[Writes remain approval proposals]
+  P --> R[Reply; Lab restores aliases]
+  C --> R
+```
+
+Specialists cannot delegate recursively, approve writes, inherit another specialist's tools or expand OAuth permissions. Their schemas are built only from `planner_functions()`' permitted terminal operations. Each connector call rechecks the current grant. The Tools menu continues to list terminal capabilities, not delegation wrappers. Actual handoffs include specialist, delegated task, tools used and report; they are saved in encrypted conversation exchanges and new Lab replays and shown in expandable answer details.
+
+**Privacy is independent of flow choice:** Assistant uses original context in either mode. Privacy Lab uses reviewed aliases in either mode; every coordinator/specialist model call checks the 20-minute live window and persists the encrypted map beforehand. The map never enters model context. Fresh external reads and saved memory remain withheld. Python resolves approved aliases for permitted tool operations, then restores the final reply. Existing old replays have no specialist records to backfill. The synthetic Example page labels its agentic illustration; actual runs show only recorded handoffs.
 
 | Internal tool | Assistant | Privacy Lab | Resume | Purpose |
 |---|---|---|---|---|
@@ -184,7 +222,7 @@ Connected tools are offered only to Assistant/Privacy Lab, not globally to every
 
 | Feature | What to ask / practical bound |
 |---|---|
-| Assistant / Lab planner | At most five reasoning iterations and four tool calls per iteration; duplicate requests reuse the earlier result. Narrow a repo question to README or a named file. Normal accounts have 10 ask requests/day, owner 30; failed attempts can still consume a reserved slot. |
+| Assistant / Lab planner | Single: 5 model turns; Agentic: 8 total including specialists. Both allow 12 total tool/delegation calls, at most 4 per response. Agentic allows 3 handoffs and 3 turns/specialist; no recursive delegation. Duplicate requests are suppressed. Normal accounts have 10 asks/day, owner 30; failed attempts can consume a reserved slot. |
 | Gmail / Contacts | Up to five chosen recipients per proposal, separate messages, body up to 12,000 characters. Contact search returns up to 10 addresses. `validate_contact` checks syntax only; the successful self-send/readback is a delivery check for that mailbox, not arbitrary address verification. |
 | Drive / Docs | Only app-created or explicitly selected files. Upload/import 3 MB; Doc read returns up to 16,000 text characters; proposed plain-text append/replace up to 30,000, with a revision check. |
 | Sheets | Inspect tabs, then read an explicit A1 range. Read output is bounded; proposed updates allow 100 rows × 26 columns and 2,000 characters/cell. Cell snapshots detect some concurrent changes, not atomic multi-editor transactions. |
@@ -416,7 +454,8 @@ All backend paths below start with `/api`.
 | Saved full Lab demos | `GET /privacy/replays`, `GET/DELETE /privacy/replays/{id}` | `routers/lab.py`, `services/privacy_replays.py`; user-scoped `PrivacyReplay`; created server-side only from a reviewed completed ask with the explicit save flag |
 | Mask input | `POST /privacy/preview`, `POST /privacy/review` | `routers/lab.py` → `services/masking.py` → Qwen → alignment + narrow missed-name guard → encrypted `MaskingPreview`; correction repeats checks |
 | Masker source/check | `GET /privacy/sources`; `POST /privacy/preview` with `source: auto/modal/laptop` | `MaskerSourceControl` → `routers/lab.py` → `services/masking.py`; authenticated health check, separate cloud/local SQL quotas |
-| Technology map / expand flows | `/technology` page | `lib/technology.ts`, `ArchitectureFlows.tsx`; seven expandable diagrams below the matrix, no inference/API requests from those controls |
+| Technology map / expand flows | `/technology` page | `lib/technology.ts`, `ArchitectureFlows.tsx`; eight expandable diagrams, no inference from diagram controls |
+| Technology map / Single or Agentic button | `GET/PUT /api/agents/flow` | `AgentFlowControl.tsx` → `routers/assistant.py:selected_flow()` → owned `AppSetting`; next Assistant/Lab request selects `services/agent_runtime.py` mode |
 | Resume upload/save/list | `POST /resume/upload`, `POST /resume/save`, `GET /resume/versions` | `parse_upload()` / `latex_to_text()` → bounded owned `ResumeVersion`; manual save activates and mirrors `UserProfile` |
 | Review/activate/delete version | `GET /resume/versions/{id}`, `POST /resume/versions/{id}/activate`, `DELETE /resume/versions/{id}` | Owner filters; opening is read-only; activation is explicit; active/last version protected from deletion |
 | Resume preview/export | `GET /resume/download?fmt=pdf|tex|txt&version_id=...` | Original PDF bytes or ReportLab text-layout PDF; raw source export, no server TeX execution |
@@ -712,7 +751,8 @@ See the separate [test report and interview demo](TEST_REPORT_AND_DEMO.md) for t
 
 | Feature / boundary | Latest evidence and remaining limit |
 |---|---|
-| Automated checks | **136 maintained backend tests passed**, including auth/refresh, ownership, collections, tools, proposal claims, aliases, replays, OCR and model routing. New tests cover each official Google API host, safe API-disabled errors and Resume's separate output budget. Thirteen browser session/workspace/catalogue cache tests and frontend lint/types/build passed. Live browser checks confirmed sidebar/account-menu return, Back/Forward, all main sidebar routes, Profile, Notifications, Example flow, Technology Map and Analytics redirect. The model list re-opened from cache with the same checked timestamp, and its Refresh control fetched again. |
+| Automated checks | **152 maintained backend tests passed** across the suite and final added coverage, including auth/refresh, ownership, collections, tools, proposal claims, aliases, replays, OCR and model routing. Sixteen new runtime/settings cases cover specialist isolation, handoffs, budgets, original-versus-masked context and unchanged Resume scope. Thirteen browser session/workspace/catalogue cache tests and frontend lint/types/build passed. Live browser checks confirmed sidebar/account-menu return, Back/Forward, all main sidebar routes, Profile, Notifications, Example flow, Technology Map and Analytics redirect. The model list re-opened from cache with the same checked timestamp, and its Refresh control fetched again. |
+| Optional specialist flow | A live provider check with fictional tool results completed Google-file → Gmail specialist handoffs in 7 model turns / 4 tool/delegation calls, taking 21.51 seconds in one sample. Inkling 2 Mini and its tested DeepSeek V4.1 Flash fallback both appeared. No real Google write/email was performed. Automated protected HTTP coverage preserved aliases through all coordinator/specialist calls and saved only a pending restored proposal. See the report for this distinction from earlier live service tests. |
 | Protected email: real useful action | A real local Qwen proposal masked the test name/address. Assertions checked all three reasoning calls contained neither original value. The LLM requested an alias-based email proposal; Python restored the approved recipient/body, the normal approval function sent exactly one self-email, and Gmail readback contained the restored name. The encrypted 30-day Lab replay was saved. The replay records the proposal; the later delivery result remains in the action record. |
 | Approval safeguards | Safeguards were never disabled. The maintenance test invoked the existing approval path only for the explicitly authorized test actions. Repeating approval of the completed email returned 409 before a second send. No outside recipient or calendar guest was used. |
 | GitHub: real provider | Identity, enabled-repo listing, hosted-MCP README reading/code search and build-status adapters worked. MCP created a temporary branch, commit and draft PR. Branch readback matched the proposed text and default-branch SHA stayed unchanged. The test PR was closed without merge and its branch deleted. Existing repo names and repository selections stayed unchanged. Rename execution was not attempted because there was no disposable repo with deletion permission; automated tests cover it. |

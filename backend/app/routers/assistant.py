@@ -26,11 +26,13 @@ from app.core.crypto import decrypt, encrypt
 from app.services.tools import TOOL_SCHEMAS, known_names, run_tool
 from app.services.resume_editor import extract_draft, ensure_capacity
 from app.core.usage import reserve
+from app.services.agent_runtime import run_planner
 from app.workspace_models import (
     AgentTrace,
     Feedback,
     AssistantConversation,
     MaskingPreview,
+    AppSetting,
 )
 
 router = APIRouter(tags=["assistant"])
@@ -44,6 +46,33 @@ AGENTS = {
         "tools": ["get_resume", "get_job", "search_jobs", "search_documents"],
     },
 }
+
+
+class FlowSettings(BaseModel):
+    mode: Literal["single", "specialists"]
+
+
+def selected_flow(db, user_id):
+    row = db.get(AppSetting, "agent-flow:user:" + user_id)
+    mode = row.payload.get("mode") if row else "single"
+    return mode if mode in {"single", "specialists"} else "single"
+
+
+@router.get("/agents/flow")
+def flow_settings(claims=Depends(get_current_claims), db: Session = Depends(get_db)):
+    return {"mode": selected_flow(db, claims["sub"])}
+
+
+@router.put("/agents/flow")
+def save_flow_settings(payload: FlowSettings, claims=Depends(get_current_claims), db: Session = Depends(get_db)):
+    key = "agent-flow:user:" + claims["sub"]
+    row = db.get(AppSetting, key)
+    if row:
+        row.payload = {"mode": payload.mode}
+    else:
+        db.add(AppSetting(key=key, payload={"mode": payload.mode}))
+    db.commit()
+    return {"mode": payload.mode}
 
 
 @router.get("/agents")
@@ -324,7 +353,7 @@ async def ask(
         )
     functions = planner_functions(db, claims["sub"], agent, payload.mask_pii)
     allowed = [tool["name"] for tool in functions]
-    schemas = [{"type": "function", "function": tool} for tool in functions]
+    flow_mode = selected_flow(db, claims["sub"]) if agent == "assistant" else "single"
     instructions = (
         (
             "You are a resume editor working only on the user's resume. For a greeting, ask what resume change they want. "
@@ -372,7 +401,8 @@ async def ask(
     tool_calls, private_calls, sources, seen = [], [], [], set()
     final, selected, stopped = "", None, False
     try:
-        for iteration in range(5):
+        async def generate(context, schemas):
+            nonlocal selected, model_id
             if private_preview:
                 if datetime.now(timezone.utc) >= expires:
                     raise HTTPException(
@@ -384,95 +414,60 @@ async def ask(
                 db.commit()
             if agent == "resume_tailor":
                 message, selected = await llm.chat(
-                    db, messages, schemas, model_id, claims["role"], 6000
+                    db, context, schemas, model_id, claims["role"], 6000
                 )
             else:
                 message, selected = await llm.chat(
-                    db, messages, schemas, model_id, claims["role"]
+                    db, context, schemas, model_id, claims["role"]
                 )
             model_id = getattr(selected, "id", model_id)
-            calls = message.get("tool_calls") or []
-            messages.append(message)
-            if not calls:
-                final = message.get("content") or "No answer was returned."
-                break
-            if len(calls) > 4:
-                raise HTTPException(
-                    422, "The agent requested too many tools in one step"
-                )
-            for call in calls:
-                name = call.get("function", {}).get("name", "")
-                if name not in allowed:
-                    raise HTTPException(403, "Agent requested a disallowed tool")
-                try:
-                    arguments = json.loads(call["function"]["arguments"])
-                    marker = name + json.dumps(arguments, sort_keys=True)
-                    if marker in seen:
-                        result, citations = (
-                            {
-                                "notice": "This tool request was already answered; use the earlier result"
-                            },
-                            [],
+            return message
+
+        async def execute(name, arguments, actor):
+            if name not in allowed:
+                raise HTTPException(403, "Agent requested a disallowed tool")
+            try:
+                marker = name + json.dumps(arguments, sort_keys=True)
+                if marker in seen:
+                    result, citations = (
+                        {"notice": "This tool request was already answered; use the earlier result"}, [],
+                    )
+                else:
+                    seen.add(marker)
+                    if name in connector_names():
+                        result, citations = await run_connector(
+                            db, claims["sub"], name, arguments, registry, payload.mask_pii,
                         )
                     else:
-                        seen.add(marker)
-                        if name in connector_names():
-                            result, citations = await run_connector(
-                                db,
-                                claims["sub"],
-                                name,
-                                arguments,
-                                registry,
-                                payload.mask_pii,
-                            )
-                        else:
-                            result, citations = await run_in_threadpool(
-                                run_tool,
-                                db,
-                                claims["sub"],
-                                name,
-                                arguments,
-                                registry,
-                                scope,
-                                payload.retrieval_mode,
-                                payload.mask_pii,
-                            )
-                except (ValueError, KeyError, TypeError):
-                    raise HTTPException(
-                        422,
-                        "Agent tool arguments were invalid or referenced unapproved aliases",
-                    ) from None
-                sources.extend(citations)
-                preview = json.dumps(result, ensure_ascii=False)
-                tool_calls.append(
+                        result, citations = await run_in_threadpool(
+                            run_tool, db, claims["sub"], name, arguments, registry,
+                            scope, payload.retrieval_mode, payload.mask_pii,
+                        )
+            except (ValueError, KeyError, TypeError):
+                raise HTTPException(
+                    422, "Agent tool arguments were invalid or referenced unapproved aliases",
+                ) from None
+            sources.extend(citations)
+            preview = json.dumps(result, ensure_ascii=False)
+            tool_calls.append({
+                "tool": name, "agent": actor, "arguments": arguments,
+                "result_preview": preview[:700],
+                "proposal_id": result.get("proposal_id") if isinstance(result, dict) else None,
+            })
+            if private_preview:
+                from app.services.connector_tools import resolve_values
+
+                private_calls.append(
                     {
-                        "tool": name,
-                        "arguments": arguments,
-                        "result_preview": preview[:700],
-                        "proposal_id": result.get("proposal_id")
-                        if isinstance(result, dict)
-                        else None,
+                        "tool": name, "agent": actor, "arguments": arguments,
+                        "resolved_arguments": resolve_values(arguments, registry),
+                        "masked_result": result,
                     }
                 )
-                if private_preview:
-                    from app.services.connector_tools import resolve_values
+            return result
 
-                    private_calls.append(
-                        {
-                            "tool": name,
-                            "arguments": arguments,
-                            "resolved_arguments": resolve_values(arguments, registry),
-                            "masked_result": result,
-                        }
-                    )
-                messages.append(
-                    {"role": "tool", "tool_call_id": call["id"], "content": preview}
-                )
-        else:
-            stopped, final = (
-                True,
-                "The assistant reached its tool budget. Narrow the question and try again.",
-            )
+        plan = await run_planner(messages, functions, generate, execute, coordinated=flow_mode == "specialists")
+        final, stopped = plan.answer, plan.stopped
         try:
             restored = registry.restore(final) if payload.mask_pii else final
         except ValueError as error:
@@ -529,6 +524,8 @@ async def ask(
                     "answer": final,
                     "trace_id": trace.id,
                     "model": selected.model if selected else None,
+                    "flow_mode": flow_mode,
+                    "delegations": plan.delegations,
                 }
             ]
         )[-12:]
@@ -604,7 +601,9 @@ async def ask(
                     "model": selected.model if selected else "",
                     "trace_id": trace.id,
                     "sources": sources,
-                    "iterations": iteration + 1,
+                    "iterations": plan.model_calls,
+                    "flow_mode": flow_mode,
+                    "delegations": plan.delegations,
                     "stopped_early": stopped,
                     "masking_seconds": preview_data.get("elapsed_seconds"),
                 },
@@ -615,15 +614,16 @@ async def ask(
             "conversation_id": session.id,
             "resume_draft_id": resume_draft.id if resume_draft else None,
             "resume_draft_notice": resume_draft_notice,
-            "mode": "routed",
-            "routing_reason": "One bounded planner with permission-checked tools",
+            "mode": flow_mode,
+            "routing_reason": "Coordinator with scoped service specialists" if flow_mode == "specialists" else "Single planner with permission-checked tools",
             "answer": restored,
             "masked_prompt": question,
             "masked_answer": final if payload.mask_pii else None,
             "mapping": registry.values if private_preview else None,
             "private_tool_trace": private_calls if private_preview else None,
             "tool_calls": tool_calls,
-            "iterations": iteration + 1,
+            "iterations": plan.model_calls,
+            "delegations": plan.delegations,
             "stopped_early": stopped,
             "sources": sources,
             "trace_id": trace.id,

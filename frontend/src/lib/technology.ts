@@ -220,14 +220,14 @@ export const technologies: Technology[] = [
   },
   {
     id: "planner",
-    name: "Tool planner",
+    name: "Planner & specialists",
     group: "ai",
     badge: "AI",
-    role: "Bounded tool-calling loop",
+    role: "Single planner or coordinator with service specialists",
     runs: "FastAPI + selected reasoning provider",
-    code: "backend/app/routers/assistant.py",
+    code: "backend/app/routers/assistant.py · services/agent_runtime.py",
     detail:
-      "One custom Python loop has Assistant and Resume tool configurations. Privacy Lab reuses Assistant with reviewed masking. Limits and schemas control execution; it is not LangGraph.",
+      "Choose Single flow or Agentic flow below. Single uses direct permitted tools. Agentic adds on-demand GitHub, Google files, Gmail/Contacts and Calendar specialists that report to a coordinator. Both Assistant and Privacy Lab use this choice; only Lab adds masking/remapping. Resume stays single. The selected model serves every role, with shared budgets and no recursive delegation or LangGraph dependency.",
   },
   {
     id: "fireworks",

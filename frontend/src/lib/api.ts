@@ -184,6 +184,7 @@ export interface Job {
 
 export interface ToolCall {
   tool: string;
+  agent?: string;
   arguments: Record<string, unknown>;
   result_preview: string;
   proposal_id?: string | null;
@@ -191,6 +192,7 @@ export interface ToolCall {
 
 export interface Delegation {
   agent: string;
+  label?: string;
   question: string;
   answer: string;
   tools_used: string[];
@@ -220,7 +222,7 @@ export interface AgentAnswer {
     score: number;
     excerpt: string;
   }[];
-  /** One bounded planner uses the selected task's permitted tools. */
+  /** Saved account flow: one planner or coordinator with scoped specialists. */
   mode?: string;
   agent: string;
   routing_reason?: string;

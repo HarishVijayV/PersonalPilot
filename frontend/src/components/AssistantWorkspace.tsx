@@ -13,6 +13,7 @@ import AppShell from "@/components/AppShell";
 import Icon from "@/components/Icon";
 import ActionReview from "@/components/ActionReview";
 import AvailableTools from "@/components/AvailableTools";
+import AgentRunDetails from "@/components/AgentRunDetails";
 import { useConfirmDialog } from "@/components/ConfirmDialog";
 import type { WorkflowReplay, WorkflowTrace } from "@/components/PrivacyJourney";
 import { PrivacyFlowPreview } from "@/components/PrivacyJourney";
@@ -23,7 +24,7 @@ import {
   Notice,
   modelLabel,
 } from "@/components/WorkspaceUI";
-import { api, request, AgentAnswer } from "@/lib/api";
+import { api, request, AgentAnswer, Delegation } from "@/lib/api";
 import { useWorkspaceState } from "@/lib/useWorkspaceState";
 import {
   getSessionSnapshot,
@@ -35,6 +36,8 @@ interface SavedAnswer {
   answer: string;
   trace_id: string;
   model?: string;
+  flow_mode?: string;
+  delegations?: Delegation[];
 }
 interface Turn {
   question: string;
@@ -435,6 +438,8 @@ export default function AssistantWorkspace({
               masker_provider: preview.provider,
               tool_calls: result.private_tool_trace || [],
               masked_answer: result.masked_answer || "",
+              flow_mode: result.mode,
+              delegations: result.delegations,
               answer: result.answer,
               model: result.model || "",
               trace_id: result.trace_id || "",
@@ -890,6 +895,7 @@ export default function AssistantWorkspace({
                                   ? ` · ${turn.result.iterations} planner ${turn.result.iterations === 1 ? "step" : "steps"}`
                                   : turn.replayExpiresAt ? ` · saved until ${new Date(turn.replayExpiresAt).toLocaleDateString()}` : " · saved conversation"}
                               </p>
+                              <AgentRunDetails mode={turn.result?.mode || turn.saved?.flow_mode || turn.journey?.flow_mode} delegations={turn.result?.delegations || turn.saved?.delegations || turn.journey?.delegations} />
                               {(turn.result?.sources || turn.journey?.sources)?.map((source, index) => (
                                 <details
                                   key={`${source.citation}-${index}`}

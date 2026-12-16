@@ -5,6 +5,7 @@ import AppShell from "@/components/AppShell";
 import Icon from "@/components/Icon";
 import ServiceLogo from "@/components/ServiceLogo";
 import ArchitectureFlows from "@/components/ArchitectureFlows";
+import AgentFlowControl from "@/components/AgentFlowControl";
 import { technologies, technologyGroups, Technology } from "@/lib/technology";
 
 function Mark({ item, size = 30 }: { item: Technology; size?: number }) {
@@ -356,6 +357,7 @@ export default function TechnologyPage() {
           </p>
         </div>
       </section>
+      <AgentFlowControl />
       <ArchitectureFlows />
       <p className="mt-6 text-xs leading-6 text-[var(--text-muted)]">
         Three cloud compute components: website, FastAPI and masker. Connections

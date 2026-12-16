@@ -26,16 +26,29 @@ const flows = [
     code: "routers/google_login.py · routers/connectors.py · routers/drive.py → services/connectors.py / connector_tools.py",
   },
   {
+    title: "Single planner or coordinator and specialists", label: "Agent execution",
+    steps: [
+      ["Choose in Technology Map", "Single flow or Agentic flow, saved per account"],
+      ["Assistant / Privacy Lab", "Same runtime; Lab adds reviewed masking"],
+      ["Coordinator", "Internal tools or a focused service handoff"],
+      ["Service specialist", "GitHub / Google files / Gmail / Calendar"],
+      ["Checked Python tool", "Current grants, scope and approval proposals"],
+      ["Report → coordinator", "Evidence comes back before the final reply"],
+    ],
+    notes: ["Single flow skips specialist handoffs and lets one planner call the permitted tools. Agentic flow uses the same selected model in separate scoped role calls, with no recursive delegation. Specialists only exist when needed and connected; personal collection search stays a direct coordinator tool.", "The choice applies to the next message, not work already running. Shared agentic limits: 8 model turns, 12 total tool/delegation calls and 3 handoffs; each specialist has at most 3 turns. Single/Resume use at most 5 model turns. Additional calls can increase tokens and latency. Both paths preserve Privacy Lab masking and write approval. Actual handoffs are saved under each answer and in new Lab replays."],
+    code: "AgentFlowControl → GET/PUT /api/agents/flow → AppSetting · routers/assistant.py → services/agent_runtime.py → scoped tools → coordinator",
+  },
+  {
     title: "Privacy Lab and model fallback", label: "Protected flow",
     steps: [
       ["Original input", "Sent to the trusted masking service"],
       ["Fine-tuned Qwen", "Modal or paired Local · RTX 3060"],
       ["Review + private map", "Encrypted in SQL before reasoning"],
-      ["Reasoning LLM", "Masked text and alias-based calls"],
+      ["Selected agent flow", "Every reasoning role sees aliases only"],
       ["Python restores", "Validate and remap approved values"],
       ["Reply or action", "External writes need your approval"],
     ],
-    notes: ["The reasoning provider never gets the private map. Tool results are masked before further reasoning. Detection needs coverage review; encryption does not make detection perfect.", "start-masker.bat starts the local model and authenticated Cloudflare tunnel. Signed registration updates its changing URL without redeploying Vercel. Your laptop must stay awake. Live execution lasts 20 minutes; optional encrypted replay lasts 30 days and cannot execute old actions."],
+    notes: ["Single and Agentic flow preserve the same masking boundary. Neither the coordinator nor specialists receive the private map. Tool results stay masked before further reasoning; fresh external reads remain withheld. Detection needs coverage review; encryption does not make detection perfect.", "start-masker.bat starts the local model and authenticated Cloudflare tunnel. Signed registration updates its changing URL without redeploying Vercel. Your laptop must stay awake. Live execution lasts 20 minutes; optional encrypted replay lasts 30 days and cannot execute old actions."],
     code: "MaskerSourceControl → routers/lab.py → services/masking.py → services/privacy.py → routers/assistant.py → ActionReview",
   },
   {
