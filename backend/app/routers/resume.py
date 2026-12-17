@@ -10,6 +10,8 @@ from app.deps import get_current_claims
 from app.models import ResumeVersion, User, UserProfile
 from app.services.resume_editor import ensure_capacity, create_word_version
 from app.services.resume_word import word_text, version_text, build_word
+from app.core.features import require_resume_workspace
+from app.core.config import settings
 
 router = APIRouter(prefix="/resume", tags=["resume"])
 MAX_UPLOAD_BYTES = 3 * 1024 * 1024
@@ -35,7 +37,7 @@ def version_out(row):
         "content_text": version_text(row),
         "source_format": row.source_format,
         "is_active": row.is_active,
-        "editable": row.source_format != "pdf",
+        "editable": settings.resume_workspace_enabled and row.source_format != "pdf",
         "has_original_pdf": row.source_format == "pdf" and bool(row.original_file),
     }
 
@@ -52,6 +54,7 @@ class VersionOut(BaseModel):
     created_at: str
     preview: str
     has_original: bool
+    original_filename: str | None = None
 
 
 def _to_out(version):
@@ -61,12 +64,13 @@ def _to_out(version):
         source_format=version.source_format,
         origin=version.origin,
         is_active=version.is_active,
-        editable=version.source_format != "pdf",
+        editable=settings.resume_workspace_enabled and version.source_format != "pdf",
         tailored_for_posting_id=version.tailored_for_posting_id,
         change_summary=version.change_summary,
         created_at=version.created_at.isoformat(),
         preview=version_text(version)[:200],
         has_original=bool(version.original_file),
+        original_filename=version.original_filename,
     )
 
 
@@ -189,12 +193,13 @@ class SaveRequest(BaseModel):
     label: str | None = Field(default=None, max_length=120)
 
 
-@router.post("/save", response_model=VersionOut, status_code=201)
+@router.post("/save", response_model=VersionOut, status_code=201, include_in_schema=settings.resume_workspace_enabled)
 def save_edit(
     payload: SaveRequest,
     claims=Depends(get_current_claims),
     db: Session = Depends(get_db),
 ):
+    require_resume_workspace()
     base = own_version(db, claims["sub"], payload.base_version_id)
     row = create_word_version(
         db, claims["sub"], payload.content_text, base, payload.label or "Word edit"
@@ -210,12 +215,13 @@ class AgentSaveRequest(SaveRequest):
     tailored_for_posting_id: str | None = None
 
 
-@router.post("/agent-save", response_model=VersionOut, status_code=201)
+@router.post("/agent-save", response_model=VersionOut, status_code=201, include_in_schema=settings.resume_workspace_enabled)
 def agent_save(
     payload: AgentSaveRequest,
     claims=Depends(get_current_claims),
     db: Session = Depends(get_db),
 ):
+    require_resume_workspace()
     base = own_version(db, claims["sub"], payload.base_version_id)
     row = create_word_version(
         db,
@@ -258,6 +264,7 @@ def activate_version(
     db: Session = Depends(get_db),
 ):
     """Roll back to any previous version — the payoff of never overwriting."""
+    db.query(User).filter(User.id == claims["sub"]).with_for_update().first()
     version = (
         db.query(ResumeVersion)
         .filter(ResumeVersion.id == version_id, ResumeVersion.user_id == claims["sub"])
@@ -289,6 +296,7 @@ def delete_version(
     2. The LAST remaining version can't be deleted either, since the profile mirror would
        be left dangling. Upload a replacement first.
     """
+    db.query(User).filter(User.id == claims["sub"]).with_for_update().first()
     version = (
         db.query(ResumeVersion)
         .filter(ResumeVersion.id == version_id, ResumeVersion.user_id == claims["sub"])

@@ -283,6 +283,7 @@ export interface ResumeVersion {
   change_summary: string | null;
   created_at: string;
   preview: string;
+  original_filename?: string | null;
 }
 
 export interface ActiveResume {

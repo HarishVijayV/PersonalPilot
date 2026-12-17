@@ -31,7 +31,7 @@ def test_tools_require_login_and_a_known_workspace(client, owner):
 def test_internal_catalogue_matches_each_workspace(client, owner):
     assert names(client.get("/api/agents/tools?workspace=assistant")) == set(AGENTS["assistant"]["tools"])
     assert names(client.get("/api/agents/tools?workspace=resume")) == {"get_resume", "edit_resume", "get_job", "search_jobs", "search_documents"}
-    assert names(client.get("/api/agents/tools?workspace=privacy")) == set(AGENTS["assistant"]["tools"]) - {"read_memory"}
+    assert names(client.get("/api/agents/tools?workspace=privacy")) == set(AGENTS["assistant"]["tools"]) - {"read_memory", "get_resume"}
 
 
 def test_disconnected_tools_stay_visible_without_becoming_executable(client, owner):
@@ -72,7 +72,7 @@ def test_other_accounts_do_not_inherit_connected_tools(client, owner):
     signup = client.post("/api/auth/signup", json={"email": "tools-other@example.com", "password": "testing-password"})
     assert signup.status_code == 201
     assert names(client.get("/api/agents/tools")) == set(AGENTS["assistant"]["tools"])
-    assert names(client.get("/api/agents/tools?workspace=privacy")) == set(AGENTS["assistant"]["tools"]) - {"read_memory"}
+    assert names(client.get("/api/agents/tools?workspace=privacy")) == set(AGENTS["assistant"]["tools"]) - {"read_memory", "get_resume"}
     disconnected = client.get("/api/agents/tools")
     assert "github_repositories" in names(disconnected, available_only=False)
     assert "fixture-private" not in disconnected.text

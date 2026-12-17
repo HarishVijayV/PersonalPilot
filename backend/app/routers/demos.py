@@ -7,6 +7,7 @@ from app.db import get_db
 from app.deps import get_current_claims
 from app.services import demo_library
 from app.workspace_models import KeptDemo
+from app.core.features import require_resume_workspace
 
 router = APIRouter(prefix="/demos", tags=["saved-demos"])
 Workspace = Literal["assistant", "privacy", "resume"]
@@ -28,6 +29,8 @@ def list_demos(workspace: Workspace, claims=Depends(get_current_claims), db=Depe
 
 @router.post("", status_code=201)
 def keep_demo(body: KeepDemo, claims=Depends(get_current_claims), db=Depends(get_db)):
+    if body.workspace == "resume":
+        require_resume_workspace()
     return demo_library.keep(db, claims["sub"], body.workspace, body.source_id, body.title)
 
 

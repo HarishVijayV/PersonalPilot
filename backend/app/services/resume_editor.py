@@ -5,6 +5,8 @@ import re
 from fastapi import HTTPException
 from app.models import ResumeVersion, User
 from app.services.resume_word import build_word, word_text, version_text
+from app.core.config import settings
+from app.core.features import require_resume_workspace
 
 MAX_VERSIONS = 30
 
@@ -12,10 +14,13 @@ MAX_VERSIONS = 30
 def ensure_capacity(db, user_id):
     # Serialize saves for an account on PostgreSQL; SQLite local mode is single-writer.
     db.query(User).filter(User.id == user_id).with_for_update().first()
-    if db.query(ResumeVersion).filter_by(user_id=user_id).count() >= MAX_VERSIONS:
+    limit = MAX_VERSIONS if settings.resume_workspace_enabled else 3
+    if db.query(ResumeVersion).filter_by(user_id=user_id).count() >= limit:
         raise HTTPException(
             409,
-            "You have 30 resume versions. Delete an inactive version before saving another.",
+            "You have 30 resume versions. Delete an inactive version before saving another."
+            if settings.resume_workspace_enabled
+            else "You have 3 resumes. Remove a non-current resume in Profile before uploading another.",
         )
 
 
@@ -40,6 +45,7 @@ def create_word_version(
     origin="manual_edit",
     change_summary=None,
 ):
+    require_resume_workspace()
     ensure_capacity(db, user_id)
     if base is not None and base.source_format == "pdf":
         raise HTTPException(

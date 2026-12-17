@@ -16,6 +16,7 @@ os.environ.update(
     OPENAI_API_KEY="",
     MASKING_API_URL="",
     MASKING_API_TOKEN="",
+    RESUME_WORKSPACE_ENABLED="true",  # Retained editor tests; pause coverage explicitly sets false.
 )
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 

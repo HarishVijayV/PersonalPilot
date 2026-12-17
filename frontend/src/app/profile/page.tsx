@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import AppShell from "@/components/AppShell";
 import MemoryNotes from "@/components/MemoryNotes";
+import ProfileResumes from "@/components/ProfileResumes";
 import { button, input as sharedInput } from "@/components/WorkspaceUI";
 import { api, Profile } from "@/lib/api";
 
@@ -30,6 +31,7 @@ export default function ProfilePage() {
   const [extracting, setExtracting] = useState(false);
   const [extractError, setExtractError] = useState<string | null>(null);
   const [extractNote, setExtractNote] = useState<string | null>(null);
+  const [resumeCount, setResumeCount] = useState(0), [resumeRevision, setResumeRevision] = useState(0);
 
   useEffect(() => {
     api
@@ -85,15 +87,15 @@ export default function ProfilePage() {
   }
 
   /** Upload, then extract. Uploading through the normal resume endpoint on purpose: it
-   *  already handles PDF/Word text extraction and version history, so the file you drop
-   *  here also becomes a resume version you can tailor and download later — rather than
-   *  being read once and thrown away. */
+   *  keeps the uploaded PDF/Word file and mirrors the Current resume for job-fit tools.
+   *  The separate resume editor is paused; Profile owns the three upload slots. */
   async function uploadAndExtract(file: File) {
     setExtracting(true);
     setExtractError(null);
     setExtractNote(null);
     try {
       await api.uploadResume(file);
+      setResumeRevision(value => value + 1);
       const res = await api.profileFromResume();
       applySuggestion(res.suggestion);
     } catch (e) {
@@ -184,12 +186,13 @@ export default function ProfilePage() {
           <div className="flex shrink-0 items-center gap-2">
             <label
               className={`cursor-pointer rounded-lg border border-[var(--border-strong)] bg-[var(--surface-card)] px-3 py-2 text-sm font-medium hover:bg-[var(--surface-page)] dark:hover:bg-zinc-700 ${
-                extracting ? "pointer-events-none opacity-60" : ""
+                extracting || resumeCount >= 3 ? "pointer-events-none opacity-60" : ""
               }`}
             >
-              {extracting ? "Reading…" : "Upload resume"}
+              {extracting ? "Reading…" : resumeCount >= 3 ? "3/3 resumes uploaded" : "Upload resume"}
               <input
                 type="file"
+                disabled={extracting || resumeCount >= 3}
                 accept=".pdf,.docx"
                 className="hidden"
                 onChange={(e) => {
@@ -209,7 +212,7 @@ export default function ProfilePage() {
               disabled={extracting}
               className="rounded-lg px-3 py-2 text-sm text-[var(--text-secondary)] underline-offset-2 hover:underline disabled:opacity-50"
             >
-              Use my saved resume
+              Fill from Current resume
             </button>
           </div>
         </div>
@@ -232,6 +235,7 @@ export default function ProfilePage() {
         )}
       </div>
 
+      <ProfileResumes revision={resumeRevision} onCountChanged={setResumeCount} disabled={extracting} />
       <form onSubmit={handleSave} className="max-w-4xl space-y-5">
         <div className="grid gap-5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-5 sm:grid-cols-2">
           <label className={labelCls}>

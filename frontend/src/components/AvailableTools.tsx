@@ -18,7 +18,7 @@ const hints: Record<string, Hint> = {
   search_jobs: { title: "Find jobs", detail: "Search the app’s cached job feed.", example: "Find remote Python jobs and compare the requirements." },
   get_job: { title: "Read job details", detail: "Inspect a job returned by search.", example: "Find Python roles, then read the details of the first result." },
   search_documents: { title: "Ask your documents", detail: "Find relevant passages and cite their sources.", example: "Summarize my document collection and cite the supporting passages." },
-  get_resume: { title: "Review your active resume", detail: "Use your actual experience for feedback and tailored drafts.", example: "Review my active resume and suggest specific improvements." },
+  get_resume: { title: "Read your Current resume", detail: "Use the resume marked Current in Profile for factual job-fit advice.", example: "Compare my Current resume with an analyst role. Give a short, factual fit assessment without editing it." },
   application_summary: { title: "Application progress", detail: "Summarize your tracked application funnel.", example: "Summarize my application funnel and suggest a next step." },
   read_memory: { title: "Saved preferences", detail: "Read notes and preferences you explicitly saved.", example: "What preferences have I saved in my workspace?" },
   drive_files: { title: "Find Drive files", detail: "List files shared with this application.", example: "List the Google Drive files available to this app." },

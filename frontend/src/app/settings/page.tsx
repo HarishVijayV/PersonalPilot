@@ -311,7 +311,7 @@ export default function SettingsPage() {
           {open === "models" ? (
             <>
               <p className="mt-2 text-xs text-[var(--text-secondary)]">
-                Saved to your account. Assistant, Resume and Privacy Lab use
+                Saved to your account. Assistant and Privacy Lab use
                 this choice.
               </p>
               <p className="mt-4 text-sm font-medium">

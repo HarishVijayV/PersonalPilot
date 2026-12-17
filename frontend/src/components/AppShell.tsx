@@ -11,12 +11,13 @@ import {
 import NotificationBell from "./NotificationBell";
 import ThemeToggle from "./ThemeToggle";
 import Icon from "./Icon";
+import { RESUME_WORKSPACE_ENABLED } from "@/lib/features";
 
 const NAV = [
   { href: "/dashboard", label: "Dashboard", icon: "grid" },
   { href: "/copilot", label: "Assistant", icon: "chat" },
   { href: "/documents", label: "Documents", icon: "file" },
-  { href: "/resume", label: "Resume", icon: "user" },
+  ...(RESUME_WORKSPACE_ENABLED ? [{ href: "/resume", label: "Resume", icon: "user" }] : []),
   { href: "/jobs", label: "Job search", icon: "briefcase" },
   { href: "/applications", label: "Applications", icon: "tracker" },
 ];
@@ -32,7 +33,7 @@ export default function AppShell({ children, onNavigate }: { children: React.Rea
   const isChat =
     pathname === "/copilot" ||
     pathname === "/privacy" ||
-    pathname === "/resume";
+    (RESUME_WORKSPACE_ENABLED && pathname === "/resume");
   const { user, expired } = useSyncExternalStore(
     subscribeSession,
     getSessionSnapshot,

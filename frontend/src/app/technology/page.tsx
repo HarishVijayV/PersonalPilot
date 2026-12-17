@@ -8,6 +8,7 @@ import ArchitectureFlows from "@/components/ArchitectureFlows";
 import AgentFlowControl from "@/components/AgentFlowControl";
 import LocalModelConnection from "@/components/LocalModelConnection";
 import { technologies, technologyGroups, Technology } from "@/lib/technology";
+import { RESUME_WORKSPACE_ENABLED } from "@/lib/features";
 
 function Mark({ item, size = 30 }: { item: Technology; size?: number }) {
   if (item.service) return <ServiceLogo service={item.service} size={size} />;
@@ -53,9 +54,9 @@ const toolRoutes = [
     assistant: "Read saved notes", privacy: "Hidden from protected reasoning", resume: "Not exposed",
   },
   {
-    name: "Resume versions", tools: "get_resume · edit_resume · inactive AI drafts",
-    transport: "Direct Python → owned resume versions in SQL",
-    assistant: "Resume editing opens the Resume workspace", privacy: "Resume reads are not exposed", resume: "Read selected version; preserve source with exact edits; review draft; activate explicitly",
+    name: "Current resume", tools: "get_resume · Profile uploads / Current selection",
+    transport: "Direct Python → owned Profile resume files and SQL profile mirror",
+    assistant: "Read Current resume for factual job-fit advice", privacy: "Raw resume lookup is withheld", resume: "Not exposed",
   },
   {
     name: "Google Drive", tools: "drive_files · selected-file import",
@@ -300,7 +301,7 @@ export default function TechnologyPage() {
       <section aria-labelledby="tool-routing-title" className="mt-8 min-w-0 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4 sm:p-6">
         <h2 id="tool-routing-title" className="text-lg font-semibold">How tools reach each workspace</h2>
         <p className="mt-2 text-sm leading-6 text-[var(--text-secondary)]">
-          Assistant is /copilot, Privacy Lab is /privacy, and Resume is /resume.
+          Assistant is /copilot and Privacy Lab is /privacy. {RESUME_WORKSPACE_ENABLED ? "Resume is /resume." : "Resume uploads and Current selection live in Profile."}
           The same FastAPI application runs the planner and validates every tool call.
         </p>
         <div className="mt-5 overflow-x-auto">
@@ -312,11 +313,11 @@ export default function TechnologyPage() {
                 <th scope="col" className="w-[26%] px-3 py-4 font-semibold">How it is called / hosted</th>
                 <th scope="col" className="w-[18%] border-l border-sky-500/25 bg-sky-500/15 px-3 py-4 font-semibold text-sky-900 dark:text-sky-100">AI Assistant<span className="block text-xs font-normal">/copilot</span></th>
                 <th scope="col" className="w-[21%] border-l border-teal-500/25 bg-teal-500/15 px-3 py-4 font-semibold text-teal-900 dark:text-teal-100">Privacy Lab<span className="block text-xs font-normal">/privacy</span></th>
-                <th scope="col" className="w-[15%] border-l border-violet-500/25 bg-violet-500/15 px-3 py-4 font-semibold text-violet-900 dark:text-violet-100">Resume<span className="block text-xs font-normal">/resume</span></th>
+                {RESUME_WORKSPACE_ENABLED && <th scope="col" className="w-[15%] border-l border-violet-500/25 bg-violet-500/15 px-3 py-4 font-semibold text-violet-900 dark:text-violet-100">Resume<span className="block text-xs font-normal">/resume</span></th>}
               </tr>
             </thead>
             <tbody>
-              {toolRoutes.map((row) => (
+              {toolRoutes.filter(row => RESUME_WORKSPACE_ENABLED || row.name !== "Resume versions").map((row) => (
                 <tr key={row.name} className="border-b border-[var(--border-subtle)] align-top last:border-0">
                   <th scope="row" className="break-words px-3 py-4 font-semibold">
                     {row.name}
@@ -325,7 +326,7 @@ export default function TechnologyPage() {
                   <td className="break-words px-3 py-4 text-[var(--text-secondary)]">{row.transport}</td>
                   <td className="break-words border-l border-sky-500/15 bg-sky-500/5 px-3 py-4">{row.assistant}</td>
                   <td className="break-words border-l border-teal-500/15 bg-teal-500/5 px-3 py-4">{row.privacy}</td>
-                  <td className="break-words border-l border-violet-500/15 bg-violet-500/5 px-3 py-4">{row.resume}</td>
+                  {RESUME_WORKSPACE_ENABLED && <td className="break-words border-l border-violet-500/15 bg-violet-500/5 px-3 py-4">{row.resume}</td>}
                 </tr>
               ))}
             </tbody>

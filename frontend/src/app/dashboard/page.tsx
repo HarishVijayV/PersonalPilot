@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { RESUME_WORKSPACE_ENABLED } from "@/lib/features";
 import dynamic from "next/dynamic";
 const DashboardInsights = dynamic(
   () => import("@/components/DashboardInsights"),
@@ -201,12 +202,12 @@ export default function DashboardPage() {
                 : "Upload files or import from Google Drive",
             },
             {
-              href: "/resume",
+              href: RESUME_WORKSPACE_ENABLED ? "/resume" : "/profile",
               icon: "user",
-              title: data?.has_resume
+              title: !RESUME_WORKSPACE_ENABLED ? "Review your profile" : data?.has_resume
                 ? "Refine your resume"
                 : "Add your resume",
-              text: "Keep versions and prepare a tailored draft",
+              text: RESUME_WORKSPACE_ENABLED ? "Keep versions and prepare a tailored draft" : "Manage three resumes and choose your Current resume",
             },
             {
               href: "/applications",

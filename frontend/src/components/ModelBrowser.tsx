@@ -79,7 +79,7 @@ export default function ModelBrowser({
       window.dispatchEvent(new Event("careerlens:models-updated"));
       onSelected(selected.id);
       setSuccess(
-        `${selected.name} passed chat and tool tests. Saved for Assistant, Resume and Privacy Lab on every device.`,
+        `${selected.name} passed chat and tool tests. Saved for Assistant and Privacy Lab on every device.`,
       );
     } catch (failure) {
       setError((failure as Error).message);

@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { RESUME_WORKSPACE_ENABLED } from "@/lib/features";
 
 const flows = [
   {
@@ -35,7 +36,7 @@ const flows = [
       ["Checked Python tool", "Current grants, scope and approval proposals"],
       ["Report → coordinator", "Evidence comes back before the final reply"],
     ],
-    notes: ["Single flow skips specialist handoffs and lets one planner call the permitted tools. Agentic flow uses the same selected model in separate scoped role calls, with no recursive delegation. Specialists only exist when needed and connected; personal collection search stays a direct coordinator tool.", "The choice applies to the next message, not work already running. Shared agentic limits: 8 model turns, 12 total tool/delegation calls and 3 handoffs; each specialist has at most 3 turns. Single/Resume use at most 5 model turns. Additional calls can increase tokens and latency. Both paths preserve Privacy Lab masking and write approval. Actual handoffs are saved under each answer and in new Lab replays."],
+    notes: ["Single flow skips specialist handoffs and lets one planner call the permitted tools. Agentic flow uses the same selected model in separate scoped role calls, with no recursive delegation. Specialists only exist when needed and connected; personal collection search stays a direct coordinator tool.", "The choice applies to the next message, not work already running. Shared agentic limits: 8 model turns, 12 total tool/delegation calls and 3 handoffs; each specialist has at most 3 turns. Single flow uses at most 5 model turns. Additional calls can increase tokens and latency. Both paths preserve Privacy Lab masking and write approval. Actual handoffs are saved under each answer and in new Lab replays."],
     code: "AgentFlowControl → GET/PUT /api/agents/flow → AppSetting · routers/assistant.py → services/agent_runtime.py → scoped tools → coordinator",
   },
   {
@@ -64,16 +65,16 @@ const flows = [
     code: "routers/documents.py → core/resume_parser.py / services/ocr.py → services/rag.py → services/tools.py",
   },
   {
-    title: "Resume editing and version history", label: "Resume",
+    title: "Profile and Current resume", label: "Profile",
     steps: [
-      ["Upload", "PDF for viewing; Word (.docx) for editing"],
-      ["Focused assistant", "Selected editor version; up to 6,000 output tokens"],
-      ["Inactive AI draft", "Review Word changes before activating"],
-      ["Active version", "Earlier versions remain available"],
-      ["Preview / download", "Original PDF; formatted Word pages and .docx download"],
+      ["Upload in Profile", "Up to 3 PDF/Word files, 3 MB each"],
+      ["Mark Current", "Exactly one selected file for the account"],
+      ["Python extracts text", "Stored file + Current profile mirror"],
+      ["Review fields", "Suggested name/skills; Save profile explicitly"],
+      ["Assistant lookup", "Current resume evidence for factual job-fit advice"],
     ],
-    notes: ["The assistant reads the version open in the editor; get_resume falls back to active only when no version is selected. Small Word corrections save a separate inactive draft and preserve existing formatting where possible. Manual saves create an active version; AI drafts need explicit activation. Resume has five tools and a 6,000-token output ceiling; ordinary chat uses 1,800.", "PDF uploads remain view-only, with their original bytes. Upload Word to edit manually or with AI, then download .docx. docx-preview renders Word formatting in a script-free, sandboxed browser iframe, with zoom and an expanded two-page view. Saved/manual page breaks are respected; fonts and pagination can differ from Word. No extra SQL copy or model call is needed. Python retains styles, tables and hyperlinks for small edits; larger rewrites can change layout. Keep up to 30 versions. No local renderer, Docker or masker BAT is required for Resume."],
-    code: "app/resume/page.tsx → routers/resume.py / assistant.py → services/resume_word.py / resume_editor.py → ResumeVersion + UserProfile",
+    notes: ["Uploading selects the new file as Current. Make Current switches another owned file under an account lock. Current/last deletion is protected; delete an inactive file to free a slot. Original files can be downloaded.", "get_resume reads Current in Standard Assistant. Privacy Lab does not expose raw resume lookup. Profile field suggestions remain reviewable, and changing Current does not silently overwrite saved preferences."],
+    code: "ProfileResumes.tsx → /api/resume/upload / versions / activate → ResumeVersion + UserProfile.resume_text → get_resume",
   },
   {
     title: "Inbox updates and notifications", label: "Activity",
@@ -89,14 +90,14 @@ const flows = [
   {
     title: "Save chats without an expiry date", label: "Saved chats",
     steps: [
-      ["Completed chat", "Assistant, Privacy Lab or Resume"],
+      ["Completed chat", "Assistant or Privacy Lab"],
       ["Keep selected run", "Copy tools, sources and action receipts"],
       ["Encrypt snapshot", "Lab includes original values and private map"],
       ["KeptDemo · SQL", "No expiry; delete explicitly"],
       ["Normal chat + composer", "Open without calls; send a follow-up to continue"],
     ],
     notes: ["Saved opens as a continuable chat in its original workspace. Opening or playing recorded flows makes no model/tool calls. A new reply uses the last 6 question–answer pairs plus the new message and automatically updates the same bookmark; the latest 12 pairs are retained. Source cleanup does not remove this context. No Saved chat is exposed through MCP or added to unrelated chats.", "Up to 30 Saved chats per account, each at most 512 KB JSON before Fernet encryption, with no time deadline. Lab follow-ups require fresh masking/review; current grants and write approvals still apply. Old receipts never repeat actions. Approval/dismissal refreshes captured receipts. Recents sits above Saved, both scroll independently, and Saved entries stay out of Recents. Long-term access requires the database and encryption key."],
-    code: "ChatHistory.tsx → normal Assistant/Resume composer → /api/demos + /api/agents/ask (saved_chat_id) → demo_library.py → encrypted KeptDemo",
+    code: "ChatHistory.tsx → normal Assistant/Privacy Lab composer → /api/demos + /api/agents/ask (saved_chat_id) → demo_library.py → encrypted KeptDemo",
   },
   {
     title: "Browser caching and manual refresh", label: "Responsiveness",
@@ -119,7 +120,7 @@ export default function ArchitectureFlows() {
       <div><h2 id="architecture-title" className="text-lg font-semibold">Follow the data</h2><p className="mt-2 text-sm text-[var(--text-secondary)]">From a button click to the service that does the work.</p></div>
       <button type="button" aria-expanded={expanded} aria-controls="architecture-flows" onClick={() => setExpanded(!expanded)} className="rounded-xl border border-[var(--border-strong)] px-4 py-2.5 text-sm font-medium hover:bg-[var(--surface-sunken)]">{expanded ? "Hide architecture ↑" : "Explore architecture ↓"}</button>
     </div>
-    {expanded && <div id="architecture-flows" className="mt-5 space-y-3">{flows.map((flow, index) => <details key={flow.title} className="group rounded-xl border border-[var(--border-subtle)]" open={index === 0 ? true : undefined}>
+    {expanded && <div id="architecture-flows" className="mt-5 space-y-3">{flows.filter(flow => RESUME_WORKSPACE_ENABLED || flow.label !== "Resume").map((flow, index) => <details key={flow.title} className="group rounded-xl border border-[var(--border-subtle)]" open={index === 0 ? true : undefined}>
       <summary className="cursor-pointer px-4 py-4 text-sm font-medium marker:text-[var(--accent)]"><span className="ml-1">{flow.title}</span><span className="ml-3 inline-block text-[10px] font-normal uppercase tracking-wider text-[var(--text-muted)]">{flow.label}</span></summary>
       <div className="border-t border-[var(--border-subtle)] p-4 sm:p-5">
         <ol aria-label={`${flow.label} flow`} className="flex flex-col gap-2 lg:flex-row lg:items-stretch">{flow.steps.map(([title, detail], step) => <li key={title} className="flex min-w-0 flex-1 flex-col items-center gap-2 lg:flex-row">

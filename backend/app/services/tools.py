@@ -4,6 +4,7 @@ import hashlib
 from fastapi import HTTPException
 
 from app.core.crypto import decrypt
+from app.core.config import settings
 from app.models import UserProfile, ResumeVersion
 from app.routers.applications import funnel
 from app.routers.jobs import search_rows, job_out
@@ -57,7 +58,7 @@ TOOL_SCHEMAS = [
     },
     {
         "name": "get_resume",
-        "description": "Read the resume version selected in the Resume editor, or the active resume if none was selected. Use before advice or editing.",
+        "description": "Read the user's owned resume for factual job-fit advice. In Assistant this is the Current file selected in Profile. Use before making claims about the user's experience.",
         "parameters": {
             "type": "object",
             "properties": {},
@@ -192,7 +193,7 @@ def run_tool(
                 "label": "Reviewed active resume" if mask_pii else row.label,
                 "is_active": row.is_active,
                 "format": "pdf" if row.source_format == "pdf" else "docx",
-                "editable": row.source_format != "pdf",
+                "editable": settings.resume_workspace_enabled and row.source_format != "pdf",
                 "text_truncated": len(source_text) > 12000,
             }
             if row

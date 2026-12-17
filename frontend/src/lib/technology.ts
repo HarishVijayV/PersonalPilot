@@ -1,3 +1,4 @@
+import { RESUME_WORKSPACE_ENABLED } from "./features";
 export const technologyGroups = [
   { id: "interface", name: "Interface", icon: "panel", x: 50, y: 8 },
   { id: "backend", name: "API & data", icon: "code", x: 85, y: 29 },
@@ -19,6 +20,12 @@ export type Technology = {
   badge?: string;
 };
 export const technologies: Technology[] = [
+  {
+    id: "profile-resumes", name: "Profile resumes", group: "backend", badge: "3 files",
+    role: "Three uploads and one Current resume", runs: "Browser + FastAPI + SQL",
+    code: "app/profile/page.tsx · ProfileResumes.tsx · routers/profile.py / resume.py",
+    detail: "Profile accepts up to three PDF/Word files, 3 MB each. Upload chooses the new file as Current; Make Current switches another owned file. Python mirrors its text for job-fit lookup. Standard Assistant can read Current through get_resume; protected reasoning cannot. Download originals or delete non-current files. Field extraction proposes name/skills for review before Save profile; it does not automatically rewrite user preferences.",
+  },
   {
     id: "catalogue-cache", name: "Browser memory cache", group: "interface", badge: "60s",
     role: "Fast model, tool and collection lists", runs: "Browser memory only",
@@ -201,11 +208,11 @@ export const technologies: Technology[] = [
     name: "PDF / DOCX parsing",
     group: "ai",
     badge: "TXT",
-    role: "Document and resume ingestion",
+    role: "Collections and Profile resume ingestion",
     runs: "FastAPI backend",
     code: "backend/app/core/resume_parser.py",
     detail:
-      "pypdf extracts PDF text; python-docx reads and updates Word resumes while retaining their document package. PDF resumes remain view-only; edited Word files download as .docx. Scanned-PDF OCR is outside this release.",
+      "pypdf and python-docx extract text for Profile resumes and collections. Profile keeps up to three original files, with one Current resume for job-fit lookup. The separate editor is paused. Scanned-PDF OCR is outside this release.",
   },
   {
     id: "rag",
@@ -227,7 +234,7 @@ export const technologies: Technology[] = [
     runs: "FastAPI + selected reasoning provider",
     code: "backend/app/routers/assistant.py · services/agent_runtime.py",
     detail:
-      "Choose Single flow or Agentic flow below. Single uses direct permitted tools. Agentic adds on-demand GitHub, Google files, Gmail/Contacts and Calendar specialists that report to a coordinator. Both Assistant and Privacy Lab use this choice; only Lab adds masking/remapping. Resume stays single. The selected model serves every role, with shared budgets and no recursive delegation or LangGraph dependency.",
+      "Choose Single flow or Agentic flow below. Single uses direct permitted tools. Agentic adds on-demand GitHub, Google files, Gmail/Contacts and Calendar specialists that report to a coordinator. Both Assistant and Privacy Lab use this choice; only Lab adds masking/remapping. The separate Resume editor is paused; Profile manages three files with one Current resume. The selected model serves every role, with shared budgets and no recursive delegation or LangGraph dependency.",
   },
   {
     id: "fireworks",
@@ -471,4 +478,4 @@ export const technologies: Technology[] = [
     detail:
       "Node runs Next.js builds, the frontend server/proxy and session/workspace tests. The Python API runs as a separate Vercel service.",
   },
-];
+].filter(item => RESUME_WORKSPACE_ENABLED || item.id !== "word-workspace");

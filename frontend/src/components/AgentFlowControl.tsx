@@ -39,7 +39,7 @@ export default function AgentFlowControl() {
     </div>
     <p role="status" className="mt-4 text-xs leading-6 text-[var(--text-secondary)]">{saving ? "Saving your choice…" : !mode ? "Loading your choice…" : mode === 'specialists' ? "Message → coordinator → relevant specialist → Python tools → specialist report → coordinator reply." : "Message → one planner → permitted Python tools → reply. This is the default and usually needs fewer model calls."}</p>
     {mode === 'specialists' && <div className="mt-3 flex flex-wrap gap-2 text-[11px]">{['GitHub', 'Drive, Docs & Sheets', 'Gmail & Contacts', 'Calendar'].map((name) => <span key={name} className="rounded-lg border border-[var(--border-subtle)] px-2.5 py-1.5">{name}</span>)}</div>}
-    <p className="mt-3 text-[11px] leading-6 text-[var(--text-muted)]">Only connected, permitted tools are assigned. Agentic flow shares a limit of 8 model turns and 12 tool/delegation calls; it can cost more and take longer. Single flow allows 5 model turns. Resume stays single-flow. Privacy Lab adds masking and remapping in either mode; approval rules stay the same.</p>
+    <p className="mt-3 text-[11px] leading-6 text-[var(--text-muted)]">Only connected, permitted tools are assigned. Agentic flow shares a limit of 8 model turns and 12 tool/delegation calls; it can cost more and take longer. Single flow allows 5 model turns. Privacy Lab adds masking and remapping in either mode; approval rules stay the same.</p>
     {error && <p role="alert" className="mt-2 text-xs text-red-500">{error}</p>}
   </section>;
 }
