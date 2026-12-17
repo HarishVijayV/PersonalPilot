@@ -222,6 +222,8 @@ export interface AgentAnswer {
     title: string;
     score: number;
     excerpt: string;
+    source_type?: string;
+    url?: string;
   }[];
   /** Saved account flow: one planner or coordinator with scoped specialists. */
   mode?: string;
@@ -459,7 +461,7 @@ export const api = {
 
   /** Fetch the PDF through the authenticated proxy and report API errors before
    *  handing its blob URL to the in-page preview. */
-  previewResumePdf: async (versionId?: string): Promise<string> => {
+  previewResumePdf: async (versionId?: string): Promise<{ url: string; renderer: string; warning?: string }> => {
     const res = await rawFetch(`${API_BASE_URL}/resume/download?fmt=pdf${versionId ? `&version_id=${encodeURIComponent(versionId)}` : ""}`, {
       credentials: "include",
     });
@@ -470,7 +472,7 @@ export const api = {
         typeof body.detail === "string" ? body.detail : "Preview failed",
       );
     }
-    return URL.createObjectURL(await res.blob());
+    return { url: URL.createObjectURL(await res.blob()), renderer: res.headers.get("X-Resume-Renderer") || "formatted_text", warning: res.headers.get("X-Resume-Warning") || undefined };
   },
 
   // ---- agents ----
@@ -492,6 +494,7 @@ export const api = {
     reviewed?: boolean,
     save_privacy_replay = false,
     saved_chat_id?: string,
+    controls?: { request_id?: string; resume_version_id?: string },
   ) =>
     request<AgentAnswer>("/agents/ask", {
       method: "POST",
@@ -509,6 +512,7 @@ export const api = {
         reviewed,
         save_privacy_replay,
         saved_chat_id,
+        ...controls,
       }),
     }),
 };

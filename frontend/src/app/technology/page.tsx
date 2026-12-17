@@ -53,9 +53,9 @@ const toolRoutes = [
     assistant: "Read saved notes", privacy: "Hidden from protected reasoning", resume: "Not exposed",
   },
   {
-    name: "Resume versions", tools: "get_resume · inactive AI draft versions",
+    name: "Resume versions", tools: "get_resume · edit_resume · inactive AI drafts",
     transport: "Direct Python → owned resume versions in SQL",
-    assistant: "Resume editing opens the Resume workspace", privacy: "Resume reads are not exposed", resume: "Read resume; prepare draft; user activates a version",
+    assistant: "Resume editing opens the Resume workspace", privacy: "Resume reads are not exposed", resume: "Read selected version; preserve source with exact edits; review draft; activate explicitly",
   },
   {
     name: "Google Drive", tools: "drive_files · selected-file import",

@@ -246,7 +246,7 @@ export default function PrivacyJourney({ trace, archivedUntil, retained = false,
           <p className="mt-4 border-t border-[var(--border-subtle)] pt-3 text-xs leading-6 text-[var(--text-secondary)]">{active.summary}</p>
         </section>
       </div>
-      <AgentRunDetails mode={data.flow_mode} delegations={data.delegations} />
+      <AgentRunDetails mode={data.flow_mode} delegations={data.delegations} tools={data.tool_calls.map((item) => ({ ...item, result_preview: "" }))} />
       {!trace && <details className="mt-3 text-xs text-[var(--text-secondary)]"><summary className="cursor-pointer">Agentic flow example</summary><p className="mt-3 leading-7">For a protected email draft: reviewed aliases → coordinator → Gmail specialist → Python restores approved email arguments → proposal → specialist reports back → coordinator replies. Your approval is required before sending. This illustration makes no model calls; real completed runs show their recorded handoffs here. Choose Single flow or Agentic flow in Technology Map.</p></details>}
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <button type="button" className={secondary} disabled={step === 0} onClick={() => goTo(Math.max(0, step - 1))}>Previous</button>

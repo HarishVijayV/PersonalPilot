@@ -8,6 +8,7 @@ ENV PYTHONPATH=/srv
 COPY model-deployment-check/masking_runtime.py /srv/masking_runtime.py
 COPY personal-info-masker/system_prompt.txt /srv/system_prompt.txt
 COPY deployment/local_bridge.py /srv/local_bridge.py
+COPY deployment/latex_runtime.py /srv/latex_runtime.py
 ENTRYPOINT []
 HEALTHCHECK NONE
 CMD ["/opt/bridge/bin/python", "-m", "uvicorn", "local_bridge:app", "--host", "0.0.0.0", "--port", "8011", "--no-access-log"]

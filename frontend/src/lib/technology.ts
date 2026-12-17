@@ -21,15 +21,15 @@ export type Technology = {
 export const technologies: Technology[] = [
   {
     id: "catalogue-cache", name: "Browser memory cache", group: "interface", badge: "60s",
-    role: "Fast model and tool catalogues", runs: "Browser memory only",
+    role: "Fast model, tool and collection lists", runs: "Browser memory only",
     code: "frontend/src/lib/catalogueCache.ts · browserCatalogues.ts",
-    detail: "One-minute metadata caching is scoped to the signed-in account and provider/workspace. Concurrent views share a request; Refresh forces a new fetch. Logout, account changes and connection/model updates invalidate it. Documents, provider tokens and tool results are not cached here; backend permissions are always checked again.",
+    detail: "Account-scoped metadata caching lasts 60 seconds, with at most 32 entries. Concurrent views share a request; Refresh forces a fetch. Mutations, logout, account and connection/model changes invalidate it. Document contents, tokens and tool results are excluded; the backend checks permissions again.",
   },
   {
     id: "latex-workspace", name: "LaTeX workspace", group: "ai", badge: "TeX",
     role: "Source editing and reviewed resume versions", runs: "Browser + FastAPI + SQL",
     code: "app/resume/page.tsx · services/resume_editor.py · routers/resume.py",
-    detail: "PDF text can be reconstructed into LaTeX by the Resume LLM, with a bounded 6,000-token output allowance. Python saves complete source as an inactive draft; the user reviews and activates it. Keep up to 30 versions and export .tex/.txt/PDF. Original PDFs preserve layout; edited-source PDF is a ReportLab text-layout preview, without a full hosted TeX compiler.",
+    detail: "The Resume LLM reads the selected editor version. Exact replacements preserve untouched source and create inactive drafts for review; full conversion allows 6,000 output tokens. Original PDFs preserve layout. Native GPU start-masker.bat also prepares an offline, non-root Tectonic Docker renderer through the authenticated tunnel. Unavailable or failed compilation falls back to a labelled Unicode ReportLab preview. PDF-to-LaTeX is reconstruction, not exact source recovery. Keep up to 30 versions; export .tex/.txt/PDF.",
   },
   {
     id: "next",

@@ -107,6 +107,7 @@ class Preview(BaseModel):
     known_names: list[str] = Field(default_factory=list, max_length=10)
     test_laptop: bool = False
     source: Literal["auto", "modal", "laptop"] = "auto"
+    request_id: str | None = Field(default=None, pattern=r"^[a-f0-9-]{36}$")
 
 
 @router.get("/sources")
@@ -140,14 +141,18 @@ async def preview(
                 error.detail += " Start start-masker.bat and select Local to use the separate local budget."
             raise
 
-    candidate, provider = await masking.mask_text(
-        db, payload.text, force_local=payload.test_laptop, source=payload.source,
-        before_cloud=cloud_budget,
-        before_local=lambda: reserve(
-            claims["sub"], "local masking previews", 100 if claims["role"] == "superadmin" else 30
-        ),
-        runtime_info=runtime_info,
-    )
+    from app.services import chat_runs
+    chat_runs.set_state(claims["sub"], payload.request_id, "running")
+    async def masking_call():
+        return await masking.mask_text(db, payload.text, force_local=payload.test_laptop, source=payload.source,
+            before_cloud=cloud_budget,
+            before_local=lambda: reserve(claims["sub"], "local masking previews", 100 if claims["role"] == "superadmin" else 50), runtime_info=runtime_info)
+    try:
+        candidate, provider = await chat_runs.wait_for_call(claims["sub"], payload.request_id, masking_call)
+    except HTTPException as error:
+        chat_runs.finish(claims["sub"], payload.request_id, "stopped" if error.status_code == 499 else "failed")
+        raise
+    chat_runs.finish(claims["sub"], payload.request_id, "completed")
     valid, message = (
         True,
         "Alignment checked. Review coverage: the model can miss sensitive fields.",

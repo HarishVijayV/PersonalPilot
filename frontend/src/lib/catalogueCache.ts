@@ -31,6 +31,7 @@ export class CatalogueCache {
     const request = loader().then((value) => {
       if (!this.current(scope)) throw new Error("The connection changed. Refresh this list.");
       const fetchedAt = this.clock(), entry = { value, fetchedAt, expiresAt: fetchedAt + 60_000 };
+      if (this.entries.size >= 32 && !this.entries.has(key)) this.entries.delete(this.entries.keys().next().value!);
       this.entries.set(key, entry);
       return entry;
     });

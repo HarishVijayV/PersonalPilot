@@ -12,11 +12,11 @@ from app.workspace_models import MaskingPreview, UsageBucket
 
 
 @pytest.mark.parametrize("category", ["model tests", "approved actions", "protected lab requests", "contact demos", "image text extraction"])
-def test_daily_features_admit_25th_and_reject_26th_without_external_actions(client, monkeypatch, category):
+def test_daily_features_admit_50th_and_reject_51st_without_external_actions(client, monkeypatch, category):
     account = client.post("/api/auth/signup", json={"email": "daily-limit@example.com", "password": "testing-password"}).json()
     key = f"{account['id']}:{category}:{datetime.now(timezone.utc).date().isoformat()}"
     with SessionLocal() as db:
-        db.add(UsageBucket(key=key, count=24))
+        db.add(UsageBucket(key=key, count=49))
         if category == "protected lab requests":
             preview = MaskingPreview(user_id=account["id"], expires_at=datetime.now(timezone.utc) + timedelta(minutes=20),
                 encrypted_payload=encrypt(json.dumps({"valid": False})))
@@ -48,4 +48,4 @@ def test_daily_features_admit_25th_and_reject_26th_without_external_actions(clie
     assert client.post(path, **arguments).status_code == expected
     assert client.post(path, **arguments).status_code == 429
     with SessionLocal() as db:
-        assert db.get(UsageBucket, key).count == 25
+        assert db.get(UsageBucket, key).count == 50

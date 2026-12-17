@@ -30,7 +30,7 @@ def test_tools_require_login_and_a_known_workspace(client, owner):
 
 def test_internal_catalogue_matches_each_workspace(client, owner):
     assert names(client.get("/api/agents/tools?workspace=assistant")) == set(AGENTS["assistant"]["tools"])
-    assert names(client.get("/api/agents/tools?workspace=resume")) == {"get_resume", "get_job", "search_jobs", "search_documents"}
+    assert names(client.get("/api/agents/tools?workspace=resume")) == {"get_resume", "edit_resume", "get_job", "search_jobs", "search_documents"}
     assert names(client.get("/api/agents/tools?workspace=privacy")) == set(AGENTS["assistant"]["tools"]) - {"read_memory"}
 
 

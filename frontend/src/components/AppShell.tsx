@@ -170,6 +170,14 @@ export default function AppShell({ children, onNavigate }: { children: React.Rea
   }
   return (
     <div
+      onClickCapture={(event) => {
+        const anchor = (event.target as Element).closest("a");
+        if (!anchor) return;
+        const href = anchor.getAttribute("href") || "";
+        if (/^https?:\/\//i.test(href) || href.startsWith("mailto:")) {
+          anchor.setAttribute("target", "_blank"); anchor.setAttribute("rel", "noopener noreferrer");
+        }
+      }}
       className={`${isChat ? "h-dvh overflow-hidden" : "min-h-screen"} bg-[var(--surface-page)]`}
     >
       {mobile && (

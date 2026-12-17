@@ -40,11 +40,11 @@ router = APIRouter(tags=["assistant"])
 AGENTS = {
     "assistant": {
         "description": "Find jobs, consult reviewed documents and plan next steps",
-        "tools": [s["name"] for s in TOOL_SCHEMAS if s["name"] != "get_resume"],
+        "tools": [s["name"] for s in TOOL_SCHEMAS if s["name"] not in {"get_resume", "edit_resume"}],
     },
     "resume_tailor": {
         "description": "Prepare a reviewed resume draft using your actual experience",
-        "tools": ["get_resume", "get_job", "search_jobs", "search_documents"],
+        "tools": ["get_resume", "edit_resume", "get_job", "search_jobs", "search_documents"],
     },
 }
 
@@ -145,6 +145,65 @@ class Ask(BaseModel):
     retrieval_mode: str = "vector"
     conversation_id: str | None = None
     saved_chat_id: str | None = None
+    request_id: str | None = Field(default=None, pattern=r"^[a-f0-9-]{36}$")
+    resume_version_id: str | None = None
+
+
+@router.post("/agents/runs/{request_id}/stop")
+def stop_run(request_id: str, claims=Depends(get_current_claims)):
+    import re
+    from app.services import chat_runs
+    if not re.fullmatch(r"[a-f0-9-]{36}", request_id):
+        raise HTTPException(422, "Invalid request reference")
+    reserve(claims["sub"], "stop requests", 120)
+    chat_runs.set_state(claims["sub"], request_id, "stop_requested")
+    return {"stopped": True}
+
+
+class BranchChat(BaseModel):
+    conversation_id: str | None = None
+    saved_chat_id: str | None = None
+    before_trace_id: str
+    workspace: Literal["assistant", "resume", "privacy"]
+
+
+@router.post("/agents/branch")
+def branch_chat(payload: BranchChat, claims=Depends(get_current_claims), db: Session = Depends(get_db)):
+    from app.services import demo_library
+    if payload.saved_chat_id:
+        row = demo_library.owned_demo(db, claims["sub"], payload.saved_chat_id)
+        if row.workspace != payload.workspace:
+            raise HTTPException(409, "Open this chat in its original workspace")
+        context = demo_library.continuation_context(db, row)
+    elif payload.conversation_id:
+        if payload.workspace == "privacy":
+            from app.services.privacy_replays import own_replay, replay_payload
+            from app.workspace_models import PrivacyReplay
+            replay = db.query(PrivacyReplay).filter_by(id=payload.conversation_id, user_id=claims["sub"]).first()
+            context = demo_library.private_context(replay_payload(own_replay(db, claims["sub"], replay.id))) if replay else conversation_payload(own_conversation(db, claims["sub"], payload.conversation_id))
+        else:
+            context = conversation_payload(own_conversation(db, claims["sub"], payload.conversation_id))
+    else:
+        raise HTTPException(400, "Open the original chat before editing an earlier message")
+    expected = "resume" if context.get("agent") == "resume_tailor" else "privacy" if context.get("mask_pii", True) else "assistant"
+    if expected != payload.workspace:
+        raise HTTPException(409, "Open this chat in its original workspace")
+    history = context.get("exchanges", [])
+    index = next((index for index, item in enumerate(history) if item.get("trace_id") == payload.before_trace_id), None)
+    if index is None:
+        raise HTTPException(409, "That message is outside the retained context. Copy it into a new chat instead.")
+    context["exchanges"] = history[:index]
+    if not context["exchanges"]:
+        return {"conversation_id": None, "exchanges": []}
+    context["private_trace"] = context["exchanges"][-1].get("private_trace")
+    context["requires_review"] = payload.workspace == "privacy"
+    context["history_title"] = "Edited chat · " + context["exchanges"][0]["question"][:70]
+    context["archived_actions"] = demo_library.receipts(db, claims["sub"], [item.get("tool_calls", []) for item in context["exchanges"]])
+    row = AssistantConversation(user_id=claims["sub"], encrypted_payload=encrypt(json.dumps(context)),
+        expires_at=datetime.now(timezone.utc) + (timedelta(minutes=20) if payload.workspace == "privacy" else timedelta(days=30)))
+    db.add(row)
+    db.commit()
+    return {"conversation_id": row.id, "exchanges": demo_library.display_exchanges(context)}
 
 
 def conversation_payload(row):
@@ -295,6 +354,9 @@ async def ask(
     agent = payload.agent or "assistant"
     if agent not in AGENTS:
         agent = "assistant"
+    if payload.resume_version_id:
+        if agent != "resume_tailor" or not db.query(ResumeVersion).filter_by(id=payload.resume_version_id, user_id=claims["sub"]).first():
+            raise HTTPException(404, "Selected resume version not found")
     began = time.monotonic()
     registry = AliasRegistry()
     scope = document_scope(
@@ -337,6 +399,8 @@ async def ask(
             session = own_conversation(db, claims["sub"], payload.conversation_id)
             stored = conversation_payload(session)
     if stored:
+        if stored.get("requires_review") and not (payload.privacy_preview_id and payload.reviewed):
+            raise HTTPException(400, "Mask and review this new private message before sending")
         if stored.get("mask_pii", True) != payload.mask_pii:
             raise HTTPException(409, "Start a new chat when switching privacy mode")
         if conversation_agent(db, claims["sub"], stored) != agent:
@@ -400,6 +464,8 @@ async def ask(
             "A complete LaTeX draft needs documentclass and begin/end document. If source_truncated is true, or text_truncated is true without complete LaTeX source, request a shorter source rather than inventing missing content. "
             "For plain-text rewrites, return a fenced resume block. "
             "Do not rewrite a resume for a greeting. Never invent experience or measurable achievements. "
+            "get_resume reads the version selected in the editor, including an inactive draft. For a small correction, use edit_resume with the exact old and new text to preserve formatting. "
+            "If you cannot uniquely identify the requested old text, ask one clarification. Do not replace a LaTeX resume with a plain-text rewrite for a small edit. "
             if agent == "resume_tailor"
             else "You are PersonalPilot, a personal document and connected-tools assistant. Keep greetings brief. "
             "Resume editing lives in the separate Resume workspace; direct rewrite requests there. "
@@ -410,6 +476,10 @@ async def ask(
         "If evidence is missing, say so. Never invent salary figures, qualifications, employers or application outcomes. "
         "Use propose_* tools for writes. These only create proposals for the user to review; never claim they have been executed or emails sent. "
         "Choose only known contacts or exact user-supplied recipients. Never infer an email address. "
+        "Write for an end user: do not print proposal IDs, posting IDs, file IDs, event IDs, trace IDs, JSON status keys or internal function names in the final answer. "
+        "Use human-readable titles and meaningful links. The interface renders numbered document citations and exact approval cards automatically. "
+        "For proposed changes, briefly explain the final plan and let the approval card show the exact details. Do not repeat the whole card or claim it has run. "
+        "If a filename, target, date, timezone or requested edit is ambiguous, ask one focused clarification before proposing a write. Never run a guessing loop. "
         "When asked to check contact/email syntax, call validate_contact; do not claim mailbox verification. "
         "Users should not need to copy IDs. Google read/edit tools accept file_name instead of file_id, and Calendar updates accept event_name instead of event_id. "
         "Resolve names inside the available tools; never guess an identifier. For a job reference, search_jobs then get_job; for a repository's short name, list enabled repositories and choose a unique match. "
@@ -448,12 +518,25 @@ async def ask(
                 {"role": "assistant", "content": item["answer"]},
             ]
         )
+    # A previous answer saying "waiting" must not override a later rejection or
+    # completion. Only operation/status metadata crosses the privacy boundary.
+    previous_actions = {item["id"]: item for item in stored.get("archived_actions", [])}
+    previous_actions.update({item["id"]: item for item in demo_library.receipts(db, claims["sub"], [item.get("tool_calls", []) for item in previous[-6:]])})
+    if previous_actions:
+        statuses = [{"operation": item["operation"], "status": item["status"]} for item in previous_actions.values()]
+        messages.append({"role": "system", "content": "Trusted current status of earlier approval plans: " + json.dumps(statuses) + ". A dismissed plan was rejected; do not claim it is still waiting or has executed. Only completed receipts prove completion."})
     messages.append({"role": "user", "content": question})
-    tool_calls, private_calls, recorded_calls, sources, seen = [], [], [], [], set()
+    tool_calls, private_calls, recorded_calls, sources, seen = [], [], [], [], {}
     final, selected, stopped = "", None, False
+    clarification_needed = False
+    from app.services import chat_runs
+    chat_runs.set_state(claims["sub"], payload.request_id, "running")
     try:
         async def generate(context, schemas):
             nonlocal selected, model_id
+            if clarification_needed:
+                schemas = []
+                context = context + [{"role": "system", "content": "A tool needs clarification. Ask one short question using the tool's message. Do not make more tool calls, guess another target, or claim any change happened."}]
             if private_preview:
                 if datetime.now(timezone.utc) >= expires:
                     raise HTTPException(
@@ -463,28 +546,26 @@ async def ask(
                 preview_data["run_values"] = registry.values
                 private_preview.encrypted_payload = encrypt(json.dumps(preview_data))
                 db.commit()
-            if agent == "resume_tailor":
-                message, selected = await llm.chat(
-                    db, context, schemas, model_id, claims["role"], 6000
-                )
-            else:
-                message, selected = await llm.chat(
-                    db, context, schemas, model_id, claims["role"]
-                )
+            async def provider_call():
+                if agent == "resume_tailor":
+                    return await llm.chat(db, context, schemas, model_id, claims["role"], 6000)
+                return await llm.chat(db, context, schemas, model_id, claims["role"])
+            message, selected = await chat_runs.wait_for_call(claims["sub"], payload.request_id, provider_call)
             model_id = getattr(selected, "id", model_id)
             return message
 
         async def execute(name, arguments, actor):
+            nonlocal clarification_needed
+            chat_runs.check(claims["sub"], payload.request_id)
+            if clarification_needed:
+                return {"needs_clarification": True, "message": "Ask the user to clarify the previous tool result before continuing."}
             if name not in allowed:
                 raise HTTPException(403, "Agent requested a disallowed tool")
             try:
                 marker = name + json.dumps(arguments, sort_keys=True)
                 if marker in seen:
-                    result, citations = (
-                        {"notice": "This tool request was already answered; use the earlier result"}, [],
-                    )
+                    result, citations = seen[marker]
                 else:
-                    seen.add(marker)
                     if name in connector_names():
                         result, citations = await run_connector(
                             db, claims["sub"], name, arguments, registry, payload.mask_pii,
@@ -493,11 +574,21 @@ async def ask(
                         result, citations = await run_in_threadpool(
                             run_tool, db, claims["sub"], name, arguments, registry,
                             scope, payload.retrieval_mode, payload.mask_pii,
+                            **({"resume_version_id": payload.resume_version_id} if payload.resume_version_id else {}),
                         )
+                    seen[marker] = (result, citations)
             except (ValueError, KeyError, TypeError):
                 raise HTTPException(
                     422, "Agent tool arguments were invalid or referenced unapproved aliases",
                 ) from None
+            except HTTPException as error:
+                if error.status_code != 409:
+                    raise
+                clarification_needed = True
+                result, citations = {"needs_clarification": True, "message": str(error.detail)}, []
+                if payload.mask_pii:
+                    from app.services.privacy import mask_structure
+                    result = mask_structure(result, registry, known_names(db, claims["sub"]))
             sources.extend(citations)
             preview = json.dumps(result, ensure_ascii=False)
             tool_calls.append({
@@ -523,13 +614,15 @@ async def ask(
             initial_tool=("search_documents", {"query": question}) if scope is not None else None,
         )
         final, stopped = plan.answer, plan.stopped
+        chat_runs.check(claims["sub"], payload.request_id)
         try:
             restored = registry.restore(final) if payload.mask_pii else final
         except ValueError as error:
             raise HTTPException(422, str(error)) from None
-        resume_draft = None
+        edited_id = next((call["result"].get("resume_draft_id") for call in reversed(recorded_calls) if call["tool"] == "edit_resume" and isinstance(call.get("result"), dict)), None)
+        resume_draft = db.query(ResumeVersion).filter_by(id=edited_id, user_id=claims["sub"]).first() if edited_id else None
         resume_draft_notice = None
-        if agent == "resume_tailor":
+        if agent == "resume_tailor" and not resume_draft:
             draft = extract_draft(restored)
             if draft:
                 try:
@@ -548,22 +641,15 @@ async def ask(
                         change_summary="Assistant proposal; verify every qualification and number",
                     )
                     db.add(resume_draft)
+        from app.services.privacy import mask_structure
         log_registry = AliasRegistry()
         trace = AgentTrace(
             user_id=claims["sub"],
             agent=agent,
             question=log_registry.mask_known(question, known_names(db, claims["sub"])),
             answer=log_registry.mask_known(final, known_names(db, claims["sub"])),
-            tools=json.loads(
-                log_registry.mask_known(
-                    json.dumps(tool_calls), known_names(db, claims["sub"])
-                )
-            ),
-            sources=json.loads(
-                log_registry.mask_known(
-                    json.dumps(sources), known_names(db, claims["sub"])
-                )
-            ),
+            tools=mask_structure(tool_calls, log_registry, known_names(db, claims["sub"])),
+            sources=mask_structure(sources, log_registry, known_names(db, claims["sub"])),
             model=selected.model if selected else None,
             status="completed",
             elapsed_ms=int((time.monotonic() - began) * 1000),
@@ -625,6 +711,7 @@ async def ask(
                     "restored_from_saved": stored.get("restored_from_saved", False),
                     "archived_actions": stored.get("archived_actions", []),
                     "history_title": stored.get("history_title"),
+                    "resume_version_id": resume_draft.id if resume_draft else payload.resume_version_id,
                 }
         encrypted = encrypt(json.dumps(context))
         if session:
@@ -676,6 +763,7 @@ async def ask(
             db.flush()
             demo_library.update_thread(db, saved_chat, saved_payload, context, session.id, now)
         db.commit()
+        chat_runs.finish(claims["sub"], payload.request_id, "completed")
         return {
             "agent": agent,
             "conversation_id": session.id,
@@ -709,6 +797,12 @@ async def ask(
         }
     except HTTPException as error:
         db.rollback()
+        if error.status_code == 499:
+            from app.workspace_models import ActionProposal
+            identifiers = [call.get("proposal_id") for call in recorded_calls if call.get("proposal_id")]
+            if identifiers:
+                db.query(ActionProposal).filter(ActionProposal.user_id == claims["sub"], ActionProposal.id.in_(identifiers), ActionProposal.status == "pending").update({"status": "dismissed"}, synchronize_session=False)
+        chat_runs.finish(claims["sub"], payload.request_id, "stopped" if error.status_code == 499 else "failed")
         db.add(
             AgentTrace(
                 user_id=claims["sub"],

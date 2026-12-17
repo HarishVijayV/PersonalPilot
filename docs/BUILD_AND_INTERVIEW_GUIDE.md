@@ -125,11 +125,11 @@ Assistant and Resume have different tool lists. Privacy Lab uses the Assistant c
 
 GitHub needs one-time owner OAuth-app setup before users can authorize their own accounts. An unconfigured GitHub card says Not connected (app setup needed); owners get a button to its setup panel. This prerequisite is separate from both Vercel's repository connection and the optional PersonalPilot MCP access key. The advanced panel Use PersonalPilot from another AI app is for an external MCP client accessing this app's read-only tools, not for connecting Google/GitHub. No GitHub credential or MCP token is created automatically by viewing either panel.
 
-### Resume workflow: what was restored, and the compiler limit
+### Resume workflow: selected versions, exact edits and PDF rendering
 
 Upload `.pdf`, `.docx`, `.txt`, `.md`, `.tex` or `.latex` (3 MB maximum). Document previews the saved version; Text and LaTeX edit its content/source. Each manual Save creates a **new active** version. Open an archived version to inspect it without changing the active resume; Activate explicitly switches it. Previous versions remain saved. The active/last version cannot be deleted. Unsaved edits survive in-app navigation in account-scoped browser memory; reload does not preserve those unsaved edits. Switching between source editors requires save or discard so stale Text/LaTeX cannot silently overwrite each other.
 
-The Resume assistant always reads the **active** resume, even when the editor is reviewing an archive. `get_resume` supplies up to 12,000 text characters and 32,000 source characters, with `source_truncated` / `text_truncated` when needed. For a rewrite, its focused prompt asks for complete fenced `resume` or `latex` source, preserves existing macros/layout where possible, and forbids invented achievements. Python `resume_editor.extract_draft()` accepts bounded full drafts, derives readable text, and saves an **inactive** version. Review saved draft → inspect → Activate. Draft extraction is not a quality guarantee: review facts and LaTeX syntax yourself. Resume chat uses no Google/GitHub tools; its job/document tools can provide tailoring evidence. In-flight chat continues across in-app navigation; logout/account changes isolate the state.
+The Resume assistant reads the **version selected in the editor**. The request carries its owned `resume_version_id`; only an absent selection falls back to the active version. `edit_resume` applies exact, uniquely matched replacements and saves an inactive draft, preserving all untouched source. It never activates that draft automatically. `get_resume` supplies up to 12,000 text characters and 32,000 source characters, with `source_truncated` / `text_truncated` when needed. For a rewrite, its focused prompt asks for complete fenced `resume` or `latex` source, preserves existing macros/layout where possible, and forbids invented achievements. Python `resume_editor.extract_draft()` accepts bounded full drafts, derives readable text, and saves an **inactive** version. Review saved draft → inspect → Activate. Draft extraction is not a quality guarantee: review facts and LaTeX syntax yourself. Resume chat uses no Google/GitHub tools; its job/document tools can provide tailoring evidence. In-flight chat continues across in-app navigation; logout/account changes isolate the state.
 
 ```mermaid
 flowchart LR
@@ -138,16 +138,21 @@ flowchart LR
   E[Text or LaTeX edit] --> S[Save new version]
   S --> A[Activate + mirror UserProfile]
   V --> A
-  A --> G[get_resume tool]
+  V --> G[get_resume: selected editor version]
   G --> L[Selected reasoning LLM]
-  L --> X[extract_draft: complete source only]
+  L --> X[Exact edit_resume or complete draft]
   X --> D[(Inactive AI draft)]
   D --> R[User reviews then activates]
   R --> A
-  V --> O[Preview / export selected version]
+  V --> O[Original PDF or authenticated local TeX]
+  O --> F[Formatted fallback if needed / source export]
 ```
 
-PDF → LaTeX is AI reconstruction from extracted text, **not** recovery of original source or identical layout. Original PDF uploads retain their exact bytes and layout. Text/LaTeX versions use a simple **ReportLab text-layout PDF**, not a full TeX renderer. `.tex` download preserves source for compilation in your own TeX editor. This hosted release has no `tectonic`/`pdflatex` compiler; arbitrary TeX is never executed on the server. The old Docker compiler cannot simply be added to the nearly-full Vercel Python bundle. The lightweight browser compiler investigated depended on an unavailable package server, so it was not shipped as a working preview. Exact edited-LaTeX PDF compilation remains a limitation.
+PDF → LaTeX reconstructs source from extracted text; it cannot recover the original source or guarantee identical layout. Original uploaded PDFs preserve their exact bytes. For edited LaTeX, the backend first tries the paired local renderer. Native GPU `start-masker.bat` prepares **Tectonic 0.17.0** in Docker and exposes `/latex/render` through the existing authenticated tunnel. Docker must be running; CPU-container bridge mode uses the formatted fallback.
+
+The compiler job has no network, runs as a non-root user with a read-only filesystem, no capabilities, 384 MB RAM, one CPU and 64 PIDs. It mounts only that job's temporary source read-only, uses bounded temporary output, returns at most 3 MB and stops after 50 seconds. No Docker socket is exposed to the bridge container or website. `stop-masker.bat` stops this project's active render jobs, bridge and tunnel. Cached packages cover ordinary resume templates; unsupported packages or invalid source can still fail.
+
+If compilation is unavailable or fails, Unicode **ReportLab** generates a formatted text PDF. The UI labels the renderer and warning instead of claiming exact TeX output. `/resume/download` returns `X-Resume-Renderer` / `X-Resume-Warning`, forwarded through the Next proxy. `.tex` export preserves the source. A real offline compile and authenticated public-tunnel compile passed. This avoids adding a TeX distribution to Vercel or buying another service; local Docker, disk and tunnel traffic are still used.
 
 There are at most **30 versions per account**, including AI drafts; delete inactive versions to make room. Saved text is bounded to 50,000 characters and LaTeX to 100,000. Resume reasoning now has a 6,000-token output ceiling per call; Standard Assistant/Lab keep 1,800. A whole-resume LaTeX conversion could exceed the old shared 1,800-token limit, especially for reasoning models. The new ceiling gives it room without removing size checks or treating a truncated response as a complete draft. It can increase actual provider token use; it is not a promise that arbitrarily large resumes fit. An AI answer still returns if storage is full, with a notice instead of silently discarding it. These bounds limit one feature; they do not guarantee total database usage stays free. Uploaded originals occupy SQL storage, including archived PDFs.
 
@@ -163,7 +168,7 @@ Open **Technology Map → Assistant execution**. The two buttons save `single` o
 |---|---|---|
 | Single flow | One planner calls its permitted internal/connector tools directly | 5 model turns, 12 tool calls, up to 4 calls in one model response |
 | Agentic flow | Coordinator uses internal tools directly and delegates connected-service work to scoped specialists; specialist tools/results return to it before the answer | 8 model turns **total**, 12 tool/delegation calls **total**, at most 3 handoffs, 3 turns per specialist, up to 4 calls in one response |
-| Resume | Focused single planner with four tools and a 6,000-token output ceiling per model call | 5 model turns, 12 tool calls; no service specialists |
+| Resume | Focused single planner with five tools and a 6,000-token output ceiling per model call | 5 model turns, 12 tool calls; no service specialists |
 
 The final allowed turn is reserved for summarizing verified evidence and unfinished work. All roles use the same selected reasoning configuration and tested fallback policy; a specialist is a separate prompt/tool scope and model call, not another deployed model or server. Delegation is on demand; greetings and internal-only questions need no specialist calls. Extra calls can increase tokens and latency, and are not guaranteed to improve answers. One ask still reserves one daily app slot; nested calls share the request cap instead of receiving fresh budgets. Provider fallback attempts can add HTTP calls within a logical model turn.
 
@@ -199,7 +204,8 @@ Specialists cannot delegate recursively, approve writes, inherit another special
 | `search_jobs`, `get_job` | Yes | Yes | Yes | Search cached public jobs / read an exact returned job ID |
 | `application_summary` | Yes | Yes | No | User-scoped SQL application funnel |
 | `read_memory` | Yes | Hidden | No | Only explicitly saved notes |
-| `get_resume` | Hidden | Hidden | Yes | Read the user's active resume |
+| `get_resume` | Hidden | Hidden | Yes | Read selected editor version, otherwise active |
+| `edit_resume` | Hidden | Hidden | Yes | Exact source-preserving edits into an inactive draft |
 
 Resume can use jobs/document evidence to support a requested rewrite, but does not receive connected Google/GitHub tools. It returns a complete fenced `resume` or `latex` draft for rewrite requests. Python stores the draft as an inactive `ResumeVersion`; activation is a user action. Conversion cannot recover the exact original PDF source/layout.
 
@@ -222,13 +228,27 @@ Connected tools are offered only to Assistant/Privacy Lab, not globally to every
 
 | Feature | What to ask / practical bound |
 |---|---|
-| Assistant / Lab planner | Single: 5 model turns; Agentic: 8 total including specialists. Both allow 12 total tool/delegation calls, at most 4 per response. Agentic allows 3 handoffs and 3 turns/specialist; no recursive delegation. Duplicate requests are suppressed. Assistant, Resume and Privacy Lab share 25 asks/day for normal accounts, owner 30; failed attempts can consume a reserved slot. Existing usage counters are preserved, and model/flow changes do not reset them. |
+| Assistant / Lab planner | Single: 5 model turns; Agentic: 8 total including specialists. Both allow 12 total tool/delegation calls, at most 4 per response. Agentic allows 3 handoffs and 3 turns/specialist; no recursive delegation. Duplicate calls reuse verified cached evidence within that request; same-service specialist messages survive a handoff. Assistant, Resume and Privacy Lab share 50 asks/day per account; failed attempts can consume a reserved slot. Existing usage counters are preserved, and model/flow changes do not reset them. |
 | Gmail / Contacts | Up to five chosen recipients per proposal, separate messages, body up to 12,000 characters. Contact search reads at most 1,000 saved Google Contacts and returns up to 10 matching name/email entries. Phone-only contacts and recent Gmail correspondents are not email suggestions. An encrypted, account/credential-scoped SQL cache lasts 120 seconds; reconnect/disconnect invalidates it. `validate_contact` checks syntax only; the successful self-send/readback is a delivery check for that mailbox, not arbitrary address verification. |
 | Drive / Docs | Only app-created or explicitly selected files. Picker selects up to 30 files at once; collection import processes every selection sequentially and preserves successful imports if another fails. Upload/import 3 MB; Doc read returns up to 16,000 text characters; proposed plain-text append/replace up to 30,000, with a revision check. |
 | Sheets | Inspect tabs, then read an explicit A1 range. Read output is bounded; proposed updates allow 100 rows × 26 columns and 2,000 characters/cell. Cell snapshots detect some concurrent changes, not atomic multi-editor transactions. |
 | Calendar | Dedicated app-created calendar only; no guests/invitations; timezone-aware events shorter than one week. The read tool checks the next 14 days, up to 50 events. |
 | GitHub | Up to 20 enabled repos. File reads return at most 160 lines/call; edits require an existing UTF-8 file up to 40 KB and create a branch/draft PR. Credential/workflow edits are excluded. Rename needs admin rights and approval. |
 | Documents / Resume | Documents: 30 files / 3,000 chunks per account. Resume: 30 versions, 3 MB upload, 50,000 text / 100,000 LaTeX characters. AI context/output limits are smaller than storage limits; review completeness before activation. |
+
+### What the chat controls do
+
+| Control | Frontend and backend behaviour |
+|---|---|
+| Sources | `chatPresentation.ts` groups chunks by document, renders `[1]`, and lists the filename/type. Source links open the owned document or Google file in a new tab. Stored references stay unchanged. |
+| Approval cards | `ActionPreview.tsx` renders document text, before/after cell grids, email fields, Calendar times and GitHub changes. No opaque proposal IDs or raw receipt JSON in ordinary cards. Rejection says no changes were made; expired cards cannot execute. |
+| Tool details | `AgentRunDetails.tsx` shows the actual recorded tools in both flow modes. Human labels are visible; technical names remain in inspectable details. No specialist is invented for Single flow. |
+| Stop | The square sends an owned request-ID cancellation to `/agents/runs/{id}/stop`. The runtime checks about every two seconds and cancels provider waiting; cancellation cannot undo an already completed external action. Newly pending proposals from that stopped request are dismissed. |
+| Copy / Edit | Hover or focus a user message. Editing offers Send/Cancel and creates a new conversation branch from earlier context, keeping the original chat and its action audit intact. |
+| Collections | Account-scoped collection metadata, models and tools share a 60-second, 32-entry browser-memory cache. Refresh/mutations invalidate it. Private document text and tokens are excluded; logout clears it. This adds no storage service or model call. |
+| Login illustration | `PrivacyHero.tsx` animates a fictional message → aliases/vault → reasoning → approved action → masked receipt → restored display. Pause/step and reduced-motion support work in light/dark themes. It makes no model calls or sends. |
+
+An ambiguous file, range or event can produce one clarification question instead of another guessed tool loop. Presentation hides bookkeeping IDs from prose but keeps real link destinations and tool arguments intact. Fenced resume source/code is never rewritten by that display formatting.
 
 ## 6. MCP: three clearly different cases
 
@@ -489,7 +509,7 @@ All backend paths below start with `/api`.
 | Technology map / Single or Agentic button | `GET/PUT /api/agents/flow` | `AgentFlowControl.tsx` → `routers/assistant.py:selected_flow()` → owned `AppSetting`; next Assistant/Lab request selects `services/agent_runtime.py` mode |
 | Resume upload/save/list | `POST /resume/upload`, `POST /resume/save`, `GET /resume/versions` | `parse_upload()` / `latex_to_text()` → bounded owned `ResumeVersion`; manual save activates and mirrors `UserProfile` |
 | Review/activate/delete version | `GET /resume/versions/{id}`, `POST /resume/versions/{id}/activate`, `DELETE /resume/versions/{id}` | Owner filters; opening is read-only; activation is explicit; active/last version protected from deletion |
-| Resume preview/export | `GET /resume/download?fmt=pdf|tex|txt&version_id=...` | Original PDF bytes or ReportLab text-layout PDF; raw source export, no server TeX execution |
+| Resume preview/export | `GET /resume/download?fmt=pdf|tex|txt&version_id=...` | Original PDF; local isolated TeX PDF when available, otherwise labelled ReportLab preview; raw source export |
 | Resume AI draft | `POST /agents/ask` with `agent: resume_tailor` | Focused tool loop → `resume_editor.extract_draft()` → inactive proposal ID, reviewed before activation |
 | Connected-service status/grant | `/connectors/status`, `/connectors/google/{service}/connect` | `routers/connectors.py`, existing Google callback, encrypted delegated tokens |
 | Choose permitted Google file | `/drive/picker-token` then official Picker | `drive.file`; Docs/Sheets APIs operate only on app-accessible files |
@@ -672,17 +692,17 @@ Keep an encrypted/private PostgreSQL export, the GGUF, source, tested dependency
 
 ### Application budgets are different from provider credits
 
-`core/usage.py` keeps persistent daily counters in `UsageBucket`, incremented conditionally in SQL. `feature_limit()` gives ordinary users **25/day** and the owner **30/day** for the main feature buckets. Existing usage is preserved when a limit increases; counters are not reset.
+`core/usage.py` keeps persistent daily counters in `UsageBucket`, incremented conditionally in SQL. `feature_limit()` gives ordinary users and the owner **50/day** for the main feature buckets. Existing usage is preserved when a limit increases; counters are not reset.
 
 | Daily category | Normal account | Owner |
 |---|---:|---:|
-| Reasoning asks, shared across Assistant / Resume / Privacy Lab | 25 | 30 |
-| Cloud masking previews | 25 | 30 |
-| Local masking previews, separate from cloud | 30 | 100 |
-| Approved external actions, including Gmail sends | 25 | 30 |
-| Model tests | 25 | 30 |
-| Image OCR | 25 | 30 |
-| Legacy protected workflow / contact demo, each separate | 25 | 30 |
+| Reasoning asks, shared across Assistant / Resume / Privacy Lab | 50 | 50 |
+| Cloud masking previews | 50 | 50 |
+| Local masking previews, separate from cloud | 50 | 100 |
+| Approved external actions, including Gmail sends | 50 | 50 |
+| Model tests | 50 | 50 |
+| Image OCR | 50 | 50 |
+| Legacy protected workflow / contact demo, each separate | 50 | 50 |
 | Contact lookups | 100 | 100 |
 | Model catalogue refreshes | 50 | 50 |
 | Masker connection checks | 120 | 120 |
@@ -691,7 +711,7 @@ These are daily operation counts, not conversation length. Chat context remains 
 
 Preview reservation happens before the model request, so an attempt that calls Qwen and then fails alignment/coverage review still counts. A request rejected because the counter is already full never reaches Modal. A remaining `$0.95` provider balance does not override the app counter. Conversely, an available app quota does not prove provider credit is available. These limits protect a small shared deployment; do not describe the whole hosted service as unlimited.
 
-**Manual tunnel pairing:** the BAT prints its current or fixed model URL. In Technology Map, the owner/designated operator can expand **Local model connection**, paste that URL, then choose **Check and connect**. `GET /api/model-bridge/manual` exposes the control only to authorized accounts; `PUT` verifies the strict HTTPS Cloudflare/ngrok origin and bearer-authenticated `/health` before saving. The token stays on the backend and is encrypted in SQL. A separate `AppSetting("local-masker-operator")` binds the designated operator by user ID without granting the superadmin role. This changes the shared Local model for the application; ordinary accounts cannot replace it. Checks use no model inference and have a separate 25/day normal / 30 owner allowance. Success enables Local in Privacy Lab after a connection refresh; no Vercel environment edit/redeploy is needed for a URL update.
+**Manual tunnel pairing:** the BAT prints its current or fixed model URL. In Technology Map, the owner/designated operator can expand **Local model connection**, paste that URL, then choose **Check and connect**. `GET /api/model-bridge/manual` exposes the control only to authorized accounts; `PUT` verifies the strict HTTPS Cloudflare/ngrok origin and bearer-authenticated `/health` before saving. The token stays on the backend and is encrypted in SQL. A separate `AppSetting("local-masker-operator")` binds the designated operator by user ID without granting the superadmin role. This changes the shared Local model for the application; ordinary accounts cannot replace it. Checks use no model inference and have a separate 50/day allowance. Success enables Local in Privacy Lab after a connection refresh; no Vercel environment edit/redeploy is needed for a URL update.
 
 Pasting helps automatic registration failures; it cannot repair a hostname missing from public DNS, a stopped tunnel, or the wrong bridge token. The API explains DNS/connect/timeout/auth/unready errors and preserves the previous setting on failure. Quick Tunnel addresses can change and have no uptime guarantee.
 
@@ -811,15 +831,15 @@ See the separate [demo cases and tool test report](TEST_CASES_AND_TOOL_REPORT.md
 
 | Feature / boundary | Latest evidence and remaining limit |
 |---|---|
-| Automated checks | **199 maintained backend tests passed** across the suite and final added coverage, including auth/refresh, ownership, collections, tools, proposal claims, aliases, replays, OCR and model routing. Sixteen new runtime/settings cases cover specialist isolation, handoffs, budgets, original-versus-masked context and unchanged Resume scope. Twenty frontend tests cover browser session/workspace/catalogue state and seven multi-file import cases, including partial failure and account-change cancellation; lint/types/build passed. The quota boundary test preserves prior usage and allows the 25th normal-user ask; contact tests cover encrypted caching, expiry, reconnect and disconnect races. Live browser checks confirmed sidebar/account-menu return, Back/Forward, all main sidebar routes, Profile, Notifications, Example flow, Technology Map and Analytics redirect. The model list re-opened from cache with the same checked timestamp, and its Refresh control fetched again. |
+| Automated checks | **249 maintained backend tests passed** across the suite and final added coverage, including auth/refresh, ownership, collections, tools, proposal claims, aliases, replays, OCR and model routing. Sixteen new runtime/settings cases cover specialist isolation, handoffs, budgets, original-versus-masked context and unchanged Resume scope. Twenty-eight frontend tests cover browser session/workspace/catalogue state and seven multi-file import cases, including partial failure and account-change cancellation; lint/types/build passed. The quota boundary test preserves prior usage and allows the 50th normal-user ask; contact tests cover encrypted caching, expiry, reconnect and disconnect races. Live browser checks confirmed sidebar/account-menu return, Back/Forward, all main sidebar routes, Profile, Notifications, Example flow, Technology Map and Analytics redirect. The model list re-opened from cache with the same checked timestamp, and its Refresh control fetched again. |
 | Optional specialist flow | A real Google Doc read → genuine pending Gmail proposal completed through Google-files/Gmail specialists with Inkling 2 Mini: 7 model turns / 4 tool-delegation calls / 15.80 seconds in one service-harness sample. The proposal was dismissed without sending. An earlier fictional-tool provider check also passed. Protected HTTP coverage kept aliases through all coordinator/specialist calls and saved only a pending restored proposal. Daily ask counters and model preferences were not reset. |
 | Protected email: real useful action | A real local Qwen proposal masked the test name/address. Assertions checked all three reasoning calls contained neither original value. The LLM requested an alias-based email proposal; Python restored the approved recipient/body, the normal approval function sent exactly one self-email, and Gmail readback contained the restored name. The encrypted 30-day Lab replay was saved. The replay records the proposal; the later delivery result remains in the action record. |
 | Approval safeguards | Safeguards were never disabled. The maintenance test invoked the existing approval path only for the explicitly authorized test actions. Repeating approval of the completed email returned 409 before a second send. No outside recipient or calendar guest was used. |
 | GitHub: real provider | Identity, enabled-repo listing, hosted-MCP README reading/code search and build-status adapters worked. MCP created a temporary branch, commit and draft PR. Branch readback matched the proposed text and default-branch SHA stayed unchanged. The test PR was closed without merge and its branch deleted. Existing repo names and repository selections stayed unchanged. Rename execution was not attempted because there was no disposable repo with deletion permission; automated tests cover it. |
 | Ordinary Assistant | Inkling 2 Mini read an enabled repository's README and produced the requested three-line explanation. This verifies that narrow task, not arbitrary whole-repository coding. |
 | OCR / embeddings / RAG | A synthetic PNG produced real RapidOCR text, was reviewed/indexed with BGE and retrieved inside its collection. The backend saved a correct cited 45-day answer. One diagnostic HTTP response timed out; history recovered the completed answer. A fresh-session HTTP recheck then returned the correct cited answer in 17.31 seconds; the initial delivery failure was not reproduced. Do not silently repeat costly requests before checking history. |
-| Resume | Hosted PDF extraction/original-PDF export, real `get_resume` use, complete inactive LaTeX draft, source download and explicit activation worked on a disposable account. With the new 6,000-token budget, both Inkling 2 Mini and DeepSeek V4.1 Flash completed a 4,242-character fictional resume with all 45 task identifiers: 7.12 s / 13.66 s respectively, without fallback. These are single samples from the server-side route harness with real SQL/provider calls; browser HTTP upload/editor/activation were checked separately. Exact edited-source TeX PDF rendering is still unavailable. |
-| Release check · 17 December | Both Vercel production deployments reached READY. Through the live frontend proxy, PostgreSQL health, seven page responses, Tools access, unauthorized/unconnected contact rejection and an existing saved-email match passed. A disposable normal-user quota check admitted slot 25 and denied slot 26 without inference; the fixture was removed and real counters were not reset. User verification on 17 December closed the Picker check: Ctrl-selecting two files completed with “2 imported; 2 searchable,” supported by the supplied screenshots. |
+| Resume | Hosted PDF extraction/original-PDF export, real `get_resume` use, complete inactive LaTeX draft, source download and explicit activation worked on a disposable account. With the new 6,000-token budget, both Inkling 2 Mini and DeepSeek V4.1 Flash completed a 4,242-character fictional resume with all 45 task identifiers: 7.12 s / 13.66 s respectively, without fallback. These are single samples from the server-side route harness with real SQL/provider calls; browser HTTP upload/editor/activation were checked separately. Local isolated Tectonic rendering is now available through the native bridge; source errors/offline service use the labelled formatted fallback. |
+| Release check · 17 December | Both Vercel production deployments reached READY. Through the live frontend proxy, PostgreSQL health, seven page responses, Tools access, unauthorized/unconnected contact rejection and an existing saved-email match passed. Earlier production quota verification used the then-current 25/26 boundary; current automated checks use 50/51; the fixture was removed and real counters were not reset. User verification on 17 December closed the Picker check: Ctrl-selecting two files completed with “2 imported; 2 searchable,” supported by the supplied screenshots. |
 | Attached collection regression · passed | The reported general-question case revealed optional-search wiring. Explicit attachments now require Python retrieval before reasoning. All 11 regression cases passed, plus real deployed DeepSeek/BGE checks in Assistant and Privacy Lab under both Single/Agentic modes: cited synthetic 63-day evidence and contact restoration. Masked prompt/tool/answer traces contained no original fictional contact; empty selection returned missing evidence. Real Modal masking took 51.31 s for this single sample; coverage review was retained. Disposable fixtures were removed. |
 | Latest UI/contact changes | Collection creation, uploads/indexing, account authorization, repository loading, model refresh/testing, approval actions and contact queries show immediate loading feedback. Saved-contact matching now uses bounded People connections rather than Google typeahead; a real existing saved email matched in the provider/SQL check. New contact edits can take up to two minutes to appear. |
 | Google API retest: passed | After owner activation, Drive list/upload/Doc import, Docs approved append/readback, Sheets tab/range read and approved 2x2 edit/readback, Contacts synthetic lookup, Calendar approved create/update/readback all passed. Disposable files were trashed; the no-guest event and imported SQL fixtures were removed. No existing file was changed. Picker's API/key/project number are configured; the browser check and referrer-policy fix are tracked in the demo report. |
@@ -837,7 +857,7 @@ python -m pytest backend/tests model-deployment-check/test_masking_runtime.py -q
 python -m ruff check backend/app backend/tests --select E9,F63,F7,F82
 ```
 
-From `frontend/`, run `npm ci`, `npm run lint`, `npm run typecheck`, `npm run test:session`, `npm run test:workspace`, `npm run test:catalogue`, then `npm run build`. Use `scripts/check_redesign.py` only when intending to make real synthetic provider calls; it consumes inference quota and cleans its own synthetic account. `scripts/smoke_web.py` is guarded for a disposable owner workspace and refuses an established owner. Do not reset a real user's data to make a test pass.
+From `frontend/`, run `npm ci`, `npm run lint`, `npm run typecheck`, `node --experimental-strip-types --test tests/*.test.mjs`, then `npm run build`. Use `scripts/check_redesign.py` only when intending to make real synthetic provider calls; it consumes inference quota and cleans its own synthetic account. `scripts/smoke_web.py` is guarded for a disposable owner workspace and refuses an established owner. Do not reset a real user's data to make a test pass.
 
 ### How to improve the model responsibly
 

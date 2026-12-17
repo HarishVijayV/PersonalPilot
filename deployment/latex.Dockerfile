@@ -1,0 +1,16 @@
+FROM alpine:3.21
+RUN apk add --no-cache ca-certificates curl fontconfig ttf-dejavu libstdc++
+RUN curl -fsSL 'https://github.com/tectonic-typesetting/tectonic/releases/download/tectonic%400.17.0/tectonic-0.17.0-x86_64-unknown-linux-musl.tar.gz' -o /tmp/tectonic.tgz \
+ && echo '8533d07f9ccbd7a65824b9e0459041bca34af1eb33daba48f59215593753a3b7  /tmp/tectonic.tgz' | sha256sum -c - \
+ && tar -xzf /tmp/tectonic.tgz -C /usr/local/bin tectonic \
+ && rm /tmp/tectonic.tgz
+ENV XDG_CACHE_HOME=/opt/tex-cache
+WORKDIR /warmup
+COPY latex-warmup.tex /warmup/resume.tex
+RUN tectonic --untrusted --keep-logs resume.tex \
+ && printf '\\documentclass{article}\\usepackage{fontawesome}\\begin{document}Test\\end{document}\n' > resume.tex \
+ && tectonic --untrusted resume.tex \
+ && chmod -R a+rX /opt/tex-cache
+WORKDIR /output
+USER 10001:10001
+ENTRYPOINT ["/bin/sh", "-c", "tectonic --untrusted --only-cached --outdir /output /input/resume.tex >&2 && cat /output/resume.pdf"]

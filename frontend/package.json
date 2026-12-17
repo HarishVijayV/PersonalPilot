@@ -12,7 +12,8 @@
     "test:workspace": "node --experimental-strip-types --test tests/workspace.test.mjs",
     "test:catalogue": "node --experimental-strip-types --test tests/catalogue.test.mjs",
     "test:drive": "node --experimental-strip-types --test tests/drive-selection.test.mjs",
-    "test:history": "node --experimental-strip-types --test tests/history.test.mjs"
+    "test:history": "node --experimental-strip-types --test tests/history.test.mjs",
+    "test:presentation": "node --experimental-strip-types --test tests/chat-presentation.test.mjs"
   },
   "dependencies": {
     "next": "^16.5.2",

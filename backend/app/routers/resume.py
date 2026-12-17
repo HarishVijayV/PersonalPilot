@@ -1,10 +1,8 @@
 """Resume upload, version history, explicit activation and safe PDF export.
 
-Original PDFs retain their bytes. Edited text uses a ReportLab template;
-LaTeX is imported/exported as source and is not compiled on the server.
+Original PDFs retain their bytes. Edited text uses a Unicode ReportLab template;
+LaTeX optionally compiles through the authenticated, isolated local renderer.
 """
-
-import io
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from fastapi.responses import Response
@@ -23,15 +21,13 @@ MAX_UPLOAD_BYTES = 3 * 1024 * 1024
 
 
 @router.get("/download")
-def download_resume(
+async def download_resume(
     fmt: str = Query("pdf", pattern="^(tex|txt|pdf)$"),
     version_id: str | None = None,
     claims: dict = Depends(get_current_claims),
     db: Session = Depends(get_db),
 ):
-    from html import escape
-    from reportlab.lib.styles import getSampleStyleSheet
-    from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer
+    from app.services.resume_pdf import formatted_pdf, local_latex
 
     query = db.query(ResumeVersion).filter(ResumeVersion.user_id == claims["sub"])
     query = query.filter(ResumeVersion.id == version_id) if version_id else query.filter(ResumeVersion.is_active.is_(True))
@@ -52,21 +48,17 @@ def download_resume(
         )
     if version.source_format == "pdf" and version.original_file:
         data = version.original_file
+        renderer, warning = "original_pdf", None
     else:
-        buffer = io.BytesIO()
-        styles = getSampleStyleSheet()
-        flow = []
-        for line in version.content_text.splitlines():
-            flow.append(Paragraph(escape(line) or "&nbsp;", styles["BodyText"]))
-            flow.append(Spacer(1, 3))
-        SimpleDocTemplate(
-            buffer, rightMargin=42, leftMargin=42, topMargin=40, bottomMargin=40
-        ).build(flow)
-        data = buffer.getvalue()
+        data, warning = await local_latex(db, version.content_latex) if version.content_latex else (None, None)
+        renderer = "local_latex" if data else "formatted_text"
+        if not data:
+            data = formatted_pdf(version.content_text)
     return Response(
         content=data,
         media_type="application/pdf",
-        headers={"Content-Disposition": 'inline; filename="resume.pdf"'},
+        headers={"Content-Disposition": 'inline; filename="resume.pdf"', "X-Resume-Renderer": renderer,
+                 **({"X-Resume-Warning": warning} if warning else {})},
     )
 
 

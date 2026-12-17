@@ -7,8 +7,10 @@ import {
   useSyncExternalStore,
 } from "react";
 import Link from "next/link";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
+import AnswerMarkdown from "./AnswerMarkdown";
+import UserMessage from "./UserMessage";
+import { numberedSources, sourceHref, sourceKind } from "@/lib/chatPresentation";
+import { loadCatalogue } from "@/lib/browserCatalogues";
 import AppShell from "@/components/AppShell";
 import Icon from "@/components/Icon";
 import ActionReview, { type Proposal } from "@/components/ActionReview";
@@ -216,8 +218,8 @@ export default function AssistantWorkspace({
   }
   useEffect(() => {
     if (!userId) return;
-    void request<Collection[]>("/collections")
-      .then(setCollections)
+    void loadCatalogue("collections", () => request<Collection[]>("/collections"))
+      .then(({ value }) => setCollections(value))
       .catch(() => {});
   }, [userId, setCollections]);
   const contactQuery = mention?.[1].trim() || "";
@@ -269,6 +271,14 @@ export default function AssistantWorkspace({
     );
   const [notice, setNotice] = useWorkspaceState(workspaceMode, "notice", ""),
     [opening, setOpening] = useState(false);
+  const [requestId, setRequestId] = useWorkspaceState(workspaceMode, "requestId", "");
+  const [stopping, setStopping] = useWorkspaceState(workspaceMode, "stopping", false);
+  async function stop() {
+    if (!requestId || stopping) return;
+    setStopping(true);
+    try { await request(`/agents/runs/${requestId}/stop`, { method: "POST" }); }
+    catch (error) { setNotice((error as Error).message); setStopping(false); }
+  }
   const composerRef = useRef<HTMLTextAreaElement>(null),
     scrollRef = useRef<HTMLDivElement>(null),
     latestTurnRef = useRef<HTMLElement>(null),
@@ -359,14 +369,14 @@ export default function AssistantWorkspace({
       setMasking(false);
     }
   }
-  async function send(e: React.FormEvent) {
-    e.preventDefault();
-    if ((!message.trim() && !preview) || busy || masking || opening || savedChats.opening) return;
+  async function send(e?: React.FormEvent, edited?: { message: string; conversation_id?: string }) {
+    e?.preventDefault();
+    if ((!message.trim() && !preview && !edited?.message) || busy || masking || opening || savedChats.opening) return;
     if (localMaskingBlocked) {
       setNotice("The local connection is not ready. Start start-masker.bat and check the connection, or choose Modal explicitly.");
       return;
     }
-    const question = preview
+    const question = edited?.message ?? (preview
       ? previewSource
       : message.trim() +
         (recipients.length
@@ -374,8 +384,8 @@ export default function AssistantWorkspace({
             recipients
               .map((person) => `${person.name} <${person.email}>`)
               .join(", ")
-          : "");
-    if (protectedMode && (previewSource !== question || !preview?.valid)) {
+          : ""));
+    if (protectedMode && (edited || previewSource !== question || !preview?.valid)) {
       setMasking(true);
       setNotice("");
       setReviewed(false);
@@ -384,9 +394,10 @@ export default function AssistantWorkspace({
       followRef.current = true;
       setTurns((rows) => [...rows, { question }]);
       try {
+        const runId = crypto.randomUUID(); setRequestId(runId); setStopping(false);
         const result = await request<Preview>("/privacy/preview", {
           method: "POST",
-          body: JSON.stringify({ text: question, source: maskerSource }),
+          body: JSON.stringify({ text: question, source: maskerSource, request_id: runId }),
         });
         const editable = {
           ...result,
@@ -405,6 +416,7 @@ export default function AssistantWorkspace({
         ]);
       } finally {
         setMasking(false);
+        setRequestId(""); setStopping(false);
         setMaskerAttempt((value) => value + 1);
       }
       return;
@@ -421,6 +433,7 @@ export default function AssistantWorkspace({
     setNotice("");
     if (!protectedMode) setTurns((v) => [...v, { question }]);
     try {
+      const runId = crypto.randomUUID(); setRequestId(runId); setStopping(false);
       const result = await api.ask(
         question,
         "assistant",
@@ -429,12 +442,13 @@ export default function AssistantWorkspace({
         undefined,
         selected,
         "vector",
-        conversation,
+        edited ? edited.conversation_id : conversation,
         selectedCollections,
         protectedMode ? preview?.preview_id : undefined,
         protectedMode ? reviewed : undefined,
         protectedMode && saveReplay,
-        savedChats.current?.id,
+        edited ? undefined : savedChats.current?.id,
+        { request_id: runId },
       );
       savedChats.updated(result.saved_chat);
       setConversation(result.conversation_id);
@@ -483,8 +497,21 @@ export default function AssistantWorkspace({
       ]);
     } finally {
       setBusy(false);
+      setRequestId(""); setStopping(false);
       composerRef.current?.focus();
     }
+  }
+  async function editMessage(index: number, text: string) {
+    const traceId = (turns[index].result || turns[index].saved)?.trace_id;
+    try {
+      const branch = traceId ? await request<{ conversation_id?: string; exchanges: SavedExchange[] }>("/agents/branch", { method: "POST", body: JSON.stringify({
+        conversation_id: conversation, saved_chat_id: savedChats.current?.id, before_trace_id: traceId, workspace: protectedMode ? "privacy" : "assistant",
+      }) }) : { conversation_id: undefined, exchanges: [] };
+      savedChats.close(); setConversation(branch.conversation_id || undefined);
+      setTurns(branch.exchanges.map((item) => ({ question: item.question, saved: item.result, journey: item.journey })));
+      setPreview(null); setReviewed(false);
+      await send(undefined, { message: text, conversation_id: branch.conversation_id || undefined });
+    } catch (error) { setNotice((error as Error).message); }
   }
   async function openSaved(id: string) {
     if (busy || masking || opening) return;
@@ -708,9 +735,7 @@ export default function AssistantWorkspace({
                       ref={i === turns.length - 1 ? latestTurnRef : undefined}
                     >
                       <div className={`${protectedMode ? "mb-4" : "mb-6"} flex justify-end`}>
-                        <div className={`max-w-[90%] whitespace-pre-wrap break-words [overflow-wrap:anywhere] rounded-2xl rounded-br-md border border-[var(--border-subtle)] bg-[var(--surface-sunken)] px-5 py-3 text-sm ${protectedMode ? "leading-6" : "leading-7"}`}>
-                          {turn.question}
-                        </div>
+                        <UserMessage text={turn.question} disabled={busy || masking || opening} maxLength={protectedMode ? 1800 : 4000} onResend={(text) => editMessage(i, text)} />
                       </div>
                       <div className="flex items-start gap-3">
                         <span className="mt-1 grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-teal-500/10 text-[var(--accent)]">
@@ -859,7 +884,8 @@ export default function AssistantWorkspace({
                                 <div className="mb-4 min-w-0 border-l-2 border-teal-600/40 pl-3">
                                   <div className="mb-1.5 flex items-center justify-between gap-3 text-[11px]">
                                     <span className="font-medium text-[var(--accent)]">Masked text preview</span>
-                                    <Link href="/privacy/example"
+                                    <Link href={`/privacy/example?${new URLSearchParams({ ...(savedChats.current ? { saved: savedChats.current.id } : { live: conversation || "" }), turn: turn.journey.trace_id })}`}
+                                      target="_blank" rel="noopener noreferrer"
                                       onClick={() => setFlowReplay({ trace: turn.journey!, archivedUntil: turn.replayExpiresAt })}
                                       className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-teal-600/30 bg-teal-500/10 px-3 py-1.5 font-medium text-[var(--accent)] hover:bg-teal-500/15">
                                       View flow <Icon name="arrow" size={12} />
@@ -869,9 +895,7 @@ export default function AssistantWorkspace({
                                 </div>
                               )}
                               <div className="chat-markdown">
-                                <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                                  {answer.answer}
-                                </ReactMarkdown>
+                                <AnswerMarkdown text={answer.answer} sources={answer.sources || turn.journey?.sources} tools={answer.tool_calls} />
                               </div>
                               <p className="mt-3 truncate text-[10px] text-[var(--text-muted)]">
                                 {modelLabel(answer.model)}
@@ -882,23 +906,21 @@ export default function AssistantWorkspace({
                                   ? ` · ${turn.result.iterations} planner ${turn.result.iterations === 1 ? "step" : "steps"}`
                                   : turn.replayExpiresAt ? ` · saved until ${new Date(turn.replayExpiresAt).toLocaleDateString()}` : " · saved conversation"}
                               </p>
-                              <AgentRunDetails mode={answer.mode || turn.saved?.flow_mode || turn.journey?.flow_mode} delegations={answer.delegations || turn.journey?.delegations} />
-                              {(answer.sources || turn.journey?.sources)?.map((source, index) => (
+                              <AgentRunDetails mode={answer.mode || turn.saved?.flow_mode || turn.journey?.flow_mode} delegations={answer.delegations || turn.journey?.delegations} tools={answer.tool_calls} />
+                              {numberedSources(answer.sources || turn.journey?.sources).map((source, index) => (
                                 <details
                                   key={`${source.citation}-${index}`}
                                   className="mt-3 rounded-xl border border-[var(--border-subtle)] px-3 py-2 text-xs"
                                 >
                                   <summary className="cursor-pointer text-[var(--text-secondary)]">
-                                    Source · {source.title}
+                                    [{source.number}] {source.title} <span className="ml-2 text-[10px] text-[var(--text-muted)]">{sourceKind(source)}</span>
                                   </summary>
-                                  <p className="my-2 text-[10px] text-[var(--text-muted)]">
-                                    {source.citation}
-                                  </p>
                                   <p className="whitespace-pre-wrap leading-6">
                                     {source.excerpt}
                                   </p>
                                   <Link
-                                    href={`/documents?document=${encodeURIComponent(source.document_id)}`}
+                                    href={sourceHref(source)}
+                                    target="_blank" rel="noopener noreferrer"
                                     className="mt-3 inline-block text-[var(--accent)] underline"
                                   >
                                     Open source file ↗
@@ -1116,7 +1138,7 @@ export default function AssistantWorkspace({
                       : localMaskingBlocked ? "Start the local model, then check the connection" : "Enter to send · /collection"}
                   </span>
                 </div>
-                <button
+                {busy || masking ? <button type="button" aria-label="Stop response" disabled={stopping || !requestId} onClick={() => void stop()} title={stopping ? "Stopping…" : "Stop response"} className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--accent)] text-[var(--accent-text)] disabled:opacity-40">{stopping ? <Spinner /> : <span className="h-3 w-3 rounded-sm bg-current" />}</button> : <button
                   aria-label={
                     protectedMode && !preview
                       ? "Mask with Qwen"
@@ -1132,7 +1154,7 @@ export default function AssistantWorkspace({
                     <span>{preview ? "Send masked" : "Mask & review"}</span>
                   )}
                   <Icon name="send" size={17} />
-                </button>
+                </button>}
               </div>
             </form>
             <p className="mt-2 text-center text-[10px] leading-5 text-[var(--text-muted)]">

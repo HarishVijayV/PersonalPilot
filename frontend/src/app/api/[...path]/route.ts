@@ -56,6 +56,8 @@ async function proxy(
       "location",
       "mcp-session-id",
       "www-authenticate",
+      "x-resume-renderer",
+      "x-resume-warning",
     ]) {
       const value = upstream.headers.get(key);
       if (value) responseHeaders.set(key, value);

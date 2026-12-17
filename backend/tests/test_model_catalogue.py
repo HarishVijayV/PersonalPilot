@@ -169,8 +169,8 @@ def test_user_model_tests_obey_persistent_daily_budget(client, owner, monkeypatc
     user = normal_user(client)
     from app.core.usage import reserve
 
-    for _ in range(25):
-        reserve(user["id"], "model tests", 25)
+    for _ in range(50):
+        reserve(user["id"], "model tests", 50)
 
     async def forbidden_network(*args):
         raise AssertionError(

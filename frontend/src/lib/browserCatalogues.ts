@@ -12,6 +12,7 @@ function browserCache() {
     const clear = () => cache?.clear();
     window.addEventListener("personalpilot:connections-updated", clear);
     window.addEventListener("careerlens:models-updated", clear);
+    window.addEventListener("personalpilot:documents-updated", clear);
   }
   return cache;
 }

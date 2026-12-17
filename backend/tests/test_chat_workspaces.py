@@ -88,6 +88,7 @@ def test_resume_instructions_and_history_do_not_cross_workspaces(
     assert "only on the user's resume" in captured[0][0]
     assert set(captured[0][1]) == {
         "get_resume",
+        "edit_resume",
         "get_job",
         "search_jobs",
         "search_documents",
@@ -119,6 +120,7 @@ def test_protected_prompt_preserves_aliases_and_hides_unreviewed_tools(
         assert (
             not {
                 "get_resume",
+        "edit_resume",
                 "read_memory",
                 "github_read_file",
                 "google_read_document",

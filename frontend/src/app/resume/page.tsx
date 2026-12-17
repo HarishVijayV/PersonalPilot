@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
+import AnswerMarkdown from "@/components/AnswerMarkdown";
+import UserMessage from "@/components/UserMessage";
 import AppShell from "@/components/AppShell";
 import AvailableTools from "@/components/AvailableTools";
 import ChatHistory, { SaveChatButton, type RecentChat } from "@/components/ChatHistory";
@@ -31,10 +31,19 @@ function ResumeWorkspace() {
   const [question, setQuestion] = useWorkspaceState("resume", "question", "");
   const [conversationId, setConversationId] = useWorkspaceState("resume", "conversation", "");
   const [thinking, setThinking] = useWorkspaceState("resume", "thinking", false);
+  const [requestId, setRequestId] = useWorkspaceState("resume", "requestId", "");
+  const [stopping, setStopping] = useWorkspaceState("resume", "stopping", false);
+  async function stop() {
+    if (!requestId || stopping) return;
+    setStopping(true);
+    try { await request(`/agents/runs/${requestId}/stop`, { method: "POST" }); }
+    catch (error) { setMessage((error as Error).message); setStopping(false); }
+  }
   const [active, setActive] = useState<ActiveResume | null>(null), [versions, setVersions] = useState<ResumeVersion[]>([]);
   const [saving, setSaving] = useState(false), [message, setMessage] = useState("");
   const [pdf, setPdf] = useState(""), [pdfVersion, setPdfVersion] = useState(""), [rendering, setRendering] = useState(false), [pdfError, setPdfError] = useState("");
   const [previewRevision, setPreviewRevision] = useState(0);
+  const [renderer, setRenderer] = useState(""), [renderWarning, setRenderWarning] = useState("");
   const questionRef = useRef<HTMLTextAreaElement>(null), chatEnd = useRef<HTMLDivElement>(null);
   const selected = editor.document, busy = saving || thinking || openingRecent || savedChats.opening;
   const isActive = !!selected?.id && selected.id === active?.id;
@@ -51,6 +60,8 @@ function ResumeWorkspace() {
       ...item.result, agent: "resume_tailor", tool_calls: item.result.tool_calls || [],
       iterations: item.result.iterations || 0, stopped_early: !!item.result.stopped_early,
     } })));
+    const resumeId = data.content.resume_version_id || data.content.exchanges?.at(-1)?.result.resume_draft_id;
+    if (resumeId && !editor.dirty) await openVersion(resumeId);
     questionRef.current?.focus();
   }
   async function openRecent(id: string) {
@@ -90,9 +101,9 @@ function ResumeWorkspace() {
     let cancelled = false;
     const versionId = selected.id;
     setRendering(true); setPdfError("");
-    void api.previewResumePdf(versionId).then((url) => {
-      if (cancelled) { URL.revokeObjectURL(url); return; }
-      setPdf(url); setPdfVersion(versionId);
+    void api.previewResumePdf(versionId).then((preview) => {
+      if (cancelled) { URL.revokeObjectURL(preview.url); return; }
+      setPdf(preview.url); setPdfVersion(versionId); setRenderer(preview.renderer); setRenderWarning(preview.warning || "");
     }).catch((error) => { if (!cancelled) setPdfError(error.message); }).finally(() => { if (!cancelled) setRendering(false); });
     return () => { cancelled = true; };
   }, [editor.tab, selected?.id, previewRevision]);
@@ -126,28 +137,38 @@ function ResumeWorkspace() {
   }
   async function save() {
     const latex = (editor.dirtySource || editor.tab) === "latex";
-    if (await perform(() => api.saveResume(latex ? "" : editor.text, latex ? editor.latex : null, editor.label || undefined), "Saved as a new active version. Previous versions are kept.")) setConversationId("");
+    await perform(() => api.saveResume(latex ? "" : editor.text, latex ? editor.latex : null, editor.label || undefined), "Saved as a new active version. Previous versions are kept.");
   }
-  async function send(event?: React.FormEvent) {
+  async function send(event?: React.FormEvent, edited?: { message: string; conversation_id?: string; index: number }) {
     event?.preventDefault();
-    const prompt = question.trim();
+    const prompt = edited?.message ?? question.trim();
     if (!prompt || busy || editor.dirty) return;
-    const index = turns.length;
+    const index = edited?.index ?? turns.length;
     setTurns((previous) => [...previous, { question: prompt }]); setQuestion(""); setThinking(true); setMessage("");
     try {
-      const result = await api.ask(prompt, "resume_tailor", "auto", false, undefined, undefined, "vector", conversationId || undefined,
-        undefined, undefined, undefined, false, savedChats.current?.id);
+      const runId = crypto.randomUUID(); setRequestId(runId); setStopping(false);
+      const result = await api.ask(prompt, "resume_tailor", "auto", false, undefined, undefined, "vector", edited ? edited.conversation_id : conversationId || undefined,
+        undefined, undefined, undefined, false, edited ? undefined : savedChats.current?.id, { request_id: runId, resume_version_id: selected?.id });
       savedChats.updated(result.saved_chat);
       setTurns((previous) => previous.map((turn, position) => position === index ? { ...turn, result } : turn));
       setConversationId(result.conversation_id || "");
       void loadRecent().catch(() => {});
       if (result.model_fallback) window.dispatchEvent(new Event("careerlens:models-updated"));
       await load();
-      if (result.resume_draft_id) setMessage("AI draft saved in Versions. Open it to review, then activate it when ready.");
+      if (result.resume_draft_id) { await openVersion(result.resume_draft_id); setMessage("Your edited draft is open for review. Activate it when ready."); }
       else if (result.resume_draft_notice) setMessage(result.resume_draft_notice);
     } catch (error) {
       setTurns((previous) => previous.map((turn, position) => position === index ? { ...turn, error: (error as Error).message } : turn));
-    } finally { setThinking(false); }
+    } finally { setThinking(false); setRequestId(""); setStopping(false); }
+  }
+  async function editMessage(index: number, text: string) {
+    try {
+      const traceId = turns[index].result?.trace_id;
+      const branch = traceId ? await request<{ conversation_id?: string; exchanges: { question: string; result: Partial<AgentAnswer> & { answer: string } }[] }>("/agents/branch", { method: "POST", body: JSON.stringify({ conversation_id: conversationId, saved_chat_id: savedChats.current?.id, before_trace_id: traceId, workspace: "resume" }) }) : { conversation_id: undefined, exchanges: [] };
+      savedChats.close(); setConversationId(branch.conversation_id || "");
+      setTurns(branch.exchanges.map((item) => ({ question: item.question, result: { ...item.result, agent: "resume_tailor", tool_calls: item.result.tool_calls || [], iterations: item.result.iterations || 0, stopped_early: !!item.result.stopped_early } })));
+      await send(undefined, { message: text, conversation_id: branch.conversation_id || undefined, index: branch.exchanges.length });
+    } catch (error) { setMessage((error as Error).message); }
   }
   function downloadSource(format: "tex" | "txt") {
     const content = format === "tex" ? editor.latex : editor.text;
@@ -192,7 +213,7 @@ function ResumeWorkspace() {
         </div>
         {editor.tab === "document" ? <div className="flex min-h-0 flex-1 flex-col bg-[var(--surface-sunken)]">
           {editor.dirty && <p className="shrink-0 px-4 py-2 text-xs text-amber-700 dark:text-amber-300">Preview shows the saved version. Save your edits to refresh it.</p>}
-          {selected?.content_latex && <p className="shrink-0 px-4 py-2 text-[11px] text-[var(--text-secondary)]">Text-layout PDF preview. The .tex export preserves your LaTeX formatting for a TeX compiler.</p>}
+          {selected?.exists && <p className="shrink-0 px-4 py-2 text-[11px] text-[var(--text-secondary)]">{renderer === "local_latex" ? "LaTeX compiled locally · original source formatting" : renderer === "original_pdf" ? "Original uploaded PDF" : "Formatted text preview"}{renderWarning && ` · ${renderWarning}`}</p>}
           {!selected?.exists ? <div className="m-auto max-w-sm p-6 text-center"><Icon name="file" size={32} className="mx-auto mb-3 text-[var(--accent)]" /><h2 className="text-sm font-semibold">Start with your resume</h2><p className="mt-2 text-xs leading-6 text-[var(--text-secondary)]">Upload PDF, DOCX, text or LaTeX, or write in the Text / LaTeX tabs. Maximum upload: 3 MB.</p></div> : pdfError ? <p role="alert" className="p-5 text-sm">{pdfError}</p> : rendering || pdfVersion !== selected.id ? <p role="status" className="p-5 text-xs">Preparing PDF preview…</p> : <iframe title="Resume PDF preview" src={pdf} className="min-h-0 w-full flex-1 border-0" />}
         </div> : <>
           {editor.tab === "text" && selected?.content_latex && <p className="shrink-0 border-b border-[var(--border-subtle)] px-4 py-2 text-[11px] leading-5 text-[var(--text-secondary)]">Text edits create a plain-text version. Use LaTeX to keep your source formatting.</p>}
@@ -210,17 +231,17 @@ function ResumeWorkspace() {
       </section>
       <div className="flex min-h-0 min-w-0 flex-col gap-3 overflow-hidden">
         <section aria-label="Resume assistant" className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)]">
-          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-4 py-3"><div><h2 className="text-sm font-semibold">Resume assistant</h2><p className="mt-1 text-[10px] text-[var(--text-muted)]">Uses your active resume</p></div><div className="flex items-center gap-2">{!savedChats.current && <SaveChatButton chats={savedChats} sourceId={conversationId || undefined} disabled={busy} />}<button className="text-[11px] text-[var(--accent)] disabled:opacity-40" disabled={thinking} onClick={newChat}>New chat</button></div></div>
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-4 py-3"><div><h2 className="text-sm font-semibold">Resume assistant</h2><p className="mt-1 text-[10px] text-[var(--text-muted)]">Uses the version open in the editor</p></div><div className="flex items-center gap-2">{!savedChats.current && <SaveChatButton chats={savedChats} sourceId={conversationId || undefined} disabled={busy} />}<button className="text-[11px] text-[var(--accent)] disabled:opacity-40" disabled={thinking} onClick={newChat}>New chat</button></div></div>
           {savedChats.current && <p className="flex shrink-0 items-center gap-1.5 px-4 pt-3 text-xs text-[var(--text-secondary)]"><Icon name="bookmark" size={13} className="fill-current text-[var(--accent)]" /><span className="truncate">{savedChats.current.title}</span></p>}
           <div role="log" aria-label="Resume conversation" className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
             {!turns.length && <div><p className="mb-3 text-xs leading-6 text-[var(--text-secondary)]">Work on your active resume. AI drafts stay inactive until you review and activate them.</p><div className="space-y-2">{suggestions.map((prompt) => <button key={prompt} className="block w-full rounded-xl border border-[var(--border-subtle)] px-3 py-2.5 text-left text-xs hover:bg-[var(--surface-sunken)]" onClick={() => { setQuestion(prompt); questionRef.current?.focus(); }}>{prompt}</button>)}</div></div>}
-            {turns.map((turn, index) => <div key={index}><p className="ml-5 rounded-xl bg-[var(--surface-sunken)] px-3 py-2 text-sm leading-6">{turn.question}</p>{turn.result && <div className="mt-3 min-w-0"><div className="chat-markdown text-sm"><ReactMarkdown remarkPlugins={[remarkGfm]}>{turn.result.answer}</ReactMarkdown></div>{turn.result.resume_draft_id && <button className="mt-2 rounded-lg border border-[var(--border-subtle)] px-3 py-2 text-xs font-medium text-[var(--accent)]" disabled={busy} onClick={() => void openVersion(turn.result!.resume_draft_id!)}>Review saved draft →</button>}<FeedbackButtons traceId={turn.result.trace_id} /></div>}{turn.error && <p role="alert" className="mt-2 text-xs text-amber-700 dark:text-amber-300">{turn.error}</p>}</div>)}
+            {turns.map((turn, index) => <div key={index}><UserMessage text={turn.question} disabled={busy} onResend={(text) => editMessage(index, text)} />{turn.result && <div className="mt-3 min-w-0"><div className="chat-markdown text-sm"><AnswerMarkdown text={turn.result.answer} sources={turn.result.sources} tools={turn.result.tool_calls} /></div>{turn.result.resume_draft_id && <button className="mt-2 rounded-lg border border-[var(--border-subtle)] px-3 py-2 text-xs font-medium text-[var(--accent)]" disabled={busy} onClick={() => void openVersion(turn.result!.resume_draft_id!)}>Review saved draft →</button>}<FeedbackButtons traceId={turn.result.trace_id} /></div>}{turn.error && <p role="alert" className="mt-2 text-xs text-amber-700 dark:text-amber-300">{turn.error}</p>}</div>)}
             {thinking && <p role="status" className="flex items-center gap-2 text-xs text-[var(--text-muted)]"><span className="h-3 w-3 animate-spin rounded-full border-2 border-[var(--border-subtle)] border-t-[var(--accent)]" />Preparing your resume response…</p>}<div ref={chatEnd} />
           </div>
           <form onSubmit={(event) => void send(event)} className="shrink-0 border-t border-[var(--border-subtle)] p-3">
             {editor.dirty && <p className="mb-2 text-[11px] text-amber-700 dark:text-amber-300">Save your editor changes before asking the AI to use them.</p>}
             <textarea ref={questionRef} aria-label="Resume instructions" className={input + " max-h-32 resize-none !text-xs"} maxLength={4000} rows={2} value={question} onChange={(event) => setQuestion(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void send(); } }} placeholder="Ask for an edit, LaTeX conversion, or tailored draft…" />
-            <div className="mt-2 flex items-center justify-between gap-2"><span className="text-[10px] text-[var(--text-muted)]">Resume text goes to your selected AI provider.</span><button className={button + " !px-3 !py-2 !text-xs"} disabled={busy || editor.dirty || !question.trim()}>Send</button></div>
+            <div className="mt-2 flex items-center justify-between gap-2"><span className="text-[10px] text-[var(--text-muted)]">Resume text goes to your selected AI provider.</span>{thinking ? <button type="button" aria-label="Stop response" className={button + " !px-3 !py-2 !text-xs"} disabled={stopping || !requestId} onClick={() => void stop()}><span className="h-3 w-3 rounded-sm bg-current" /><span className="sr-only">{stopping ? "Stopping…" : "Stop"}</span></button> : <button className={button + " !px-3 !py-2 !text-xs"} disabled={busy || editor.dirty || !question.trim()}>Send</button>}</div>
           </form>
         </section>
         <details className="shrink-0 overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)]">

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import ThemeToggle from "./ThemeToggle";
 import Icon from "./Icon";
+import PrivacyHero from "./PrivacyHero";
 
 export default function AuthLayout({
   title,
@@ -14,7 +15,7 @@ export default function AuthLayout({
   footer: React.ReactNode;
 }) {
   return (
-    <div className="auth-backdrop relative flex min-h-screen flex-col bg-[var(--surface-page)]">
+    <div className="relative flex min-h-screen flex-col bg-[var(--surface-page)]">
       <header className="relative z-10 flex items-center justify-between px-6 py-5 sm:px-10">
         <Link
           href="/"
@@ -27,16 +28,9 @@ export default function AuthLayout({
         </Link>
         <ThemeToggle compact />
       </header>
-      <main className="relative z-10 flex flex-1 flex-col items-center justify-center px-5 py-10">
-        <div className="mb-7 text-center">
-          <p className="text-xs font-medium uppercase tracking-[.18em] text-[var(--text-muted)]">
-            A little clarity. Your next step.
-          </p>
-          <p className="mt-3 text-sm text-[var(--text-secondary)]">
-            Your knowledge and career, in one place.
-          </p>
-        </div>
-        <div className="w-full max-w-[420px] rounded-3xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-7 shadow-[0_12px_70px_-45px_rgba(0,0,0,.4)] sm:p-8">
+      <main className="relative z-10 mx-auto grid w-full max-w-6xl flex-1 items-center gap-10 px-5 py-8 md:grid-cols-[minmax(0,1.35fr)_minmax(320px,1fr)] md:gap-12 sm:px-10 lg:gap-20">
+        <div className="order-2 md:order-1"><PrivacyHero /></div>
+        <div className="order-1 mx-auto w-full max-w-[420px] md:order-2"><div className="rounded-2xl border border-[var(--border-strong)] bg-[var(--surface-card)] p-7 sm:p-8">
           <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
           <p className="mt-2 text-sm leading-6 text-[var(--text-secondary)]">
             {subtitle}
@@ -56,6 +50,7 @@ export default function AuthLayout({
         >
           Workspace owner setup
         </Link>
+        </div>
       </main>
     </div>
   );

@@ -126,7 +126,7 @@ def test_manual_pairing_uses_daily_allowance_without_inference(client, monkeypat
 
     setup_bridge(monkeypatch, handler)
     with SessionLocal() as db:
-        db.add(UsageBucket(key=f"{account['id']}:model tunnel pairing:{datetime.now(timezone.utc).date().isoformat()}", count=24))
+        db.add(UsageBucket(key=f"{account['id']}:model tunnel pairing:{datetime.now(timezone.utc).date().isoformat()}", count=49))
         db.commit()
     assert client.put("/api/model-bridge/manual", json={"url": URL}).status_code == 200
     assert client.put("/api/model-bridge/manual", json={"url": URL}).status_code == 429

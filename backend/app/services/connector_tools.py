@@ -160,6 +160,7 @@ def resolve_values(value, registry):
 
 
 async def run_connector(db, user_id, name, arguments, registry, protected=False):
+    sources = []
     tool = next(
         (
             item
@@ -224,7 +225,10 @@ async def run_connector(db, user_id, name, arguments, registry, protected=False)
             "text": text[:16000],
             "truncated": len(text) > 16000,
             "file_id": args["file_id"],
+            "citation": "D:" + args["file_id"],
         }
+        sources.append({"citation": "D:" + args["file_id"], "document_id": args["file_id"], "title": doc.get("title", "Google Doc"), "excerpt": text[:900], "score": 1,
+                        "source_type": "google_doc", "url": "https://docs.google.com/document/d/" + args["file_id"] + "/edit"})
     elif name == "google_sheet_info":
         from app.services.connectors import DocumentEdit
 
@@ -384,4 +388,4 @@ async def run_connector(db, user_id, name, arguments, registry, protected=False)
         result = {
             "notice": "Result exceeds the context budget. Narrow the query or range."
         }
-    return result, []
+    return result, sources

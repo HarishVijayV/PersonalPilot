@@ -619,6 +619,7 @@ async def propose(db, user_id, operation, arguments):
         "operation": operation,
         "status": "awaiting_user_approval",
         "notice": "No external change made. The user must review this exact proposal.",
+        **({"permission_checked": "Repository admin permission verified"} if operation == "github_rename" else {}),
     }
 
 
@@ -900,6 +901,13 @@ async def execute_proposal(db, user_id, proposal_id):
                 "url": f"https://github.com/{owner}/{repo}/pulls",
                 "note": "Builds and preview links depend on the repository's CI/deployment setup",
             }
+            try:
+                created = json.loads(pr) if isinstance(pr, str) else pr
+                link = created.get("html_url") or created.get("url")
+                if isinstance(link, str) and re.fullmatch(r"https://github\.com/" + re.escape(owner + "/" + repo) + r"/pull/\d+", link):
+                    result["url"] = link
+            except (ValueError, TypeError, AttributeError):
+                pass
         if row.status == "executing":
             row.status = "completed"
         row.encrypted_result = encrypt(json.dumps(result))

@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import AppShell from "@/components/AppShell";
 import Icon from "@/components/Icon";
@@ -17,7 +17,8 @@ import {
 import { request, uploadFile } from "@/lib/api";
 import { pickDriveFiles } from "@/lib/drivePicker";
 import { importDriveSelection } from "@/lib/driveSelection";
-import { getSessionRevision } from "@/lib/session";
+import { getSessionRevision, getSessionSnapshot, getServerSessionSnapshot, subscribeSession } from "@/lib/session";
+import { loadCatalogue } from "@/lib/browserCatalogues";
 
 interface Collection {
   id: string;
@@ -38,7 +39,7 @@ interface Drive {
   connected: boolean;
   picker_available: boolean;
 }
-export default function DocumentsPage() {
+function DocumentsWorkspace() {
   const { confirm, confirmationDialog } = useConfirmDialog();
   const [collections, setCollections] = useState<Collection[]>([]),
     [docs, setDocs] = useState<Doc[]>([]);
@@ -49,26 +50,28 @@ export default function DocumentsPage() {
     [busy, setBusy] = useState(false),
     [message, setMessage] = useState("");
   const [pending, setPending] = useState("Working…"), [picking, setPicking] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [drive, setDrive] = useState<Drive | null>(null),
     [driveFiles, setDriveFiles] = useState<{ id: string; name: string }[]>([]);
   const [text, setText] = useState(""),
     [title, setTitle] = useState("");
-  const load = useCallback(async () => {
-    const values = await Promise.all([
+  const load = useCallback(async (force = false) => {
+    const { value: values } = await loadCatalogue("document-index", () => Promise.all([
       request<Collection[]>("/collections"),
       request<Doc[]>("/documents"),
-    ]);
+    ]), force);
     setCollections(values[0]);
     setDocs(values[1]);
+    setLoading(false);
   }, []);
   useEffect(() => {
     void Promise.resolve()
-      .then(load)
+      .then(() => load())
       .then(() => {
         const id = new URLSearchParams(window.location.search).get("document");
         if (id) setReview(id);
       })
-      .catch((e) => setMessage(e.message));
+      .catch((e) => { setMessage(e.message); setLoading(false); });
     void request<Drive>("/drive/status")
       .then(setDrive)
       .catch(() => {});
@@ -80,7 +83,8 @@ export default function DocumentsPage() {
     setMessage("");
     try {
       await work();
-      await load();
+      window.dispatchEvent(new Event("personalpilot:documents-updated"));
+      await load(true);
       setMessage(success);
     } catch (error) {
       setMessage((error as Error).message);
@@ -113,7 +117,8 @@ export default function DocumentsPage() {
         method: "POST", body: JSON.stringify({ file_id: id, collection_id: collectionId }),
       }), prepare, () => revision === getSessionRevision());
       if (revision !== getSessionRevision()) return;
-      await load();
+      window.dispatchEvent(new Event("personalpilot:documents-updated"));
+      await load(true);
       setDriveFiles([]);
       setMessage(`${result.imported.length} imported; ${result.indexed.length} searchable.${result.failures.length ? ` ${result.failures.length} failed: ${result.failures.map((item) => item.message).join(" ")}` : ""} Review private details before using Privacy Lab.`);
     } catch (error) { setMessage((error as Error).message); }
@@ -152,9 +157,9 @@ export default function DocumentsPage() {
             Organize your files. Ask questions with /collection in Assistant.
           </p>
         </div>
-        <button className={secondary} disabled={busy || picking} onClick={() => setCreating(!creating)}>
+        <div className="flex items-center gap-2"><button title="Refresh collections and files" className={secondary} disabled={busy || picking || loading} onClick={() => { setLoading(true); void load(true).catch((error) => setMessage(error.message)).finally(() => setLoading(false)); }}>{loading ? <Spinner /> : <Icon name="clock" size={14} />}Refresh</button><button className={secondary} disabled={busy || picking} onClick={() => setCreating(!creating)}>
           + New collection
-        </button>
+        </button></div>
       </div>
       {creating && (
         <form
@@ -217,7 +222,8 @@ export default function DocumentsPage() {
               </button>
             ))}
           </div>
-          {!collections.length && (
+          {loading && !collections.length && <LoadingIndicator label="Loading your collections…" />}
+          {!loading && !collections.length && (
             <div className="rounded-2xl border border-dashed border-[var(--border-strong)] px-6 py-16 text-center">
               <Icon
                 name="file"
@@ -547,4 +553,9 @@ export default function DocumentsPage() {
       )}
     </AppShell>
   );
+}
+
+export default function DocumentsPage() {
+  const userId = useSyncExternalStore(subscribeSession, getSessionSnapshot, getServerSessionSnapshot).user?.id;
+  return userId ? <DocumentsWorkspace key={userId} /> : <AppShell><LoadingIndicator label="Loading your workspace…" /></AppShell>;
 }

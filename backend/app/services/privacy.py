@@ -17,6 +17,17 @@ EMAIL = re.compile(
 PHONE = re.compile(r"(?<!\w)\+?\d[\d ()-]{7,22}\d(?!\w)")
 
 
+def mask_structure(value, registry, names=()):
+    """Mask string leaves before JSON encoding, preserving escapes and data types."""
+    if isinstance(value, str):
+        return registry.mask_known(value, names)
+    if isinstance(value, list):
+        return [mask_structure(item, registry, names) for item in value]
+    if isinstance(value, dict):
+        return {key: mask_structure(item, registry, names) for key, item in value.items()}
+    return value
+
+
 class AliasRegistry:
     def __init__(self):
         self.values = {}

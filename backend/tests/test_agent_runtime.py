@@ -200,7 +200,7 @@ def test_resume_ignores_assistant_flow_setting(client, owner, monkeypatch):
 
     async def chat(db, messages, schemas, config_id, role, max_tokens):
         assert max_tokens == 6000
-        assert {item["function"]["name"] for item in schemas} == {"get_resume", "get_job", "search_jobs", "search_documents"}
+        assert {item["function"]["name"] for item in schemas} == {"get_resume", "edit_resume", "get_job", "search_jobs", "search_documents"}
         return reply("Which resume change would you like?"), SimpleNamespace(model="fixture")
 
     monkeypatch.setattr(llm, "chat", chat)
@@ -235,10 +235,10 @@ def test_standard_specialists_receive_original_context_without_masking(client, o
         assert db.query(ActionProposal).one().status == "pending"
 
 
-def test_normal_daily_ask_limit_is_25_without_resetting_used_slots(client, monkeypatch):
+def test_normal_daily_ask_limit_is_50_without_resetting_used_slots(client, monkeypatch):
     from app.workspace_models import UsageBucket
 
-    account = client.post("/api/auth/signup", json={"email": "quota25@example.com", "password": "testing-password"}).json()
+    account = client.post("/api/auth/signup", json={"email": "quota30@example.com", "password": "testing-password"}).json()
     key = f"{account['id']}:assistant requests:{datetime.now(timezone.utc).date().isoformat()}"
     with SessionLocal() as db:
         db.add(UsageBucket(key=key, count=10))
@@ -255,10 +255,10 @@ def test_normal_daily_ask_limit_is_25_without_resetting_used_slots(client, monke
     with SessionLocal() as db:
         row = db.get(UsageBucket, key)
         assert row.count == 11
-        row.count = 24
+        row.count = 49
         db.commit()
     assert client.post("/api/agents/ask", json=payload).status_code == 200
     assert client.post("/api/agents/ask", json=payload).status_code == 429
     assert len(model_calls) == 2
     with SessionLocal() as db:
-        assert db.get(UsageBucket, key).count == 25
+        assert db.get(UsageBucket, key).count == 50

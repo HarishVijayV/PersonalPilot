@@ -17,6 +17,7 @@ export interface SavedChat extends SavedChatSummary {
     exchanges?: SavedExchange[];
     scope?: string[] | null;
     collection_ids?: string[];
+    resume_version_id?: string;
     actions: Proposal[];
   };
 }

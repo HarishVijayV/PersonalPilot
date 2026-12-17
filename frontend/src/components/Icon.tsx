@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 
 const paths: Record<string, ReactNode> = {
+  copy: <><rect x="8" y="8" width="13" height="13" rx="2" /><path d="M16 8V3H3v13h5" /></>,
+  edit: <><path d="m15 4 5 5M4 20l5-1L21 7l-5-5L4 14Z" /></>,
   bookmark: <path d="M6 3h12v18l-6-4-6 4Z" />,
   download: (
     <>

@@ -243,7 +243,7 @@ def test_saved_followup_after_source_cleanup_uses_six_pairs_and_keeps_twelve(cli
         db.commit()
 
     async def chat(db, messages, *args):
-        assert messages[1:] == [item for i in range(6, 12) for item in (
+        assert [item for item in messages[1:] if item["role"] != "system"] == [item for i in range(6, 12) for item in (
             {"role": "user", "content": f"Question {i}"}, {"role": "assistant", "content": f"Answer {i}"})] + [{"role": "user", "content": "Continue normally"}]
         return {"role": "assistant", "content": "Continued."}, SimpleNamespace(model="test")
 

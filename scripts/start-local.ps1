@@ -33,6 +33,10 @@ if ($Stop) {
     Stop-NativeMasker
     $stopResult = 0
     if (Test-DockerReady) {
+        $renderJobs = @(& docker ps -q --filter 'label=com.personalpilot.latex-job=true')
+        foreach ($renderJob in $renderJobs) {
+            if ($renderJob -match '^[a-f0-9]{12,64}$') { & docker stop $renderJob | Out-Null }
+        }
         if ($MaskerOnly) { & docker @composeArgs stop mask-bridge }
         else { & docker @composeArgs down }
         $stopResult = $LASTEXITCODE
@@ -120,6 +124,20 @@ for ($i = 0; $i -lt 30; $i++) {
     Start-Sleep -Seconds 2
 }
 if (-not $bridgeReady) { throw 'The model bridge did not become ready. Check deployment/local-tools/native-masker-error.log for GPU mode, or Docker bridge logs for CPU mode, then rerun this BAT.' }
+if ($Gpu) { try {
+    Ensure-DockerReady
+    & docker image inspect 'personalpilot-latex:0.17.0' *> $null
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host 'Preparing the isolated LaTeX renderer once. Resume packages are cached for offline rendering.'
+        & docker build -t 'personalpilot-latex:0.17.0' -f (Join-Path $taskRoot 'deployment/latex.Dockerfile') (Join-Path $taskRoot 'deployment')
+        if ($LASTEXITCODE -ne 0) { throw 'LaTeX image build failed.' }
+    }
+    Write-Host 'Local LaTeX renderer is ready. Resume previews use the same authenticated tunnel; stop-masker.bat stops active rendering jobs too.'
+} catch {
+    Write-Warning 'The masker is ready, but the optional LaTeX renderer is unavailable. Formatted text previews remain available.'
+} } else {
+    Write-Host 'CPU container mode uses formatted resume previews. Native Windows GPU mode also supports the isolated Docker LaTeX renderer.'
+}
 if ($NoTunnel) { Write-Host 'Tunnel skipped. The local masker listens only on localhost:8011.'; exit 0 }
 & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'connect-local-masker.ps1')
 if ($LASTEXITCODE -eq 0) { Write-Host 'Ready. In the hosted Privacy Lab choose Local, then Check connection. Keep this laptop awake and the model/tunnel running.' }

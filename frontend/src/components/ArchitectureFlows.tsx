@@ -67,12 +67,12 @@ const flows = [
     title: "Resume editing and version history", label: "Resume",
     steps: [
       ["Upload or edit", "PDF / text / LaTeX source"],
-      ["Focused assistant", "Active resume; up to 6,000 output tokens"],
+      ["Focused assistant", "Selected editor version; up to 6,000 output tokens"],
       ["Inactive AI draft", "Review text and source before activating"],
       ["Active version", "Earlier versions remain available"],
-      ["Preview / download", "Original PDF, text-layout PDF, .tex or .txt"],
+      ["Preview / download", "Original PDF, local TeX or formatted PDF, .tex / .txt"],
     ],
-    notes: ["Manual saves create an active version. AI proposals stay inactive until review. Source editing, archived versions and exports use owned SQL records. Resume has a larger 6,000-token response ceiling; normal Assistant/Lab use 1,800.", "PDF → LaTeX is AI reconstruction, not recovery of original source. Original PDFs keep layout; edited source uses a ReportLab text-layout PDF, without full TeX compilation. Export .tex for a TeX editor. Keep up to 30 versions."],
+    notes: ["The assistant reads the version open in the editor; get_resume falls back to active only when no version is selected. Exact edits save a separate inactive draft and preserve untouched source. Manual saves create an active version; AI drafts need explicit activation. Resume has five tools and a 6,000-token output ceiling; ordinary chat uses 1,800.", "PDF → LaTeX reconstructs source; identical original layout is not guaranteed. start-masker.bat in native GPU mode also prepares Tectonic in an offline, non-root Docker job. The same authenticated tunnel returns compiled PDFs. If local rendering is unavailable or source fails, ReportLab supplies a clearly labelled formatted preview. Keep up to 30 versions."],
     code: "app/resume/page.tsx → routers/resume.py / assistant.py → services/resume_editor.py → ResumeVersion + UserProfile",
   },
   {
@@ -101,13 +101,13 @@ const flows = [
   {
     title: "Browser caching and manual refresh", label: "Responsiveness",
     steps: [
-      ["Open Models / Tools", "Catalogue metadata, not private content"],
+      ["Open Models / Tools / Collections", "Account-scoped metadata, not document contents"],
       ["Scope the cache", "Account + provider / chat workspace"],
       ["Check freshness", "Reuse for 60 seconds; fetch on miss"],
       ["Show the list", "Refresh button forces a new fetch"],
       ["Execute a tool", "Backend checks current permissions again"],
     ],
-    notes: ["Only model names and tool descriptions/availability are cached. The cache is in memory and clears on logout, account switches and connection/model updates. In-flight results from an old scope cannot replace the current account's list.", "No Redis or new paid service. API tokens, private documents and tool results are not stored in this catalogue cache. Returning to Integrations resets the open card; browser Back/Forward restores its hash-selected view. Separately, saved-contact names/emails use a 120-second encrypted SQL cache bound to the user and credential; disconnect removes it. Loading indicators cover imports, collections, integrations, model checks and approvals."],
+    notes: ["Model names, tool availability and collection metadata reuse a 60-second browser-memory cache with at most 32 entries. Refresh forces a fetch; mutation, logout, account and connection changes invalidate it. Late results from an old account cannot replace the current list.", "No Redis or new paid service. Private document contents, API tokens and tool results are excluded from this metadata cache. Separately, contacts use a 120-second encrypted SQL cache bound to the user and credential. Loading indicators cover imports, collections, integrations, model checks and approvals."],
     code: "ModelBrowser / AvailableTools → browserCatalogues.ts → catalogueCache.ts · AppShell.onNavigate → Settings.showOverview",
   },
 ];

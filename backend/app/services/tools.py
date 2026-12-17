@@ -57,12 +57,20 @@ TOOL_SCHEMAS = [
     },
     {
         "name": "get_resume",
-        "description": "Read the current user's active resume in the current privacy mode",
+        "description": "Read the resume version selected in the Resume editor, or the active resume if none was selected. Use before advice or editing.",
         "parameters": {
             "type": "object",
             "properties": {},
             "additionalProperties": False,
         },
+    },
+    {
+        "name": "edit_resume",
+        "description": "Apply small exact replacements to the selected resume while preserving its LaTeX layout and untouched content. Call get_resume first. Saves an inactive draft for review, never activates it. Prefer this for a grade, date, wording or bullet correction instead of rewriting the whole resume. Ask for clarification if old text is ambiguous.",
+        "parameters": {"type": "object", "properties": {
+            "replacements": {"type": "array", "minItems": 1, "maxItems": 15, "items": {"type": "object", "properties": {
+                "old": {"type": "string", "minLength": 1, "maxLength": 5000}, "new": {"type": "string", "maxLength": 5000}}, "required": ["old", "new"], "additionalProperties": False}},
+            "summary": {"type": "string", "maxLength": 200}}, "required": ["replacements"], "additionalProperties": False},
     },
     {
         "name": "application_summary",
@@ -99,6 +107,7 @@ def run_tool(
     document_ids=None,
     retrieval_mode="vector",
     mask_pii=True,
+    resume_version_id=None,
 ):
     schema = next((s for s in TOOL_SCHEMAS if s["name"] == name), None)
     if not schema or not isinstance(arguments, dict):
@@ -144,12 +153,14 @@ def run_tool(
             raise ValueError("Job ID not found")
         result = job_out(row)
         result["description"] = result["description"][:6000]
-    elif name == "get_resume":
-        row = (
-            db.query(ResumeVersion)
-            .filter(ResumeVersion.user_id == user_id, ResumeVersion.is_active.is_(True))
-            .first()
-        )
+    elif name in {"get_resume", "edit_resume"}:
+        query = db.query(ResumeVersion).filter(ResumeVersion.user_id == user_id)
+        row = query.filter(ResumeVersion.id == resume_version_id).first() if resume_version_id else query.filter(ResumeVersion.is_active.is_(True)).first()
+        if name == "edit_resume":
+            if mask_pii or not row:
+                raise HTTPException(409, "Open a resume in the Resume editor before editing")
+            from app.services.resume_editor import exact_edit
+            return exact_edit(db, user_id, row, arguments), []
         private_resume = None
         if row and mask_pii:
             reviewed = (
@@ -177,6 +188,7 @@ def run_tool(
             {
                 "text": private_resume if mask_pii else row.content_text[:12000],
                 "label": "Reviewed active resume" if mask_pii else row.label,
+                "is_active": row.is_active,
                 **({"latex": (row.content_latex or "")[:32000], "source_truncated": len(row.content_latex or "") > 32000, "text_truncated": len(row.content_text or "") > 12000} if not mask_pii else {}),
             }
             if row
@@ -235,12 +247,11 @@ def run_tool(
                     "title": doc.title,
                     "score": value["score"],
                     "excerpt": excerpt,
+                    "source_type": doc.source,
                 }
             )
     else:
         raise ValueError("Unsupported tool")
     # Job descriptions, source titles and all tool outputs cross the same contact boundary.
-    safe_result = json.dumps(result, ensure_ascii=False, default=str)
-    if mask_pii:
-        safe_result = registry.mask_known(safe_result, names)
-    return json.loads(safe_result), sources
+    from app.services.privacy import mask_structure
+    return mask_structure(result, registry, names) if mask_pii else result, sources

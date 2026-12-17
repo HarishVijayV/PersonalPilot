@@ -54,6 +54,7 @@ def continuation_context(db, row):
                                   "flow_mode": item["result"].get("mode", "single")} for item in body["exchanges"]]}
     context.update({"scope": body.get("scope", context.get("scope")), "collection_ids": body.get("collection_ids", []),
                     "archived_actions": body.get("actions", []), "history_title": body["title"], "restored_from_saved": True})
+    context["resume_version_id"] = body.get("resume_version_id", context.get("resume_version_id"))
     # Missing old files must not broaden retrieval to unrelated owned documents.
     if context.get("scope") is not None:
         from app.workspace_models import Document, Collection
@@ -95,6 +96,7 @@ def thread_body(db, user_id, workspace, context, title, activity):
             "scope": context.get("scope"), "collection_ids": context.get("collection_ids", []),
             "actions": list(actions.values()), "last_activity_at": activity.isoformat(),
             "read_only": False, "continuable": True, "version": 2}
+    body["resume_version_id"] = context.get("resume_version_id")
     if workspace == "privacy":
         body["conversation"] = context
         body["trace"] = context.get("private_trace") or context["exchanges"][-1].get("private_trace")
@@ -189,6 +191,7 @@ def snapshot(db, user_id, workspace, source_id):
     if not exchanges:
         raise HTTPException(409, "Finish a chat before keeping it")
     return {"exchanges": exchanges, "scope": data.get("scope"), "collection_ids": data.get("collection_ids", []),
+            "resume_version_id": data.get("resume_version_id"),
             "archived_actions": data.get("archived_actions", []),
             "last_activity_at": source.updated_at.isoformat()}, exchanges[0]["question"][:100], calls
 

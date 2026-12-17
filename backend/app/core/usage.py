@@ -10,7 +10,7 @@ from app.workspace_models import UsageBucket
 
 def feature_limit(role):
     """Daily feature allowance; higher dedicated budgets remain independent."""
-    return 30 if role == "superadmin" else 25
+    return 50
 
 
 def reserve(user_id, category, limit):

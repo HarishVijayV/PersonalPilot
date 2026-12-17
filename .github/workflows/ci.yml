@@ -37,4 +37,6 @@ jobs:
       - run: npm run test:workspace
       - run: npm run test:catalogue
       - run: npm run test:drive
+      - run: npm run test:history
+      - run: npm run test:presentation
       - run: npm run build

@@ -51,7 +51,7 @@ def test_laptop_skips_cloud_after_cloud_cap_and_has_own_cap(client, owner, monke
     with SessionLocal() as db:
         db.get(User, owner["id"]).role = "user"
         db.commit()
-    bucket(owner["id"], "masking previews", 25)
+    bucket(owner["id"], "masking previews", 50)
     request = {"text": "Contact maya@example.com.", "source": "modal"}
     result = client.post("/api/privacy/preview", json=request)
     assert result.status_code == 429 and "select Local" in result.text
@@ -60,7 +60,7 @@ def test_laptop_skips_cloud_after_cloud_cap_and_has_own_cap(client, owner, monke
     result = client.post("/api/privacy/preview", json=request)
     assert result.status_code == 200, result.text
     assert result.json()["runtime"]["label"] == "Local CPU"
-    bucket(owner["id"], "local masking previews", 30)
+    bucket(owner["id"], "local masking previews", 50)
     assert client.post("/api/privacy/preview", json=request).status_code == 429
     assert len(calls) == 1
 
@@ -130,12 +130,12 @@ def test_local_backend_auto_never_consumes_cloud(client, owner, monkeypatch):
 
     configure(monkeypatch, transport)
     monkeypatch.setattr(settings, "masking_provider", "local")
-    bucket(owner["id"], "masking previews", 30)
+    bucket(owner["id"], "masking previews", 50)
     result = client.post("/api/privacy/preview", json={"text": "Contact maya@example.com."})
     assert result.status_code == 200 and result.json()["provider"] == "laptop"
 
 
-@pytest.mark.parametrize("role,prior,limit", [("user", 3, 25), ("superadmin", 10, 30)])
+@pytest.mark.parametrize("role,prior,limit", [("user", 3, 50), ("superadmin", 10, 50)])
 def test_cloud_allowance_increase_preserves_usage_and_enforces_new_cap(client, owner, monkeypatch, role, prior, limit):
     calls = []
 
