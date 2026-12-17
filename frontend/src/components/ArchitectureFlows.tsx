@@ -87,6 +87,18 @@ const flows = [
     code: "routers/inbox.py → Application / InboxCandidate / Notification · routers/connectors.py · NotificationBell.tsx",
   },
   {
+    title: "Keep selected interview demos", label: "Demo library",
+    steps: [
+      ["Completed chat", "Assistant, Privacy Lab or Resume"],
+      ["Keep selected run", "Copy tools, sources and action receipts"],
+      ["Encrypt snapshot", "Lab includes original values and private map"],
+      ["KeptDemo · SQL", "No expiry; delete explicitly"],
+      ["Read-only viewer", "No inference or repeated actions"],
+    ],
+    notes: ["Ordinary chats still expire after 30 days and live private execution still lasts 20 minutes. Demo library snapshots are separate, so deleting or expiring the original chat does not destroy the kept recording. They never become model context or MCP tools.", "Up to 30 retained demos per account, each at most 512 KB JSON before Fernet encryption. Keep only completed runs; save again after approvals to capture current receipts. Long-term access depends on retaining the database and encryption key. Library viewing consumes no model quota."],
+    code: "DemoLibrary.tsx → /api/demos → routers/demos.py → services/demo_library.py → KeptDemo · frozen ActionReview receipts",
+  },
+  {
     title: "Browser caching and manual refresh", label: "Responsiveness",
     steps: [
       ["Open Models / Tools", "Catalogue metadata, not private content"],

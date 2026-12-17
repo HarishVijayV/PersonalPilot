@@ -408,7 +408,7 @@ async def ask(
             ]
         )
     messages.append({"role": "user", "content": question})
-    tool_calls, private_calls, sources, seen = [], [], [], set()
+    tool_calls, private_calls, recorded_calls, sources, seen = [], [], [], [], set()
     final, selected, stopped = "", None, False
     try:
         async def generate(context, schemas):
@@ -464,6 +464,7 @@ async def ask(
                 "result_preview": preview[:700],
                 "proposal_id": result.get("proposal_id") if isinstance(result, dict) else None,
             })
+            recorded_calls.append({**tool_calls[-1], "result": result})
             if private_preview:
                 from app.services.connector_tools import resolve_values
 
@@ -539,6 +540,11 @@ async def ask(
                     "model": selected.model if selected else None,
                     "flow_mode": flow_mode,
                     "delegations": plan.delegations,
+                    "tool_calls": recorded_calls,
+                    "sources": sources,
+                    "iterations": plan.model_calls,
+                    "stopped_early": stopped,
+                    "resume_draft_id": resume_draft.id if resume_draft else None,
                 }
             ]
         )[-12:]

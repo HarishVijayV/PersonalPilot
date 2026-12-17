@@ -10,17 +10,20 @@ export interface Proposal {
   preview: Record<string, unknown>;
   result: Record<string, unknown> | null;
 }
-export default function ActionReview({ id }: { id: string }) {
-  const [data, setData] = useState<Proposal | null>(null),
+export default function ActionReview({ id, snapshot }: { id: string; snapshot?: Proposal }) {
+  const [liveData, setData] = useState<Proposal | null>(null),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [reviewed, setReviewed] = useState(false);
+  const data = snapshot || liveData;
   useEffect(() => {
+    if (snapshot) return;
     void request<Proposal>(`/actions/${id}`)
       .then(setData)
       .catch((e) => setError(e.message));
-  }, [id]);
+  }, [id, snapshot]);
   async function act(approve: boolean) {
+    if (snapshot) return;
     setBusy(true);
     setError("");
     try {
@@ -39,11 +42,11 @@ export default function ActionReview({ id }: { id: string }) {
   }
   const [expired, setExpired] = useState(false);
   useEffect(() => {
-    if (!data) return;
+    if (!data || snapshot) return;
     const delay = new Date(data.expires_at).getTime() - Date.now();
     const timer = setTimeout(() => setExpired(true), Math.max(0, delay));
     return () => clearTimeout(timer);
-  }, [data]);
+  }, [data, snapshot]);
   return (
     <section className="my-4 rounded-2xl border border-[var(--border-strong)] bg-[var(--surface-card)] p-4">
       <h3 className="text-sm font-semibold">
@@ -53,7 +56,8 @@ export default function ActionReview({ id }: { id: string }) {
         <>
           <p className="mt-1 text-xs text-[var(--text-muted)]">
             {data.status.replaceAll("_", " ")}
-            {data.status === "pending" &&
+            {snapshot && " · recorded receipt · read-only"}
+            {!snapshot && data.status === "pending" &&
               ` · expires ${new Date(data.expires_at).toLocaleTimeString()}`}
           </p>
           {typeof data.preview.diff === "string" ? (
@@ -86,7 +90,7 @@ export default function ActionReview({ id }: { id: string }) {
                 ))}
             </dl>
           )}
-          {data.status === "pending" && !expired && (
+          {!snapshot && data.status === "pending" && !expired && (
             <>
               <label className="mt-4 flex items-start gap-2 text-xs leading-5">
                 <input
@@ -120,7 +124,7 @@ export default function ActionReview({ id }: { id: string }) {
               </div>
             </>
           )}
-          {expired && data.status === "pending" && (
+          {!snapshot && expired && data.status === "pending" && (
             <p className="mt-3 text-xs">
               Expired. Ask the assistant to prepare a fresh proposal.
             </p>

@@ -62,6 +62,19 @@ class PrivacyReplay(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
 
 
+class KeptDemo(Base):
+    """Independent encrypted viewing snapshot, retained until explicitly deleted."""
+
+    __tablename__ = "kept_demos"
+    __table_args__ = (UniqueConstraint("user_id", "workspace", "source_id"),)
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=_uuid)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    workspace: Mapped[str] = mapped_column(String)
+    source_id: Mapped[str] = mapped_column(String)
+    encrypted_payload: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
 class FollowupProposal(Base):
     __tablename__ = "followup_proposals"
     id: Mapped[str] = mapped_column(String, primary_key=True, default=_uuid)

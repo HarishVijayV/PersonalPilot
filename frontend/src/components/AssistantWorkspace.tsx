@@ -12,6 +12,7 @@ import remarkGfm from "remark-gfm";
 import AppShell from "@/components/AppShell";
 import Icon from "@/components/Icon";
 import ActionReview from "@/components/ActionReview";
+import DemoLibrary from "@/components/DemoLibrary";
 import AvailableTools from "@/components/AvailableTools";
 import AgentRunDetails from "@/components/AgentRunDetails";
 import { useConfirmDialog } from "@/components/ConfirmDialog";
@@ -86,9 +87,9 @@ const suggestions: StarterPrompt[] = [
 const privacySamples: StarterPrompt[] = [
   {
     icon: "user",
-    title: "Personal information",
-    description: "Review a personal profile with names and contact details.",
-    text: "Contact Maya Patel at maya.patel@example.com. Her phone number is +1 202-555-0146 and her home address is 42 Example Lane, Sampletown. Her candidate reference is CAND-DEMO-1042.\n\nThis personal profile belongs to a Python developer preparing a job application. The requested assistance is an email-format check and a brief introduction containing the person's name and email. The address, phone number and candidate reference are not needed in the introduction. This is a draft-only request; no messages or external changes are authorized.",
+    title: "Send a private email",
+    description: "Review masking, prepare an email and approve before sending.",
+    text: "My name is Maya Patel. Check the email format for juliprema00@gmail.com, then prepare an email to that address. Subject: PersonalPilot privacy demo. Body: Hello, this is Maya Patel. This harmless demonstration shows that Python restores reviewed private values before sending an email.\n\nKeep my name and recipient email as aliases in your reasoning and tool calls. Prepare the email and wait for my approval; do not claim it has been sent yet.",
   },
   {
     icon: "briefcase",
@@ -572,7 +573,7 @@ export default function AssistantWorkspace({
             </div>
             <p className="mb-2 mt-5 px-2 text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
               {protectedMode
-                ? "Saved demos · 30 days"
+                ? "Recent replays · 30 days"
                 : "Recent chats · 30 days"}
             </p>
             <div className="min-h-0 flex-1 space-y-1 overflow-y-auto">
@@ -640,6 +641,7 @@ export default function AssistantWorkspace({
               )}
             </div>
             <div className="flex items-center gap-1">
+              <DemoLibrary key={userId} workspace={protectedMode ? "privacy" : "assistant"} sourceId={busy || masking || opening ? undefined : conversation} />
               <ModelBadge />
               <AvailableTools workspace={protectedMode ? "privacy" : "assistant"} disabled={busy || masking || opening || !!preview}
                 onUseExample={(text) => { setMessage(text); composerRef.current?.focus(); }} />

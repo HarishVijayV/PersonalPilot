@@ -32,6 +32,7 @@ from app.routers import (
     workspace,
     google_login,
     connectors,
+    demos,
 )
 from app.mcp_server import mcp, mcp_asgi, router as mcp_keys_router
 
@@ -131,6 +132,7 @@ for router in (
     connectors.router,
     lab.router,
     bridge.router,
+    demos.router,
 ):
     app.include_router(router, prefix="/api")
 app.include_router(mcp_keys_router, prefix="/api")

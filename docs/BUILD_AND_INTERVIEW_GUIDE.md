@@ -59,7 +59,7 @@ flowchart LR
   F --> C[Local CPU OCR / BGE / retrieval]
   C --> P
   F --> M[Modal Qwen masker]
-  F --> T[Authenticated Cloudflare tunnel]
+  F --> T[Authenticated fixed ngrok tunnel]
   T --> R[Local RTX 3060 masking bridge]
   F --> L[Fireworks / OpenAI reasoning]
   F --> G[Google REST APIs]
@@ -117,7 +117,7 @@ The endpoint map in section 12 names the specific helpers used by UI actions. `d
 | `/notifications`, `/logs` | Notifications, action status, traces and feedback | `routers/notifications.py`, `assistant.py`, `connectors.py` |
 | `/analytics` | Compatibility route for analytics; main experience is Dashboard → More insights | Redirects to `/dashboard?insights=1#insights`; `DashboardInsights.tsx` |
 | `/privacy/example` | Enlarged synthetic flow or selected completed-run replay; live chats continue in account-scoped memory during this visit | `PrivacyJourney.tsx`; animation stays outside chat; no inference/tool calls |
-| `/technology` | Logo explorer, tool/workspace matrix, account Single/Agentic flow button, then eight expandable architecture flows | `lib/technology.ts`, `ArchitectureFlows.tsx`, `AgentFlowControl.tsx`; flow setting uses SQL, diagrams make no model calls |
+| `/technology` | Logo explorer, tool/workspace matrix, account Single/Agentic flow button, then nine expandable architecture flows | `lib/technology.ts`, `ArchitectureFlows.tsx`, `AgentFlowControl.tsx`; flow setting uses SQL, diagrams make no model calls |
 
 Files are uploaded inside a collection in the UI. Earlier unfiled files are preserved and can be assigned from their menu. The API still accepts an omitted collection for older clients; this is compatibility, not an ownership bypass. Collections may contain the same file. Removing a collection keeps files.
 
@@ -331,6 +331,24 @@ Saved demos reopen as **read-only** through `/privacy/replays`, not as live exec
 
 An archive accepts at most 256,000 UTF-8 JSON bytes before encryption. A larger run still returns its answer but visibly warns that no archive was saved; it is not silently truncated. History displays up to 300 recent unexpired demos. Access expires after 30 days from creation; later saves/history requests clean expired archive rows. This is request-driven cleanup, not guaranteed instantaneous physical deletion. Approved document mappings remain with their files. Standard chat is encrypted, has rolling 30-day access, retains the last 12 exchanges and sends the last 6 as context; its sidebar shows up to 50 matching chats.
 
+### Keep selected interview runs beyond 30 days
+
+**Demo library**, in Assistant, Privacy Lab and Resume, keeps an independent encrypted snapshot until you explicitly delete it. Open **⋯ Library options → Keep current completed chat** after the task and any approvals finish. Re-saving the same source refreshes its copy, including the latest receipts. Ordinary history still expires normally.
+
+The new `KeptDemo` table has **no expiry field**. It copies messages, full recorded tool results, sources and the current action receipts; Lab also copies original/masked/restored text and the alias map. Source-chat, trace or proposal cleanup does not remove this copy. A saved run is labelled **recorded/read-only**: viewing it makes no model calls, sends no emails and cannot approve old actions or continue a live private session. It is not automatically included in future reasoning or exposed through MCP.
+
+Limits are **30 kept demos per account**, each at most **512,000 UTF-8 JSON bytes before encryption**. These are storage bounds, not time deadlines. Unfinished runs are rejected. Ownership is checked on save/list/read/delete; payloads and titles are Fernet-encrypted. Actual retained counts/storage and interview order are in the [tool report](TEST_CASES_AND_TOOL_REPORT.md). Keeping them for years requires preserving the Supabase data and encryption key; hosting may pause or change. The operator keeps an encrypted local snapshot backup outside the synced project/Git at `%LOCALAPPDATA%/PersonalPilot/demo-backups/`. Keep the encryption key backed up separately and securely.
+
+```mermaid
+flowchart LR
+  C[Completed chat or reviewed Lab replay] --> K[Keep selected run]
+  A[Current approved-action receipts] --> K
+  K --> E[Encrypt independent snapshot]
+  E --> D[(KeptDemo: no expiry)]
+  D --> V[Account-owned read-only viewer]
+  O[Ordinary 30-day cleanup] --> S[Original chat or replay]
+```
+
 Restoration matches the exact typed labels and checks the approved registry; it does not guess names from the response. If the model never uses a label in its answer, there is nothing to restore. For a clear demo ask “Check Maya Patel's email format at maya@example.com and mention both name and email.” A greeting does not require a tool or repetition of private details.
 
 **Alignment is not detection accuracy.** For example, Qwen returned “hi im vikram call mt nam epls” unchanged. An empty map means no aliases were found, not that the text is safe. `check_introduced_name()` now blocks selected visible self-introductions until corrected. This narrow heuristic can miss other entities or overflag ordinary language; human coverage review remains required. Lab shows the measured request time and whether a correction was made. The latest exact missed-name retest took 30.35 seconds server-side (34.26 seconds client-observed); earlier real requests took roughly 41–57 seconds including startup. These are a small sample, not a benchmark or promised average. The service runs on 2 CPU cores / 8 GiB and scales to zero.
@@ -350,6 +368,7 @@ Salary/arithmetic: hiding an amount removes the model's ability to calculate fro
 | `LLMConfiguration`, `AppSetting`, `UsageBucket` | Encrypted provider keys/test state, per-user choice and persistent usage counters |
 | `AssistantConversation`, `AgentTrace`, `Feedback` | Encrypted live chat history; minimized traces; user ratings/comments |
 | `PrivacyReplay` | Full encrypted completed-run archive, original values included; optional, read-only, fixed 30-day access; separate from live authority |
+| `KeptDemo` | Selected independent encrypted interview snapshots and receipts; no timed expiry; account-owned, read-only, explicitly deletable |
 | Google/Drive/`ServiceCredential`, OAuth state tables | Encrypted delegated tokens and expiring login/authorization state |
 | `MaskingPreview`, `ActionProposal`, `MCPAccessKey` | Encrypted short-lived maps/proposals and hashed revocable MCP tokens |
 | `MemoryNote` | Notes explicitly saved by the user; not an automatic transcript memory/knowledge graph |
@@ -453,9 +472,10 @@ All backend paths below start with `/api`.
 | Ask/continue/delete chat | `POST /agents/ask`, `GET /conversations`, `GET/DELETE /conversations/{id}` | `routers/assistant.py`; shared bounded planner; mode and document scope fixed per conversation |
 | View available tools | `GET /agents/tools?workspace=assistant|resume|privacy` | `AvailableTools.tsx` → `routers/assistant.py:planner_functions()`; signed-in user only, current connection grants, no provider calls or private credentials in the response |
 | Saved full Lab demos | `GET /privacy/replays`, `GET/DELETE /privacy/replays/{id}` | `routers/lab.py`, `services/privacy_replays.py`; user-scoped `PrivacyReplay`; created server-side only from a reviewed completed ask with the explicit save flag |
+| Keep selected interview chats | `GET/POST /demos`, `GET/DELETE /demos/{id}` | `DemoLibrary.tsx` → `routers/demos.py` → `services/demo_library.py` → encrypted `KeptDemo`; no timed expiry or action execution |
 | Mask input | `POST /privacy/preview`, `POST /privacy/review` | `routers/lab.py` → `services/masking.py` → Qwen → alignment + narrow missed-name guard → encrypted `MaskingPreview`; correction repeats checks |
 | Masker source/check | `GET /privacy/sources`; `POST /privacy/preview` with `source: auto/modal/laptop` | `MaskerSourceControl` → `routers/lab.py` → `services/masking.py`; authenticated health check, separate cloud/local SQL quotas |
-| Technology map / expand flows | `/technology` page | `lib/technology.ts`, `ArchitectureFlows.tsx`; eight expandable diagrams, no inference from diagram controls |
+| Technology map / expand flows | `/technology` page | `lib/technology.ts`, `ArchitectureFlows.tsx`; nine expandable diagrams, no inference from diagram controls |
 | Technology map / Single or Agentic button | `GET/PUT /api/agents/flow` | `AgentFlowControl.tsx` → `routers/assistant.py:selected_flow()` → owned `AppSetting`; next Assistant/Lab request selects `services/agent_runtime.py` mode |
 | Resume upload/save/list | `POST /resume/upload`, `POST /resume/save`, `GET /resume/versions` | `parse_upload()` / `latex_to_text()` → bounded owned `ResumeVersion`; manual save activates and mirrors `UserProfile` |
 | Review/activate/delete version | `GET /resume/versions/{id}`, `POST /resume/versions/{id}/activate`, `DELETE /resume/versions/{id}` | Owner filters; opening is read-only; activation is explicit; active/last version protected from deletion |

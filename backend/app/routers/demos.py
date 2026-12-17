@@ -1,0 +1,43 @@
+from typing import Literal
+
+from fastapi import APIRouter, Depends
+from pydantic import BaseModel, Field
+
+from app.db import get_db
+from app.deps import get_current_claims
+from app.services import demo_library
+from app.workspace_models import KeptDemo
+
+router = APIRouter(prefix="/demos", tags=["saved-demos"])
+Workspace = Literal["assistant", "privacy", "resume"]
+
+
+class KeepDemo(BaseModel):
+    workspace: Workspace
+    source_id: str = Field(min_length=1, max_length=100)
+    title: str = Field(default="", max_length=100)
+
+
+@router.get("")
+def list_demos(workspace: Workspace, claims=Depends(get_current_claims), db=Depends(get_db)):
+    return [demo_library.summary(row) for row in db.query(KeptDemo).filter_by(
+        user_id=claims["sub"], workspace=workspace,
+    ).order_by(KeptDemo.created_at.desc()).limit(30)]
+
+
+@router.post("", status_code=201)
+def keep_demo(body: KeepDemo, claims=Depends(get_current_claims), db=Depends(get_db)):
+    return demo_library.keep(db, claims["sub"], body.workspace, body.source_id, body.title)
+
+
+@router.get("/{demo_id}")
+def read_demo(demo_id: str, claims=Depends(get_current_claims), db=Depends(get_db)):
+    row = demo_library.owned_demo(db, claims["sub"], demo_id)
+    return {**demo_library.summary(row), "content": demo_library.payload(row)}
+
+
+@router.delete("/{demo_id}")
+def delete_demo(demo_id: str, claims=Depends(get_current_claims), db=Depends(get_db)):
+    db.delete(demo_library.owned_demo(db, claims["sub"], demo_id))
+    db.commit()
+    return {"deleted": True}

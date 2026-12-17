@@ -4,6 +4,36 @@ Updated **17 December 2026** · [Open app](https://personalpilot-hv.vercel.app) 
 
 Use the short demo first. The full checklist below is for testing over several sessions, not one interview. **A = Assistant, R = Resume, P = Privacy Lab.** They share your selected reasoning model; P adds the fine-tuned Qwen masker.
 
+## Retained interview recordings
+
+Open **Demo library** in the stated page; the numbered titles match this order. These are real completed recordings captured on **17 December 2026**, not live re-executions. Assistant 04 and Privacy Lab 05 demonstrate Agentic flow; other cases use Single flow.
+
+| Case | Open | Tools / purpose | Saved evidence |
+|---|---|---|---|
+| A1 | Assistant · 01 | Collection RAG | 63-day policy + restored contact + source citation |
+| A2 | Assistant · 02 | Search/read cached job | Both job tools and real cached job evidence |
+| A3 | Assistant · 03 | Preferences + application funnel | Owned notes and SQL counts; no invented application |
+| A4 | Assistant · 04 | GitHub specialist | List repos, README, scoped code search, build status |
+| A5 | Assistant · 05 | Google file reads | Drive list, Doc text, Sheet tabs and exact range |
+| A6 | Assistant · 06 | Doc + Sheet edits | Approved synthetic edits; provider readback passed |
+| A7 | Assistant · 07 | Contacts + Calendar | Fictional lookup (zero matches); no-guest event approved |
+| A8 | Assistant · 08 | GitHub edit | Approved branch/commit/draft PR; PR closed and branch removed |
+| A9 | Assistant · 09 | GitHub rename proposal | Proposal created then dismissed; **rename not executed** |
+| P1 | Privacy Lab · 01 | Private email | Format check → restored proposal → one approved Gmail send |
+| P2 | Privacy Lab · 02 | Protected collection RAG | Cited 63-day answer + restored Nila Rao contact |
+| P3 | Privacy Lab · 03 | Private jobs + funnel | Search/read cached job + application summary |
+| P4 | Privacy Lab · 04 | Private Doc + Sheet edits | Alias arguments → Python restoration → approved/read back |
+| P5 | Privacy Lab · 05 | Private Calendar specialist | Alias name → restored no-guest update → readback |
+| R1 | Resume · 01 | Focused resume advice | get_resume + factual advice; active version unchanged |
+
+**15 retained runs: 9 Assistant, 5 Privacy Lab, 1 Resume.** All 24 terminal tool names were invoked across these cases; rename execution is deliberately excluded. Their encrypted payloads total **148,632 bytes (about 145 KiB)**. A separate encrypted local backup was saved outside Git. There is no automatic deletion date; preserve the database and encryption key for long-term access. Ordinary history still expires after 30 days.
+
+**Privacy evidence:** all five completed with originals excluded from every captured reasoning-model input and masked tool result. The review corrected **3 of 5** Qwen proposals (P2/P4/P5); the original candidate and correction flag remain visible. Local GPU masking averaged **10.70 seconds** across these five samples (9.55–12.74 s), excluding reasoning. This is a small measured sample, not a detection-accuracy or latency guarantee.
+
+**Email demonstration:** P1 sent exactly one harmless message to **juliprema00@gmail.com**, subject **PersonalPilot privacy demo**. Gmail acceptance, message ID and sender Sent-folder headers were verified. The recipient Inbox was not accessed; check that account manually. Opening the recording never sends it again. The Lab starter now prepares this email and waits for approval.
+
+**How these were tested:** the live workflow harness used the production database, real provider accounts and the ordinary Python ask/proposal/approval paths, preserving real quotas and user role. These are service-flow tests; deployed API/library checks are reported below separately. Approval rules were never disabled. Resume advice reads the active source at capture time; it does not replace old project descriptions or activate a new version.
+
 ## 1. A short interview demo, in order
 
 | Step | Page and action | What to show |
@@ -18,7 +48,9 @@ Use the short demo first. The full checklist below is for testing over several s
 
 This uses about **five asks**. Normal users share **25/day across Assistant, Resume and Privacy Lab** (owner: 30/day), resetting at **00:00 UTC / 05:30 IST**. Cloud masking has a separate **25/day** normal-user limit (owner: 30/day); local masking allows **30/day**. Agentic flow adds model calls inside an ask and can cost more or take longer. Replay viewing makes no inference calls.
 
-**If quota or model availability prevents a live run:** open the saved Privacy replay beginning **“My name is Maya Patel…”**. It expires **15 January 2027, 14:19 UTC**. Label it a saved, read-only result; do not present playback as a new execution.
+**For an interview without live inference:** open **Demo library** in Assistant, Privacy Lab or Resume. Selected successful recordings are retained **until you delete them**, separately from 30-day history. They include tool/source evidence and captured approval receipts; Lab includes the masking/restoration flow. They are visibly recorded/read-only. Replaying spends no model credits and never repeats an external action. **⋯ Library options** keeps the current completed run; save again after approvals to refresh receipts.
+
+The retained fixture collection is **Interview Demo · Cedarpoint**. Its fictional retention period is **63 days**, contact **Nila Rao / nila.rao@example.com**. It is separate from your existing collections. Retained runs below use DeepSeek V4.1 Flash; the ordinary editable sample later in this guide still uses 45 days.
 
 ## 2. Prepare once
 
@@ -128,7 +160,7 @@ Resume has **four tools**: I2, I3, I4 and I7. It uses a 6,000-token output ceili
 | Applications | Add a disposable application; Sync inbox; review a proposed assessment/interview/next-round update. | Gmail subject/snippet rules suggest changes. The user chooses whether to apply them; no invented updates when no matching mail exists. |
 | Dashboard / More insights | Compare counts with Documents/Applications; expand analytics; use filters and CSV export. | SQL-backed data, not generated statistics. Calendar reminders and activity are not job-model predictions. |
 | Notifications / Activity | Inspect a completed action, reminder, trace and thumbs feedback. | Real action status; feedback is saved for review, not automatic training. No always-running notification worker. |
-| Technology Map | Switch Single/Agentic; reload; expand architecture. | Choice persists per account for A/P; eight flows explain hosting, accounts, agents, privacy, RAG, Resume, activity and cache. No LLM call merely to switch or view. |
+| Technology Map | Switch Single/Agentic; reload; expand architecture. | Choice persists per account for A/P; nine flows explain hosting, accounts, agents, privacy, RAG, Resume, activity, retained demos and cache. No LLM call merely to switch or view. |
 | Local model | Start `start-masker.bat`; configured ngrok reuses its assigned address. If pairing needs a retry: Technology Map → Local model connection → paste → Check and connect. Then Privacy Lab → Check connection → Local. Stop with `stop-masker.bat`, then restart and confirm the same address. | Owner/designated operator only. The backend verifies authentication before saving. The stop control must close this project's bridge/tunnel ports while leaving the website and NutriGuard alone. Laptop must stay awake. |
 | External MCP (optional) | Use a personal MCP key in a compatible client; inspect its tool list. | Our server exposes only `search_documents` and `search_jobs`. External ChatGPT/Claude connectivity is not verified here. Revoke test keys afterward. |
 
@@ -138,7 +170,8 @@ These results apply to the stated fixtures. They do not guarantee every prompt, 
 
 | Area | Latest evidence | Remaining limit |
 |---|---|---|
-| Automated / frontend | **199 backend tests**, Ruff critical-error checks, **9 launcher tests**, **20 frontend state/cache/import tests**, lint, typecheck and production build passed. Deployed health/login/Dashboard/flow-setting checks passed. | Local checks are not an independent security audit. |
+| Retained demo library · 17 Dec | **15 real saved runs**, all 24 terminal tool names called; 6 new retention tests cover encryption/ownership, independent snapshots, expiry/deletion survival, bounds, isolation and full tool results. One authorized protected email verified in sender Sent. | Three of five masking proposals needed review correction; rename remained proposal-only. Recorded playback cannot execute actions. |
+| Automated / frontend | **205 backend tests**, Ruff critical-error checks, **9 launcher tests**, **20 frontend state/cache/import tests**, lint, typecheck and production build passed. Deployed health/login/Dashboard/flow-setting checks passed. | Local checks are not an independent security audit. |
 | Production release · 17 Dec | Both deployments READY. Deployed checks passed: PostgreSQL health, seven page responses, origin-only Picker referrer header, authenticated Tools, rejected unauthorized/unconnected contact access and a real saved-email match. A disposable normal user’s 25th quota slot was admitted; the 26th returned 429, without model calls. | Page delivery is not a full browser interaction test. Fixture removed; real user counters were not reset. Deployments used CLI; automatic Git deploy is still unlinked. |
 | Agent flow | Single compatibility, shared budgets, account isolation, wrong-tool/recursive-delegation rejection and unchanged Resume scope passed. Browser mode button persisted after reload. | Agentic may cost more and need more time. Limits: 8 shared model turns, 12 total tool/delegation calls, 3 handoffs; Single/Resume use 5 turns. |
 | Real cross-service Agentic case | **Inkling 2 Mini** read a real app-created Google Doc and produced a real pending Gmail proposal through two specialists: **7 model turns / 4 tool-delegation calls / 15.80 s**. | Service-level harness; no email sent and no claim that this bypassed or reset the app’s daily ask quota. Single measured sample. |

@@ -4,6 +4,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import AppShell from "@/components/AppShell";
 import AvailableTools from "@/components/AvailableTools";
+import DemoLibrary from "@/components/DemoLibrary";
 import Icon from "@/components/Icon";
 import { useConfirmDialog } from "@/components/ConfirmDialog";
 import { Notice, ModelBadge, FilePicker, FeedbackButtons, input, button } from "@/components/WorkspaceUI";
@@ -160,7 +161,7 @@ function ResumeWorkspace() {
       </section>
       <div className="flex min-h-0 min-w-0 flex-col gap-3 overflow-hidden">
         <section aria-label="Resume assistant" className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)]">
-          <div className="flex shrink-0 items-center justify-between border-b border-[var(--border-subtle)] px-4 py-3"><div><h2 className="text-sm font-semibold">Resume assistant</h2><p className="mt-1 text-[10px] text-[var(--text-muted)]">Uses your active resume</p></div><button className="text-[11px] text-[var(--accent)] disabled:opacity-40" disabled={thinking} onClick={() => { setTurns([]); setConversationId(""); setQuestion(""); }}>New chat</button></div>
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-4 py-3"><div><h2 className="text-sm font-semibold">Resume assistant</h2><p className="mt-1 text-[10px] text-[var(--text-muted)]">Uses your active resume</p></div><div className="flex items-center gap-2"><DemoLibrary workspace="resume" sourceId={conversationId || undefined} /><button className="text-[11px] text-[var(--accent)] disabled:opacity-40" disabled={thinking} onClick={() => { setTurns([]); setConversationId(""); setQuestion(""); }}>New chat</button></div></div>
           <div role="log" aria-label="Resume conversation" className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
             {!turns.length && <div><p className="mb-3 text-xs leading-6 text-[var(--text-secondary)]">Work on your active resume. AI drafts stay inactive until you review and activate them.</p><div className="space-y-2">{suggestions.map((prompt) => <button key={prompt} className="block w-full rounded-xl border border-[var(--border-subtle)] px-3 py-2.5 text-left text-xs hover:bg-[var(--surface-sunken)]" onClick={() => { setQuestion(prompt); questionRef.current?.focus(); }}>{prompt}</button>)}</div></div>}
             {turns.map((turn, index) => <div key={index}><p className="ml-5 rounded-xl bg-[var(--surface-sunken)] px-3 py-2 text-sm leading-6">{turn.question}</p>{turn.result && <div className="mt-3 min-w-0"><div className="chat-markdown text-sm"><ReactMarkdown remarkPlugins={[remarkGfm]}>{turn.result.answer}</ReactMarkdown></div>{turn.result.resume_draft_id && <button className="mt-2 rounded-lg border border-[var(--border-subtle)] px-3 py-2 text-xs font-medium text-[var(--accent)]" disabled={busy} onClick={() => void openVersion(turn.result!.resume_draft_id!)}>Review saved draft →</button>}<FeedbackButtons traceId={turn.result.trace_id} /></div>}{turn.error && <p role="alert" className="mt-2 text-xs text-amber-700 dark:text-amber-300">{turn.error}</p>}</div>)}
