@@ -63,7 +63,7 @@ class PrivacyReplay(Base):
 
 
 class KeptDemo(Base):
-    """Independent encrypted viewing snapshot, retained until explicitly deleted."""
+    """Encrypted continuable saved thread, retained until explicitly deleted."""
 
     __tablename__ = "kept_demos"
     __table_args__ = (UniqueConstraint("user_id", "workspace", "source_id"),)

@@ -1,5 +1,6 @@
 import hashlib
 import json
+import logging
 import secrets
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlencode
@@ -332,12 +333,25 @@ def action(
     return service.proposal_out(row)
 
 
+def refresh_saved_receipt(db, user_id, proposal_id):
+    from app.services.demo_library import sync_action
+    try:
+        sync_action(db, user_id, proposal_id)
+    except Exception:
+        # The provider action has already committed. Never turn a receipt-copy
+        # problem into a failed send response that encourages duplicate writes.
+        db.rollback()
+        logging.getLogger(__name__).warning("Saved chat receipt could not be refreshed")
+
+
 @router.post("/actions/{proposal_id}/approve")
 async def approve(
     proposal_id: str, claims=Depends(get_current_claims), db: Session = Depends(get_db)
 ):
     reserve(claims["sub"], "approved actions", feature_limit(claims["role"]))
-    return await service.execute_proposal(db, claims["sub"], proposal_id)
+    result = await service.execute_proposal(db, claims["sub"], proposal_id)
+    refresh_saved_receipt(db, claims["sub"], proposal_id)
+    return result
 
 
 @router.delete("/actions/{proposal_id}")
@@ -353,4 +367,5 @@ def dismiss(
         raise HTTPException(404, "Pending action not found")
     row.status = "dismissed"
     db.commit()
+    refresh_saved_receipt(db, claims["sub"], proposal_id)
     return {"dismissed": True}

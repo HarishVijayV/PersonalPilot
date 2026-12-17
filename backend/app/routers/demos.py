@@ -34,7 +34,10 @@ def keep_demo(body: KeepDemo, claims=Depends(get_current_claims), db=Depends(get
 @router.get("/{demo_id}")
 def read_demo(demo_id: str, claims=Depends(get_current_claims), db=Depends(get_db)):
     row = demo_library.owned_demo(db, claims["sub"], demo_id)
-    return {**demo_library.summary(row), "content": demo_library.payload(row)}
+    context = demo_library.continuation_context(db, row)
+    body = demo_library.payload(row)
+    return {**demo_library.summary(row), "content": {**body, "exchanges": demo_library.display_exchanges(context),
+            "scope": context.get("scope"), "collection_ids": context.get("collection_ids", []), "read_only": False}}
 
 
 @router.delete("/{demo_id}")

@@ -1,4 +1,4 @@
-"""Viewing copies never extend a live masking session or authorize a tool action."""
+"""Durable saved threads; continuation always checks current grants and review."""
 
 import json
 from datetime import datetime, timedelta, timezone
@@ -29,7 +29,108 @@ def summary(row):
     return {"id": row.id, "workspace": row.workspace, "source_id": row.source_id,
             "title": data["title"], "created_at": row.created_at.isoformat(),
             "updated_at": data.get("last_activity_at", row.created_at.isoformat()),
-            "retention": "until_deleted", "read_only": True}
+            "retention": "until_deleted", "read_only": False, "continuable": True}
+
+
+def private_context(trace):
+    if trace.get("conversation"):
+        return {**trace["conversation"], **{key: trace[key] for key in ("archived_actions", "history_title", "restored_from_saved") if key in trace}}
+    return {"mask_pii": True, "agent": "assistant", "values": trace.get("mapping", {}),
+            "scope": None, "collection_ids": [], "archived_actions": trace.get("archived_actions", []),
+            "exchanges": [{"question": trace["masked_input"], "answer": trace["masked_answer"],
+                           "trace_id": trace.get("trace_id"), "model": trace.get("model"),
+                           "flow_mode": trace.get("flow_mode", "single"), "delegations": trace.get("delegations", []),
+                           "tool_calls": trace.get("tool_calls", []), "sources": trace.get("sources", []),
+                           "private_trace": {key: value for key, value in trace.items() if key != "conversation"}}]}
+
+
+def continuation_context(db, row):
+    body = payload(row)
+    if row.workspace == "privacy":
+        context = dict(body.get("conversation") or private_context(body["trace"]))
+    else:
+        context = {"mask_pii": False, "agent": "resume_tailor" if row.workspace == "resume" else "assistant", "values": {},
+                   "exchanges": [{"question": item["question"], **item["result"],
+                                  "flow_mode": item["result"].get("mode", "single")} for item in body["exchanges"]]}
+    context.update({"scope": body.get("scope", context.get("scope")), "collection_ids": body.get("collection_ids", []),
+                    "archived_actions": body.get("actions", []), "history_title": body["title"], "restored_from_saved": True})
+    # Missing old files must not broaden retrieval to unrelated owned documents.
+    if context.get("scope") is not None:
+        from app.workspace_models import Document, Collection
+        context["scope"] = sorted(value for value, in db.query(Document.id).filter(Document.user_id == row.user_id, Document.id.in_(context["scope"])).all())
+        context["collection_ids"] = [value for value, in db.query(Collection.id).filter(Collection.user_id == row.user_id, Collection.id.in_(context["collection_ids"])).all()]
+    return context
+
+
+def display_exchanges(context):
+    from app.services.privacy import AliasRegistry
+
+    registry = AliasRegistry()
+    registry.load_values(context.get("values", {}))
+    protected = context.get("mask_pii", False)
+    result = []
+    for item in context.get("exchanges", [])[-12:]:
+        answer = registry.restore(item["answer"]) if protected else item["answer"]
+        calls = []
+        for call in item.get("tool_calls", []):
+            tool_result = call.get("masked_result", call.get("result", {}))
+            calls.append({**call, "result_preview": call.get("result_preview", json.dumps(tool_result, ensure_ascii=False)[:700]),
+                          "proposal_id": call.get("proposal_id") or (tool_result.get("proposal_id") if isinstance(tool_result, dict) else None)})
+        result.append({"question": registry.restore(item["question"]) if protected else item["question"],
+                       "result": {"answer": answer, "trace_id": item.get("trace_id"), "model": item.get("model"),
+                                  "mode": item.get("flow_mode", "single"), "delegations": item.get("delegations", []),
+                                  "tool_calls": calls, "sources": item.get("sources", []),
+                                  "iterations": item.get("iterations"), "stopped_early": item.get("stopped_early", False),
+                                  "resume_draft_id": item.get("resume_draft_id")},
+                       "journey": item.get("private_trace")})
+    return result
+
+
+def thread_body(db, user_id, workspace, context, title, activity):
+    groups = [item.get("tool_calls", []) for item in context.get("exchanges", [])]
+    groups += [item.get("private_trace", {}).get("tool_calls", []) for item in context.get("exchanges", []) if item.get("private_trace")]
+    actions = {item["id"]: item for item in context.get("archived_actions", [])}
+    actions.update({item["id"]: item for item in receipts(db, user_id, groups)})
+    body = {"title": title, "workspace": workspace, "exchanges": display_exchanges(context),
+            "scope": context.get("scope"), "collection_ids": context.get("collection_ids", []),
+            "actions": list(actions.values()), "last_activity_at": activity.isoformat(),
+            "read_only": False, "continuable": True, "version": 2}
+    if workspace == "privacy":
+        body["conversation"] = context
+        body["trace"] = context.get("private_trace") or context["exchanges"][-1].get("private_trace")
+    return body
+
+
+def update_thread(db, row, expected_payload, context, source_id, activity):
+    from sqlalchemy import update
+
+    encoded = json.dumps(thread_body(db, row.user_id, row.workspace, context, payload(row)["title"], activity), ensure_ascii=False)
+    if len(encoded.encode("utf-8")) > MAX_DEMO_BYTES:
+        raise HTTPException(413, "This saved chat reached its storage limit. Start another chat; your saved messages remain safe.")
+    changed = db.execute(update(KeptDemo).where(KeptDemo.id == row.id, KeptDemo.user_id == row.user_id,
+                                              KeptDemo.encrypted_payload == expected_payload).values(source_id=source_id, encrypted_payload=encrypt(encoded)),
+                         execution_options={"synchronize_session": False})
+    if changed.rowcount != 1:
+        raise HTTPException(409, "This saved chat changed in another tab. Reopen it before continuing")
+    db.expire(row)
+
+
+def sync_action(db, user_id, proposal_id):
+    from sqlalchemy import update
+    from app.services.connectors import proposal_out
+
+    proposal = db.query(ActionProposal).filter_by(id=proposal_id, user_id=user_id).first()
+    if not proposal:
+        return
+    latest = proposal_out(proposal)
+    for row in db.query(KeptDemo).filter_by(user_id=user_id).all():
+        body = payload(row)
+        actions = body.get("actions", [])
+        if any(item["id"] == proposal_id for item in actions):
+            body["actions"] = [latest if item["id"] == proposal_id else item for item in actions]
+            db.execute(update(KeptDemo).where(KeptDemo.id == row.id, KeptDemo.encrypted_payload == row.encrypted_payload)
+                       .values(encrypted_payload=encrypt(json.dumps(body, ensure_ascii=False))), execution_options={"synchronize_session": False})
+    db.commit()
 
 
 def snapshot(db, user_id, workspace, source_id):
@@ -39,8 +140,14 @@ def snapshot(db, user_id, workspace, source_id):
         from app.services.privacy_replays import own_replay, replay_payload
 
         replay = db.query(PrivacyReplay).filter_by(id=source_id, user_id=user_id).first()
-        if replay:
+        live = db.query(AssistantConversation).filter_by(id=source_id, user_id=user_id).first()
+        expires = live.expires_at.replace(tzinfo=timezone.utc) if live and live.expires_at.tzinfo is None else live.expires_at if live else None
+        context = conversation_payload(live) if live and expires > datetime.now(timezone.utc) else None
+        if context and context.get("private_trace"):
+            trace = context["private_trace"]
+        elif replay:
             trace = replay_payload(own_replay(db, user_id, source_id))
+            context = private_context(trace)
         else:
             # A deliberate bookmark may retain a completed live flow even when
             # the user opted out of the separate 30-day recent-replay archive.
@@ -48,6 +155,7 @@ def snapshot(db, user_id, workspace, source_id):
             if not data.get("mask_pii") or conversation_agent(db, user_id, data) != "assistant" or not data.get("private_trace"):
                 raise HTTPException(409, "This chat has no completed private flow to save")
             trace = data["private_trace"]
+            context = data
         if trace.get("stopped_early"):
             raise HTTPException(409, "This run stopped early. Keep a completed run instead.")
         trace_row = db.query(AgentTrace).filter_by(id=trace.get("trace_id"), user_id=user_id).first()
@@ -55,7 +163,9 @@ def snapshot(db, user_id, workspace, source_id):
             raise HTTPException(409, "The completed run could not be verified")
         trace = dict(trace)
         archived_actions = trace.pop("archived_actions", [])
-        return {"trace": trace, "archived_actions": archived_actions,
+        return {"trace": trace, "conversation": context, "exchanges": display_exchanges(context),
+                "scope": context.get("scope"), "collection_ids": context.get("collection_ids", []),
+                "archived_actions": context.get("archived_actions", archived_actions),
                 "last_activity_at": trace_row.created_at.isoformat() if trace_row else trace["last_activity_at"]}, trace["input"][:100], [trace.get("tool_calls", [])]
 
     source = own_conversation(db, user_id, source_id)
@@ -109,7 +219,7 @@ def keep(db, user_id, workspace, source_id, title):
     actions = {item["id"]: item for item in body.pop("archived_actions", [])}
     actions.update({item["id"]: item for item in receipts(db, user_id, calls)})
     body.update({"title": title.strip() or default_title, "workspace": workspace,
-                 "actions": list(actions.values()), "read_only": True, "version": 1})
+                 "actions": list(actions.values()), "read_only": False, "continuable": True, "version": 2})
     encoded = json.dumps(body, ensure_ascii=False)
     if len(encoded.encode("utf-8")) > MAX_DEMO_BYTES:
         raise HTTPException(413, "This demo is too large to keep. Use a shorter chat.")
@@ -153,7 +263,8 @@ def unsave(db, user_id, demo_id):
                 raise HTTPException(409, "This chat cannot be restored")
             replay = PrivacyReplay(id=row.source_id, user_id=user_id)
             db.add(replay)
-        trace = {**body["trace"], "archived_actions": body.get("actions", []), "history_title": body["title"],
+        trace = {**body["trace"], "conversation": body.get("conversation") or private_context(body["trace"]),
+                 "archived_actions": body.get("actions", []), "history_title": body["title"],
                  "restored_from_saved": True, "last_activity_at": activity.isoformat()}
         replay.encrypted_payload = encrypt(json.dumps(trace))
         replay.created_at, replay.expires_at = activity, expiry

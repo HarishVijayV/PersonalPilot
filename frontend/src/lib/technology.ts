@@ -458,7 +458,7 @@ export const technologies: Technology[] = [
     runs: "Local development / CI",
     code: "backend/tests/",
     detail:
-      "Covers identity, ownership, retrieval scope, aliases, expiry, action proposals and encrypted read-only replay retention. Provider-mocked write tests do not replace real consent/end-to-end checks.",
+      "Covers identity, ownership, retrieval scope, aliases, expiry, approval proposals and encrypted Saved chat continuation, including six-pair context and twelve-pair storage. Provider-mocked writes do not replace real consent/end-to-end checks.",
   },
   {
     id: "node",

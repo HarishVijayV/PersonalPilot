@@ -11,10 +11,9 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import AppShell from "@/components/AppShell";
 import Icon from "@/components/Icon";
-import ActionReview from "@/components/ActionReview";
+import ActionReview, { type Proposal } from "@/components/ActionReview";
 import ChatHistory, { SaveChatButton } from "@/components/ChatHistory";
-import SavedChatView from "@/components/SavedChatView";
-import { useSavedChats } from "@/lib/useSavedChats";
+import { useSavedChats, type SavedExchange } from "@/lib/useSavedChats";
 import AvailableTools from "@/components/AvailableTools";
 import AgentRunDetails from "@/components/AgentRunDetails";
 import { useConfirmDialog } from "@/components/ConfirmDialog";
@@ -28,7 +27,7 @@ import {
   modelLabel,
   Spinner,
 } from "@/components/WorkspaceUI";
-import { api, request, AgentAnswer, Delegation } from "@/lib/api";
+import { api, request, AgentAnswer } from "@/lib/api";
 import { useWorkspaceState } from "@/lib/useWorkspaceState";
 import { selectedDriveIds } from "@/lib/driveSelection";
 import {
@@ -37,12 +36,9 @@ import {
   subscribeSession,
 } from "@/lib/session";
 
-interface SavedAnswer {
+interface SavedAnswer extends Partial<AgentAnswer> {
   answer: string;
-  trace_id: string;
-  model?: string;
   flow_mode?: string;
-  delegations?: Delegation[];
 }
 interface Turn {
   question: string;
@@ -52,6 +48,7 @@ interface Turn {
   preview?: Preview;
   journey?: WorkflowTrace;
   replayExpiresAt?: string;
+  receipts?: Proposal[];
 }
 interface Recent {
   id: string;
@@ -205,6 +202,7 @@ export default function AssistantWorkspace({
         .slice(0, 6)
     : [];
   function changeContext() {
+    savedChats.close();
     setConversation(undefined);
     setTurns([]);
     setPreview(null);
@@ -363,7 +361,7 @@ export default function AssistantWorkspace({
   }
   async function send(e: React.FormEvent) {
     e.preventDefault();
-    if ((!message.trim() && !preview) || busy || masking) return;
+    if ((!message.trim() && !preview) || busy || masking || opening || savedChats.opening) return;
     if (localMaskingBlocked) {
       setNotice("The local connection is not ready. Start start-masker.bat and check the connection, or choose Modal explicitly.");
       return;
@@ -431,16 +429,19 @@ export default function AssistantWorkspace({
         undefined,
         selected,
         "vector",
-        protectedMode ? undefined : conversation,
+        conversation,
         selectedCollections,
         protectedMode ? preview?.preview_id : undefined,
         protectedMode ? reviewed : undefined,
         protectedMode && saveReplay,
+        savedChats.current?.id,
       );
+      savedChats.updated(result.saved_chat);
       setConversation(result.conversation_id);
       if (result.model_fallback)
         window.dispatchEvent(new Event("careerlens:models-updated"));
       if (result.privacy_replay_warning) setNotice(result.privacy_replay_warning);
+      else if (result.saved_chat) setNotice("Saved · new replies are kept until you delete this chat.");
       else if (result.privacy_replay_id)
         setNotice("Saved encrypted for 30 days.");
       const completedJourney: WorkflowTrace | undefined =
@@ -485,6 +486,21 @@ export default function AssistantWorkspace({
       composerRef.current?.focus();
     }
   }
+  async function openSaved(id: string) {
+    if (busy || masking || opening) return;
+    setOpening(true);
+    const data = await savedChats.open(id);
+    setOpening(false);
+    if (!data) return;
+    followRef.current = true;
+    setConversation(data.source_id);
+    setSelected(data.content.scope || []);
+    setSelectedCollections(data.content.collection_ids || []);
+    setPreview(null); setReviewed(false); setMessage(""); setNotice(""); setRecipients([]);
+    setTurns((data.content.exchanges || []).map((item) => ({ question: item.question, saved: item.result,
+      journey: item.journey, receipts: data.content.actions })));
+    composerRef.current?.focus();
+  }
   async function openChat(id: string) {
     savedChats.close();
     followRef.current = true;
@@ -496,14 +512,19 @@ export default function AssistantWorkspace({
           id: string;
           expires_at: string;
           trace: WorkflowTrace;
+          exchanges: SavedExchange[];
+          actions: Proposal[];
+          scope?: string[] | null;
+          collection_ids?: string[];
         }>(`/privacy/replays/${id}`);
-        setSelected([]);
-        setSelectedCollections([]);
+        setSelected(data.scope || []);
+        setSelectedCollections(data.collection_ids || []);
         setConversation(id);
         setPreview(null);
         setReviewed(false);
         setMessage("");
-        setTurns([
+        setTurns(data.exchanges?.length ? data.exchanges.map((item) => ({ question: item.question, saved: item.result,
+          journey: item.journey, replayExpiresAt: data.expires_at, receipts: data.actions })) : [
           {
             question: data.trace.input,
             saved: {
@@ -527,6 +548,7 @@ export default function AssistantWorkspace({
         collection_ids: string[];
         agent: string;
         exchanges: ({ question: string } & SavedAnswer)[];
+        actions?: Proposal[];
       }>(`/conversations/${id}`);
       if (data.mask_pii !== protectedMode || data.agent !== "assistant") {
         setNotice("Open this conversation in its original privacy mode.");
@@ -542,6 +564,7 @@ export default function AssistantWorkspace({
         data.exchanges.map((item) => ({
           question: item.question,
           saved: item,
+          receipts: data.actions,
         })),
       );
     } catch (e) {
@@ -556,7 +579,7 @@ export default function AssistantWorkspace({
       {savedChats.confirmationDialog}
       <div className="relative flex h-full min-h-0 gap-5">
         {historyOpen && <ChatHistory chats={savedChats} recent={recent} currentId={conversation}
-          busy={busy || opening || masking} onNewChat={newChat} onClose={() => setHistoryOpen(false)}
+          busy={busy || opening || masking || savedChats.opening} onNewChat={newChat} onClose={() => setHistoryOpen(false)} onOpenSaved={(id) => void openSaved(id)}
           onOpenRecent={(id) => void openChat(id)} onDeleteRecent={(chat) => void deleteChat(chat)} />}
         <div className={`chat-workspace mx-auto flex h-full min-h-0 min-w-0 w-full flex-col ${protectedMode ? "max-w-5xl" : "max-w-4xl"}`}>
           <div className="flex shrink-0 flex-wrap items-start justify-between gap-3 border-b border-[var(--border-subtle)] pb-3">
@@ -598,7 +621,7 @@ export default function AssistantWorkspace({
           </div>
           {savedChats.notice && <p role="status" className="mt-2 shrink-0 text-[11px] leading-5 text-[var(--text-secondary)]">{savedChats.notice}</p>}
           {savedChats.opening && <p role="status" className="mt-2 shrink-0 text-xs"><Spinner />Opening saved chat…</p>}
-          {savedChats.current ? <SavedChatView key={savedChats.current.id} chat={savedChats.current} onClose={savedChats.close} /> : <>
+          {savedChats.current && <p className="mt-2 flex shrink-0 items-center gap-1.5 text-xs text-[var(--text-secondary)]"><Icon name="bookmark" size={13} className="fill-current text-[var(--accent)]" /><span className="truncate">{savedChats.current.title}</span></p>}
           {notice && (protectedMode ? (
             <p role="status" className="mt-2 max-h-16 shrink-0 overflow-y-auto text-[11px] leading-5 text-[var(--text-secondary)]">{notice}</p>
           ) : (
@@ -859,8 +882,8 @@ export default function AssistantWorkspace({
                                   ? ` · ${turn.result.iterations} planner ${turn.result.iterations === 1 ? "step" : "steps"}`
                                   : turn.replayExpiresAt ? ` · saved until ${new Date(turn.replayExpiresAt).toLocaleDateString()}` : " · saved conversation"}
                               </p>
-                              <AgentRunDetails mode={turn.result?.mode || turn.saved?.flow_mode || turn.journey?.flow_mode} delegations={turn.result?.delegations || turn.saved?.delegations || turn.journey?.delegations} />
-                              {(turn.result?.sources || turn.journey?.sources)?.map((source, index) => (
+                              <AgentRunDetails mode={answer.mode || turn.saved?.flow_mode || turn.journey?.flow_mode} delegations={answer.delegations || turn.journey?.delegations} />
+                              {(answer.sources || turn.journey?.sources)?.map((source, index) => (
                                 <details
                                   key={`${source.citation}-${index}`}
                                   className="mt-3 rounded-xl border border-[var(--border-subtle)] px-3 py-2 text-xs"
@@ -882,7 +905,7 @@ export default function AssistantWorkspace({
                                   </Link>
                                 </details>
                               ))}
-                              {turn.result && !turn.journey && (
+                              {answer.tool_calls && !turn.journey && (
                                 <details className="mt-3 text-xs text-[var(--text-muted)]">
                                   <summary className="cursor-pointer">
                                     View prompt & tool calls
@@ -891,8 +914,8 @@ export default function AssistantWorkspace({
                                     {JSON.stringify(
                                       {
                                         masked_prompt:
-                                          turn.result.masked_prompt,
-                                        tools: turn.result.tool_calls,
+                                          answer.masked_prompt,
+                                        tools: answer.tool_calls,
                                       },
                                       null,
                                       2,
@@ -900,14 +923,18 @@ export default function AssistantWorkspace({
                                   </pre>
                                 </details>
                               )}
-                              {turn.result?.tool_calls
-                                .filter((tool) => tool.proposal_id)
-                                .map((tool) => (
+                              {answer.tool_calls
+                                ?.filter((tool) => tool.proposal_id)
+                                .map((tool) => {
+                                  const receipt = turn.receipts?.find((item) => item.id === tool.proposal_id);
+                                  const snapshot = receipt && (receipt.status !== "pending" || Date.parse(receipt.expires_at) <= Date.now()) ? receipt : undefined;
+                                  return (
                                   <ActionReview
                                     key={tool.proposal_id}
                                     id={tool.proposal_id!}
+                                    snapshot={snapshot}
                                   />
-                                ))}
+                                ); })}
                               <FeedbackButtons traceId={answer.trace_id} />
                             </>
                           ) : (
@@ -1079,7 +1106,7 @@ export default function AssistantWorkspace({
                     : "Ask anything · /collection · @contact"
                 }
                 className="max-h-32 min-h-11 w-full resize-none overflow-y-auto border-0 bg-transparent px-2 py-2 text-sm leading-6 outline-none placeholder:text-[var(--text-muted)]"
-                disabled={opening || busy || masking || !!preview}
+                disabled={opening || savedChats.opening || busy || masking || !!preview}
               />
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
@@ -1097,7 +1124,7 @@ export default function AssistantWorkspace({
                   }
                   type="submit"
                   disabled={
-                    busy || masking || opening || !message.trim() || !!preview || localMaskingBlocked
+                    busy || masking || opening || savedChats.opening || !message.trim() || !!preview || localMaskingBlocked
                   }
                   className={`flex h-9 shrink-0 items-center justify-center gap-2 rounded-xl bg-[var(--accent)] px-3 text-xs font-medium text-[var(--accent-text)] transition disabled:opacity-35 ${protectedMode ? "" : "w-9"}`}
                 >
@@ -1114,7 +1141,6 @@ export default function AssistantWorkspace({
                 : "Review important answers. External changes always need your approval."}
             </p>
           </div>
-          </>}
         </div>
       </div>
     </AppShell>

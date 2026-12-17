@@ -144,6 +144,7 @@ class Ask(BaseModel):
     save_privacy_replay: bool = False
     retrieval_mode: str = "vector"
     conversation_id: str | None = None
+    saved_chat_id: str | None = None
 
 
 def conversation_payload(row):
@@ -260,6 +261,7 @@ def conversation(
         "agent": conversation_agent(db, claims["sub"], data),
         "document_ids": data.get("scope") or [],
         "collection_ids": data.get("collection_ids", []),
+        "actions": data.get("archived_actions", []),
         "exchanges": [
             {
                 **item,
@@ -300,20 +302,52 @@ async def ask(
     )
     model_id = llm.selected_config_id(db, claims["sub"], payload.model_id)
     initial_model_id = model_id
-    previous = []
-    session = None
-    if payload.conversation_id:
-        session = own_conversation(db, claims["sub"], payload.conversation_id)
-        stored = conversation_payload(session)
+    previous, stored = [], {}
+    session, saved_chat, saved_payload = None, None, None
+    from app.services import demo_library
+
+    workspace = "resume" if agent == "resume_tailor" else "privacy" if payload.mask_pii else "assistant"
+    if payload.saved_chat_id:
+        saved_chat = demo_library.owned_demo(db, claims["sub"], payload.saved_chat_id)
+    elif payload.conversation_id:
+        saved_chat = db.query(KeptDemo).filter_by(user_id=claims["sub"], workspace=workspace, source_id=payload.conversation_id).first()
+    if saved_chat:
+        if saved_chat.workspace != workspace:
+            raise HTTPException(409, "Open this saved chat in its original workspace")
+        if payload.mask_pii and not (payload.privacy_preview_id and payload.reviewed):
+            raise HTTPException(400, "Mask and review each new message before continuing this private chat")
+        saved_payload = saved_chat.encrypted_payload
+        stored = demo_library.continuation_context(db, saved_chat)
+        session = db.query(AssistantConversation).filter_by(id=saved_chat.source_id, user_id=claims["sub"]).first()
+        if not session and db.get(AssistantConversation, saved_chat.source_id):
+            raise HTTPException(409, "This saved chat cannot be continued")
+    elif payload.conversation_id:
+        if payload.mask_pii and payload.privacy_preview_id and payload.reviewed:
+            from app.services.privacy_replays import own_replay, replay_payload
+            from app.workspace_models import PrivacyReplay
+
+            session = db.query(AssistantConversation).filter_by(id=payload.conversation_id, user_id=claims["sub"]).first()
+            replay = db.query(PrivacyReplay).filter_by(id=payload.conversation_id, user_id=claims["sub"]).first()
+            if replay:
+                stored = demo_library.private_context(replay_payload(own_replay(db, claims["sub"], replay.id)))
+            else:
+                session = own_conversation(db, claims["sub"], payload.conversation_id)
+                stored = conversation_payload(session)
+        else:
+            session = own_conversation(db, claims["sub"], payload.conversation_id)
+            stored = conversation_payload(session)
+    if stored:
         if stored.get("mask_pii", True) != payload.mask_pii:
             raise HTTPException(409, "Start a new chat when switching privacy mode")
         if conversation_agent(db, claims["sub"], stored) != agent:
             raise HTTPException(409, "Start a new chat when switching workspaces")
+        if saved_chat and stored.get("scope") == [] and scope is None:
+            scope = []  # Deleted attachments never broaden the saved scope.
         if stored.get("scope") != scope:
             raise HTTPException(
                 409, "Document selection changed. Start a new chat to use this context"
             )
-        registry.load_values(stored["values"])
+        registry.load_values(stored.get("values", {}))
         previous = stored["exchanges"]
     revision = session.revision if session else 0
     private_preview = None
@@ -571,6 +605,7 @@ async def ask(
                     "iterations": plan.model_calls,
                     "stopped_early": stopped,
                     "resume_draft_id": resume_draft.id if resume_draft else None,
+                    "private_trace": private_trace,
                 }
             ]
         )[-12:]
@@ -579,9 +614,7 @@ async def ask(
             raise HTTPException(
                 409, "This chat reached its private-context limit. Start a new chat"
             )
-        encrypted = encrypt(
-            json.dumps(
-                {
+        context = {
                     "values": registry.values,
                     "exchanges": exchanges,
                     "mask_pii": payload.mask_pii,
@@ -589,12 +622,11 @@ async def ask(
                     "scope": scope,
                     "collection_ids": payload.collection_ids,
                     "private_trace": private_trace,
-                    "restored_from_saved": stored.get("restored_from_saved", False) if session else False,
-                    "archived_actions": stored.get("archived_actions", []) if session else [],
-                    "history_title": stored.get("history_title") if session else None,
+                    "restored_from_saved": stored.get("restored_from_saved", False),
+                    "archived_actions": stored.get("archived_actions", []),
+                    "history_title": stored.get("history_title"),
                 }
-            )
-        )
+        encrypted = encrypt(json.dumps(context))
         if session:
             changed = db.execute(
                 update(AssistantConversation)
@@ -620,6 +652,7 @@ async def ask(
                 AssistantConversation.expires_at < now
             ).delete()
             session = AssistantConversation(
+                **({"id": saved_chat.source_id} if saved_chat else {"id": payload.conversation_id} if stored and payload.conversation_id else {}),
                 user_id=claims["sub"],
                 encrypted_payload=encrypted,
                 expires_at=expires if private_preview else now + timedelta(days=30),
@@ -637,12 +670,16 @@ async def ask(
                 db,
                 claims["sub"],
                 session.id,
-                private_trace,
+                {**private_trace, "conversation": context},
             )
+        if saved_chat:
+            db.flush()
+            demo_library.update_thread(db, saved_chat, saved_payload, context, session.id, now)
         db.commit()
         return {
             "agent": agent,
             "conversation_id": session.id,
+            "saved_chat": demo_library.summary(saved_chat) if saved_chat else None,
             "resume_draft_id": resume_draft.id if resume_draft else None,
             "resume_draft_notice": resume_draft_notice,
             "mode": flow_mode,
@@ -662,7 +699,7 @@ async def ask(
             "model_fallback": used_fallback,
             "privacy_replay_id": session.id if replay_saved else None,
             "privacy_replay_warning": (
-                "This run was not archived: it exceeds the 256 KB replay limit or already has a saved replay."
+                "This run exceeds the 256 KB recent-history limit. Its reply is still available in this chat."
                 if private_preview and payload.save_privacy_replay and not replay_saved
                 else None
             ),
@@ -671,6 +708,7 @@ async def ask(
             else "Standard mode: original context sent to your selected provider",
         }
     except HTTPException as error:
+        db.rollback()
         db.add(
             AgentTrace(
                 user_id=claims["sub"],

@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { request, type Delegation } from "./api";
+import { request, type AgentAnswer } from "./api";
 import { getSessionSnapshot, getServerSessionSnapshot, subscribeSession } from "./session";
 import { useWorkspaceState } from "./useWorkspaceState";
 import { useConfirmDialog } from "@/components/ConfirmDialog";
@@ -10,10 +10,13 @@ import { latestFirst } from "./historyOrder";
 
 export type SavedWorkspace = "assistant" | "privacy" | "resume";
 export interface SavedChatSummary { id: string; title: string; source_id: string; workspace: SavedWorkspace; created_at: string; updated_at?: string }
+export interface SavedExchange { question: string; result: Partial<AgentAnswer> & { answer: string }; journey?: WorkflowTrace }
 export interface SavedChat extends SavedChatSummary {
   content: {
     trace?: WorkflowTrace;
-    exchanges?: { question: string; result: { answer: string; model?: string; mode?: string; delegations?: Delegation[]; tool_calls: unknown[]; sources: unknown[] } }[];
+    exchanges?: SavedExchange[];
+    scope?: string[] | null;
+    collection_ids?: string[];
     actions: Proposal[];
   };
 }
@@ -43,9 +46,14 @@ export function useSavedChats(workspace: SavedWorkspace) {
     setOpening(true); setNotice("");
     try {
       const data = await request<SavedChat>(`/demos/${id}`);
-      if (attempt === sequence.current) setCurrent(data);
+      if (attempt === sequence.current) { setCurrent(data); return data; }
     } catch (error) { if (attempt === sequence.current) setNotice((error as Error).message); }
     finally { if (attempt === sequence.current) setOpening(false); }
+  }
+  function updated(result: SavedChatSummary | null | undefined) {
+    if (!result) return;
+    setItems((rows) => latestFirst([...rows.filter((row) => row.id !== result.id), result]));
+    setCurrent((value) => value?.id === result.id ? { ...value, ...result } : value);
   }
   async function save(sourceId: string) {
     if (savingId) return;
@@ -53,7 +61,7 @@ export function useSavedChats(workspace: SavedWorkspace) {
     try {
       const existing = items.find((item) => item.source_id === sourceId);
       const result = await request<SavedChatSummary>("/demos", { method: "POST", body: JSON.stringify({ workspace, source_id: sourceId, title: existing?.title || "" }) });
-      setItems((rows) => latestFirst([...rows.filter((row) => row.id !== result.id), result]));
+      updated(result);
       setExpanded(true);
       setNotice(workspace === "privacy" ? "Saved until you delete it, including encrypted original values and the masking flow." : "Saved until you delete it.");
     } catch (error) { setNotice((error as Error).message); }
@@ -71,6 +79,6 @@ export function useSavedChats(workspace: SavedWorkspace) {
       if (current?.id === item.id) close();
     } catch (error) { setNotice((error as Error).message); }
   }
-  return { items, current, expanded, setExpanded, notice, loading, opening, savingId, historyRevision, open, close, save, remove, confirmationDialog };
+  return { items, current, expanded, setExpanded, notice, loading, opening, savingId, historyRevision, open, close, save, remove, updated, confirmationDialog };
 }
 export type SavedChats = ReturnType<typeof useSavedChats>;

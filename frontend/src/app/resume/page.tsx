@@ -5,7 +5,6 @@ import remarkGfm from "remark-gfm";
 import AppShell from "@/components/AppShell";
 import AvailableTools from "@/components/AvailableTools";
 import ChatHistory, { SaveChatButton, type RecentChat } from "@/components/ChatHistory";
-import SavedChatView from "@/components/SavedChatView";
 import { useSavedChats } from "@/lib/useSavedChats";
 import Icon from "@/components/Icon";
 import { useConfirmDialog } from "@/components/ConfirmDialog";
@@ -37,12 +36,23 @@ function ResumeWorkspace() {
   const [pdf, setPdf] = useState(""), [pdfVersion, setPdfVersion] = useState(""), [rendering, setRendering] = useState(false), [pdfError, setPdfError] = useState("");
   const [previewRevision, setPreviewRevision] = useState(0);
   const questionRef = useRef<HTMLTextAreaElement>(null), chatEnd = useRef<HTMLDivElement>(null);
-  const selected = editor.document, busy = saving || thinking || openingRecent;
+  const selected = editor.document, busy = saving || thinking || openingRecent || savedChats.opening;
   const isActive = !!selected?.id && selected.id === active?.id;
 
   const loadRecent = useCallback(() => request<RecentChat[]>("/conversations?mask_pii=false&agent=resume_tailor").then(setRecent), [setRecent]);
   useEffect(() => { void loadRecent().catch((error) => setMessage(error.message)); }, [loadRecent, savedChats.historyRevision]);
   function newChat() { savedChats.close(); setTurns([]); setConversationId(""); setQuestion(""); }
+  async function openSaved(id: string) {
+    if (busy) return;
+    const data = await savedChats.open(id);
+    if (!data) return;
+    setConversationId(data.source_id); setQuestion(""); setMessage("");
+    setTurns((data.content.exchanges || []).map((item) => ({ question: item.question, result: {
+      ...item.result, agent: "resume_tailor", tool_calls: item.result.tool_calls || [],
+      iterations: item.result.iterations || 0, stopped_early: !!item.result.stopped_early,
+    } })));
+    questionRef.current?.focus();
+  }
   async function openRecent(id: string) {
     savedChats.close(); setOpeningRecent(true); setMessage("");
     try {
@@ -125,7 +135,9 @@ function ResumeWorkspace() {
     const index = turns.length;
     setTurns((previous) => [...previous, { question: prompt }]); setQuestion(""); setThinking(true); setMessage("");
     try {
-      const result = await api.ask(prompt, "resume_tailor", "auto", false, undefined, undefined, "vector", conversationId || undefined);
+      const result = await api.ask(prompt, "resume_tailor", "auto", false, undefined, undefined, "vector", conversationId || undefined,
+        undefined, undefined, undefined, false, savedChats.current?.id);
+      savedChats.updated(result.saved_chat);
       setTurns((previous) => previous.map((turn, position) => position === index ? { ...turn, result } : turn));
       setConversationId(result.conversation_id || "");
       void loadRecent().catch(() => {});
@@ -149,7 +161,7 @@ function ResumeWorkspace() {
     {savedChats.confirmationDialog}
     <div className="relative flex h-full min-h-0 gap-4">
       {historyOpen && <ChatHistory chats={savedChats} recent={recent} currentId={conversationId}
-        busy={busy} onNewChat={newChat} onClose={() => setHistoryOpen(false)}
+        busy={busy} onNewChat={newChat} onClose={() => setHistoryOpen(false)} onOpenSaved={(id) => void openSaved(id)}
         onOpenRecent={(id) => void openRecent(id)} onDeleteRecent={(chat) => void deleteRecent(chat)} />}
       <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
     <div className="flex shrink-0 flex-wrap items-start justify-between gap-3">
@@ -199,7 +211,7 @@ function ResumeWorkspace() {
       <div className="flex min-h-0 min-w-0 flex-col gap-3 overflow-hidden">
         <section aria-label="Resume assistant" className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)]">
           <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-4 py-3"><div><h2 className="text-sm font-semibold">Resume assistant</h2><p className="mt-1 text-[10px] text-[var(--text-muted)]">Uses your active resume</p></div><div className="flex items-center gap-2">{!savedChats.current && <SaveChatButton chats={savedChats} sourceId={conversationId || undefined} disabled={busy} />}<button className="text-[11px] text-[var(--accent)] disabled:opacity-40" disabled={thinking} onClick={newChat}>New chat</button></div></div>
-          {savedChats.current ? <div className="flex min-h-0 flex-1 flex-col px-4"><SavedChatView key={savedChats.current.id} chat={savedChats.current} onClose={savedChats.close} /></div> : <>
+          {savedChats.current && <p className="flex shrink-0 items-center gap-1.5 px-4 pt-3 text-xs text-[var(--text-secondary)]"><Icon name="bookmark" size={13} className="fill-current text-[var(--accent)]" /><span className="truncate">{savedChats.current.title}</span></p>}
           <div role="log" aria-label="Resume conversation" className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
             {!turns.length && <div><p className="mb-3 text-xs leading-6 text-[var(--text-secondary)]">Work on your active resume. AI drafts stay inactive until you review and activate them.</p><div className="space-y-2">{suggestions.map((prompt) => <button key={prompt} className="block w-full rounded-xl border border-[var(--border-subtle)] px-3 py-2.5 text-left text-xs hover:bg-[var(--surface-sunken)]" onClick={() => { setQuestion(prompt); questionRef.current?.focus(); }}>{prompt}</button>)}</div></div>}
             {turns.map((turn, index) => <div key={index}><p className="ml-5 rounded-xl bg-[var(--surface-sunken)] px-3 py-2 text-sm leading-6">{turn.question}</p>{turn.result && <div className="mt-3 min-w-0"><div className="chat-markdown text-sm"><ReactMarkdown remarkPlugins={[remarkGfm]}>{turn.result.answer}</ReactMarkdown></div>{turn.result.resume_draft_id && <button className="mt-2 rounded-lg border border-[var(--border-subtle)] px-3 py-2 text-xs font-medium text-[var(--accent)]" disabled={busy} onClick={() => void openVersion(turn.result!.resume_draft_id!)}>Review saved draft →</button>}<FeedbackButtons traceId={turn.result.trace_id} /></div>}{turn.error && <p role="alert" className="mt-2 text-xs text-amber-700 dark:text-amber-300">{turn.error}</p>}</div>)}
@@ -210,7 +222,6 @@ function ResumeWorkspace() {
             <textarea ref={questionRef} aria-label="Resume instructions" className={input + " max-h-32 resize-none !text-xs"} maxLength={4000} rows={2} value={question} onChange={(event) => setQuestion(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void send(); } }} placeholder="Ask for an edit, LaTeX conversion, or tailored draft…" />
             <div className="mt-2 flex items-center justify-between gap-2"><span className="text-[10px] text-[var(--text-muted)]">Resume text goes to your selected AI provider.</span><button className={button + " !px-3 !py-2 !text-xs"} disabled={busy || editor.dirty || !question.trim()}>Send</button></div>
           </form>
-          </>}
         </section>
         <details className="shrink-0 overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)]">
           <summary className="cursor-pointer px-4 py-3 text-sm font-semibold">Versions <span className="ml-1 text-xs font-normal text-[var(--text-muted)]">{versions.length}/30 saved</span></summary>

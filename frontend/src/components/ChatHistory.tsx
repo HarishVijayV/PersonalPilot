@@ -15,9 +15,10 @@ export function SaveChatButton({ chats, sourceId, disabled = false }: { chats: S
   </button>;
 }
 
-export default function ChatHistory({ chats, recent, currentId, busy, onOpenRecent, onDeleteRecent, onNewChat, onClose }: {
+export default function ChatHistory({ chats, recent, currentId, busy, onOpenRecent, onOpenSaved, onDeleteRecent, onNewChat, onClose }: {
   chats: SavedChats; recent: RecentChat[]; currentId?: string; busy?: boolean;
   onOpenRecent: (id: string) => void; onDeleteRecent: (chat: RecentChat) => void; onNewChat: () => void; onClose: () => void;
+  onOpenSaved: (id: string) => void;
 }) {
   const [recentsOpen, setRecentsOpen] = useState(true);
   const visibleRecent = unsavedRecents(recent, chats.items);
@@ -50,9 +51,9 @@ export default function ChatHistory({ chats, recent, currentId, busy, onOpenRece
         <p className="px-2 py-2 text-[10px] text-[var(--text-muted)]">Kept until you delete them</p>
         {chats.loading && <p role="status" className="px-2 py-2 text-xs"><Spinner />Loading saved chats…</p>}
         {!chats.loading && !chats.items.length && <p className="px-2 py-2 text-xs leading-5 text-[var(--text-muted)]">Use the bookmark on a completed chat to keep it here.</p>}
-        {chats.items.map((item) => <div key={item.id} className={`group flex items-center rounded-lg ${chats.current?.id === item.id ? "bg-[var(--surface-sunken)]" : "hover:bg-[var(--surface-sunken)]"}`}>
-          <button title={item.title} aria-current={chats.current?.id === item.id ? "page" : undefined} onClick={() => void chats.open(item.id)} className="min-w-0 flex-1 truncate px-2 py-2.5 text-left text-xs">{item.title}</button>
-          <button title="Remove from Saved and move to Recents" aria-label={`Unsave chat ${item.title}`} onClick={() => void chats.remove(item)} className="mr-1 rounded-md p-1.5 text-[var(--text-muted)] hover:text-[var(--accent)] md:opacity-0 md:group-hover:opacity-100 md:focus:opacity-100"><Icon name="bookmark" size={13} className="fill-current" /></button>
+        {chats.items.map((item) => <div key={item.id} className={`group flex items-center rounded-lg ${chats.current?.id === item.id || currentId === item.source_id ? "bg-[var(--surface-sunken)]" : "hover:bg-[var(--surface-sunken)]"}`}>
+          <button disabled={busy || chats.opening} title={item.title} aria-current={chats.current?.id === item.id || currentId === item.source_id ? "page" : undefined} onClick={() => onOpenSaved(item.id)} className="min-w-0 flex-1 truncate px-2 py-2.5 text-left text-xs disabled:opacity-40">{item.title}</button>
+          <button disabled={busy || chats.opening} title="Remove from Saved and move to Recents" aria-label={`Unsave chat ${item.title}`} onClick={() => void chats.remove(item)} className="mr-1 rounded-md p-1.5 text-[var(--text-muted)] hover:text-[var(--accent)] disabled:opacity-40 md:opacity-0 md:group-hover:opacity-100 md:focus:opacity-100"><Icon name="bookmark" size={13} className="fill-current" /></button>
         </div>)}
       </div>}
     </div>

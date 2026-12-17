@@ -56,7 +56,7 @@ def run_demo(client, monkeypatch, preview_id, *, save=True):
     return response.json(), calls
 
 
-def test_full_replay_survives_live_expiry_and_is_read_only(client, owner, monkeypatch):
+def test_full_replay_survives_live_expiry_without_restoring_authority(client, owner, monkeypatch):
     preview_id = reviewed_preview()
     result, calls = run_demo(client, monkeypatch, preview_id)
     replay_id = result["privacy_replay_id"]
@@ -72,7 +72,7 @@ def test_full_replay_survives_live_expiry_and_is_read_only(client, owner, monkey
     assert client.get("/api/conversations").json() == []
     assert {row["id"] for row in client.get("/api/privacy/replays").json()} == {replay_id}
     saved = client.get(f"/api/privacy/replays/{replay_id}").json()
-    assert saved["read_only"] and saved["trace"]["input"] == INPUT
+    assert not saved["read_only"] and saved["continuable"] and saved["trace"]["input"] == INPUT
     assert saved["trace"]["candidate"] == MASKED and saved["trace"]["masking_seconds"] == 1.2
     assert saved["trace"]["mapping"]["[EMAIL_1]"] == "maya@example.com"
     assert saved["trace"]["tool_calls"][0]["resolved_arguments"]["email"] == "maya@example.com"

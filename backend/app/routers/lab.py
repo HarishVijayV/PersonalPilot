@@ -61,12 +61,19 @@ def saved_replay(
     from app.services.privacy_replays import own_replay, replay_payload
 
     row = own_replay(db, claims["sub"], replay_id)
+    from app.services.demo_library import private_context, display_exchanges
+    trace = replay_payload(row)
+    context = private_context(trace)
     return {
         "id": row.id,
-        "read_only": True,
+        "read_only": False,
+        "continuable": True,
         "created_at": row.created_at.isoformat(),
         "expires_at": row.expires_at.isoformat(),
-        "trace": replay_payload(row),
+        "trace": trace,
+        "exchanges": display_exchanges(context),
+        "actions": context.get("archived_actions", []),
+        "scope": context.get("scope"), "collection_ids": context.get("collection_ids", []),
     }
 
 

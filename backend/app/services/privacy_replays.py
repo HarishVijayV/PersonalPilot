@@ -1,4 +1,4 @@
-"""Read-only, owner-scoped archives of completed reviewed runs."""
+"""Encrypted owner-scoped history; follow-ups require a new reviewed preview."""
 
 import json
 from datetime import datetime, timedelta, timezone
@@ -19,19 +19,21 @@ def save_replay(db, user_id, conversation_id, trace):
     db.query(PrivacyReplay).filter(PrivacyReplay.expires_at <= now).delete(
         synchronize_session=False
     )
-    # One completed Lab task creates one conversation. Never extend an archive
-    # by reading it or accept an archive as permission to execute another task.
-    if db.get(PrivacyReplay, conversation_id):
-        return False
-    db.add(
-        PrivacyReplay(
+    # Only a new reviewed task writes/extends history; merely viewing never does.
+    existing = db.get(PrivacyReplay, conversation_id)
+    if existing:
+        if existing.user_id != user_id:
+            return False
+        existing.encrypted_payload = encrypt(encoded)
+        existing.created_at, existing.expires_at = now, now + timedelta(days=30)
+    else:
+        db.add(PrivacyReplay(
             id=conversation_id,
             user_id=user_id,
             encrypted_payload=encrypt(encoded),
             created_at=now,
             expires_at=now + timedelta(days=30),
-        )
-    )
+        ))
     return True
 
 

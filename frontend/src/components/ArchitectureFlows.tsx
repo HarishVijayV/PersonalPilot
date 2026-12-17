@@ -93,10 +93,10 @@ const flows = [
       ["Keep selected run", "Copy tools, sources and action receipts"],
       ["Encrypt snapshot", "Lab includes original values and private map"],
       ["KeptDemo · SQL", "No expiry; delete explicitly"],
-      ["Read-only viewer", "No inference or repeated actions"],
+      ["Normal chat + composer", "Open without calls; send a follow-up to continue"],
     ],
-    notes: ["Ordinary chats still expire after 30 days and live private execution still lasts 20 minutes. Saved snapshots are separate, so deleting or expiring the original chat does not destroy the kept recording. They never become model context or MCP tools.", "Up to 30 retained demos per account, each at most 512 KB JSON before Fernet encryption. Keep only completed runs; save again after approvals to capture current receipts. Long-term access depends on retaining the database and encryption key. Saved conversations open in the normal chat area and consume no model quota. Recents is above Saved; both lists scroll independently. Bookmark completed current/recent chats to keep more."],
-    code: "ChatHistory.tsx / SavedChatView.tsx → /api/demos → routers/demos.py → services/demo_library.py → KeptDemo · frozen ActionReview receipts",
+    notes: ["Saved opens as a continuable chat in its original workspace. Opening or playing recorded flows makes no model/tool calls. A new reply uses the last 6 question–answer pairs plus the new message and automatically updates the same bookmark; the latest 12 pairs are retained. Source cleanup does not remove this context. No Saved chat is exposed through MCP or added to unrelated chats.", "Up to 30 Saved chats per account, each at most 512 KB JSON before Fernet encryption, with no time deadline. Lab follow-ups require fresh masking/review; current grants and write approvals still apply. Old receipts never repeat actions. Approval/dismissal refreshes captured receipts. Recents sits above Saved, both scroll independently, and Saved entries stay out of Recents. Long-term access requires the database and encryption key."],
+    code: "ChatHistory.tsx → normal Assistant/Resume composer → /api/demos + /api/agents/ask (saved_chat_id) → demo_library.py → encrypted KeptDemo",
   },
   {
     title: "Browser caching and manual refresh", label: "Responsiveness",

@@ -199,6 +199,7 @@ export interface Delegation {
 }
 
 export interface AgentAnswer {
+  saved_chat?: import("./useSavedChats").SavedChatSummary | null;
   resume_draft_id?: string | null;
   resume_draft_notice?: string | null;
   privacy_replay_id?: string | null;
@@ -490,6 +491,7 @@ export const api = {
     privacy_preview_id?: string,
     reviewed?: boolean,
     save_privacy_replay = false,
+    saved_chat_id?: string,
   ) =>
     request<AgentAnswer>("/agents/ask", {
       method: "POST",
@@ -506,6 +508,7 @@ export const api = {
         privacy_preview_id,
         reviewed,
         save_privacy_replay,
+        saved_chat_id,
       }),
     }),
 };
