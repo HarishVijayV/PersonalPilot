@@ -39,9 +39,9 @@ export default function WordPreview({ versionId, unsaved }: { versionId: string;
 
   const pageWidth = preview?.width || 816;
   const scale = zoom === "fit" ? Math.min(1, (width - 24) / (pageWidth + 32)) : zoom === "spread" ? Math.min(1, (width - 24) / (pageWidth * 2 + 48)) : Number(zoom) / 100;
-  const source = preview ? wordPreviewDocument(preview.styles, preview.body, scale, zoom === "spread") : undefined;
+  const source = preview ? wordPreviewDocument(preview.styles, preview.body, scale, zoom === "spread", width) : undefined;
   function toggleExpanded() {
-    if (!expanded && (preview?.pages || 0) > 1) setZoom("spread");
+    if (!expanded && (preview?.pages || 0) > 1 && window.innerWidth >= 1024) setZoom("spread");
     else if (expanded && zoom === "spread") setZoom("fit");
     setExpanded(!expanded);
   }
@@ -59,5 +59,5 @@ export default function WordPreview({ versionId, unsaved }: { versionId: string;
     {error ? <div role="alert" className="p-5 text-xs leading-6"><p>{error}</p><p className="mt-2">Download Word to view this file, or use Edit Word for its text.</p></div> : !preview ? <p role="status" className="flex items-center gap-2 p-5 text-xs"><span className="h-3 w-3 animate-spin rounded-full border-2 border-[var(--border-subtle)] border-t-[var(--accent)]" />Opening formatted Word preview…</p> : <iframe key={`${versionId}:${zoom}:${Math.round(width)}`} title="Word resume formatted preview" sandbox="allow-popups allow-popups-to-escape-sandbox" referrerPolicy="no-referrer" srcDoc={source} className="min-h-0 w-full flex-1 border-0 bg-gray-200" />}
   </div>;
 
-  return expanded ? <dialog ref={dialog} aria-label="Expanded Word preview" onCancel={event => { event.preventDefault(); setExpanded(false); }} className="fixed inset-0 m-auto flex h-[94dvh] max-h-none w-[96vw] max-w-[1400px] flex-col overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-0 text-[var(--text-primary)] shadow-xl backdrop:bg-black/60">{content}</dialog> : content;
+  return expanded ? <dialog ref={dialog} aria-label="Expanded Word preview" onCancel={event => { event.preventDefault(); toggleExpanded(); }} className="fixed inset-0 m-auto flex h-[94dvh] max-h-none w-[96vw] max-w-[1400px] flex-col overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-0 text-[var(--text-primary)] shadow-xl backdrop:bg-black/60">{content}</dialog> : content;
 }
