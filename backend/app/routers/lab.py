@@ -16,7 +16,7 @@ from app.services.privacy import (
     check_introduced_name,
 )
 from app.services.tools import known_names
-from app.workspace_models import AgentTrace, AppSetting, MaskingPreview, PrivacyReplay
+from app.workspace_models import AgentTrace, AppSetting, KeptDemo, MaskingPreview, PrivacyReplay
 from app.core.usage import feature_limit, reserve
 from app.core.crypto import encrypt, decrypt
 from app.models import Application, ApplicationEvent, Notification
@@ -38,14 +38,15 @@ def saved_replays(claims=Depends(get_current_claims), db: Session = Depends(get_
     rows = (
         db.query(PrivacyReplay)
         .filter_by(user_id=claims["sub"])
+        .filter(~PrivacyReplay.id.in_(db.query(KeptDemo.source_id).filter_by(user_id=claims["sub"], workspace="privacy")))
         .order_by(PrivacyReplay.created_at.desc())
-        .limit(300)
+        .limit(1000)
         .all()
     )
     return [
         {
             "id": row.id,
-            "title": replay_payload(row)["input"][:90],
+            "title": replay_payload(row).get("history_title") or replay_payload(row)["input"][:90],
             "updated_at": row.created_at.isoformat(),
             "expires_at": row.expires_at.isoformat(),
         }

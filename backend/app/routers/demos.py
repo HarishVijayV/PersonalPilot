@@ -20,9 +20,10 @@ class KeepDemo(BaseModel):
 
 @router.get("")
 def list_demos(workspace: Workspace, claims=Depends(get_current_claims), db=Depends(get_db)):
-    return [demo_library.summary(row) for row in db.query(KeptDemo).filter_by(
+    items = [demo_library.summary(row) for row in db.query(KeptDemo).filter_by(
         user_id=claims["sub"], workspace=workspace,
     ).order_by(KeptDemo.created_at.desc()).limit(30)]
+    return sorted(items, key=lambda item: item["updated_at"], reverse=True)
 
 
 @router.post("", status_code=201)
@@ -41,3 +42,8 @@ def delete_demo(demo_id: str, claims=Depends(get_current_claims), db=Depends(get
     db.delete(demo_library.owned_demo(db, claims["sub"], demo_id))
     db.commit()
     return {"deleted": True}
+
+
+@router.post("/{demo_id}/unsave")
+def unsave_demo(demo_id: str, claims=Depends(get_current_claims), db=Depends(get_db)):
+    return demo_library.unsave(db, claims["sub"], demo_id)

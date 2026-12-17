@@ -283,7 +283,7 @@ export default function AssistantWorkspace({
     void Promise.resolve().then(() =>
       setHistoryOpen(window.innerWidth >= 1024),
     );
-  }, [historyPath, userId, setRecent, setHistoryOpen]);
+  }, [historyPath, userId, setRecent, setHistoryOpen, savedChats.historyRevision]);
   function newChat() {
     savedChats.close();
     setTurns([]);

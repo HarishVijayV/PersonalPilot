@@ -1,6 +1,7 @@
 import json
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
+import pytest
 
 from app.core.crypto import encrypt
 from app.db import SessionLocal
@@ -142,3 +143,83 @@ def test_new_completed_chat_keeps_full_tool_result(client, owner, monkeypatch):
     content = client.get(f"/api/demos/{kept.json()['id']}").json()["content"]
     assert content["exchanges"][0]["result"]["tool_calls"][0]["result"]["format_valid"] is True
     assert calls == 2, "saving and viewing must not call the model"
+
+
+@pytest.mark.parametrize("workspace", ["assistant", "resume", "privacy"])
+def test_saved_chat_only_appears_in_saved_then_returns_to_recents(client, owner, workspace):
+    source_id, _, _ = source(owner["id"], workspace=workspace)
+    path = "/api/privacy/replays" if workspace == "privacy" else "/api/conversations?mask_pii=false&agent=" + ("resume_tailor" if workspace == "resume" else "assistant")
+    assert source_id in {row["id"] for row in client.get(path).json()}
+    kept = keep(client, source_id, workspace).json()
+    assert source_id not in {row["id"] for row in client.get(path).json()}
+    result = client.post(f"/api/demos/{kept['id']}/unsave")
+    assert result.status_code == 200, result.text
+    assert source_id in {row["id"] for row in client.get(path).json()}
+    assert client.get(f"/api/demos?workspace={workspace}").json() == []
+    expiry = datetime.fromisoformat(result.json()["expires_at"])
+    assert datetime.now(timezone.utc) + timedelta(days=29) < expiry < datetime.now(timezone.utc) + timedelta(days=31)
+
+
+def test_unsave_preserves_last_activity_instead_of_using_unsave_time(client, owner):
+    older, _, _ = source(owner["id"])
+    newer, _, _ = source(owner["id"])
+    old_date = datetime.now(timezone.utc) - timedelta(days=10)
+    new_date = old_date + timedelta(days=5)
+    with SessionLocal() as db:
+        db.get(AssistantConversation, older).updated_at = old_date
+        db.get(AssistantConversation, newer).updated_at = new_date
+        db.commit()
+    old_kept = keep(client, older).json()
+    new_kept = keep(client, newer).json()
+    assert [row["id"] for row in client.get("/api/demos?workspace=assistant").json()] == [new_kept["id"], old_kept["id"]]
+    assert client.post(f"/api/demos/{new_kept['id']}/unsave").status_code == 200
+    assert client.post(f"/api/demos/{old_kept['id']}/unsave").status_code == 200
+    assert [row["id"] for row in client.get("/api/conversations?mask_pii=false").json()] == [newer, older]
+    with SessionLocal() as db:
+        restored = db.get(AssistantConversation, older).updated_at.replace(tzinfo=timezone.utc)
+        assert restored == old_date
+
+
+@pytest.mark.parametrize("workspace", ["assistant", "resume", "privacy"])
+def test_unsave_after_years_restores_messages_receipts_and_can_be_saved_again(client, owner, workspace):
+    source_id, trace_id, action_id = source(owner["id"], workspace=workspace)
+    first = keep(client, source_id, workspace).json()
+    with SessionLocal() as db:
+        replay = db.get(PrivacyReplay, source_id)
+        if replay:
+            db.delete(replay)
+        db.delete(db.get(AssistantConversation, source_id))
+        db.delete(db.get(AgentTrace, trace_id))
+        db.delete(db.get(ActionProposal, action_id))
+        db.get(KeptDemo, first["id"]).created_at = datetime.now(timezone.utc) - timedelta(days=800)
+        db.commit()
+    result = client.post(f"/api/demos/{first['id']}/unsave")
+    assert result.status_code == 200, result.text
+    if workspace == "privacy":
+        assert client.get(f"/api/privacy/replays/{source_id}").status_code == 200
+        with SessionLocal() as db:
+            assert db.get(AssistantConversation, source_id) is None, "never restore private execution authority"
+    else:
+        assert client.get(f"/api/conversations/{source_id}").status_code == 200
+    again = keep(client, source_id, workspace)
+    assert again.status_code == 201, again.text
+    restored = client.get(f"/api/demos/{again.json()['id']}").json()
+    assert restored["content"]["actions"][0]["result"]["message_id"] == "provider-receipt"
+    assert client.post(f"/api/actions/{action_id}/approve").status_code == 404
+
+
+def test_unsave_is_owned_and_does_not_renew_private_authority(client, owner):
+    source_id, _, _ = source(owner["id"], workspace="privacy")
+    kept = keep(client, source_id, "privacy").json()
+    with SessionLocal() as db:
+        db.get(AssistantConversation, source_id).expires_at = datetime.now(timezone.utc) - timedelta(days=1)
+        db.commit()
+    cookies = dict(client.cookies)
+    client.cookies.clear()
+    assert client.post(f"/api/demos/{kept['id']}/unsave").status_code == 401
+    client.post("/api/auth/signup", json={"email": "other-unsave@example.com", "password": "testing-password"})
+    assert client.post(f"/api/demos/{kept['id']}/unsave").status_code == 404
+    client.cookies.clear()
+    client.cookies.update(cookies)
+    assert client.post(f"/api/demos/{kept['id']}/unsave").status_code == 200
+    assert client.post("/api/agents/ask", json={"message": "Send again", "mask_pii": True, "conversation_id": source_id}).status_code == 410

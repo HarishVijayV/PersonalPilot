@@ -41,7 +41,7 @@ function ResumeWorkspace() {
   const isActive = !!selected?.id && selected.id === active?.id;
 
   const loadRecent = useCallback(() => request<RecentChat[]>("/conversations?mask_pii=false&agent=resume_tailor").then(setRecent), [setRecent]);
-  useEffect(() => { void loadRecent().catch((error) => setMessage(error.message)); }, [loadRecent]);
+  useEffect(() => { void loadRecent().catch((error) => setMessage(error.message)); }, [loadRecent, savedChats.historyRevision]);
   function newChat() { savedChats.close(); setTurns([]); setConversationId(""); setQuestion(""); }
   async function openRecent(id: string) {
     savedChats.close(); setOpeningRecent(true); setMessage("");

@@ -12,7 +12,7 @@ from urllib.parse import quote
 
 import httpx
 from fastapi import HTTPException
-from pydantic import BaseModel, ConfigDict, Field, EmailStr
+from pydantic import BaseModel, ConfigDict, Field, EmailStr, model_validator
 from sqlalchemy import update
 
 from app.core.crypto import encrypt, decrypt
@@ -257,12 +257,16 @@ async def github_request(db, user_id, method, path, **kwargs):
 
 
 def repository_access(db, user_id, repository):
-    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository):
-        raise HTTPException(422, "Use an owner/repository name")
+    if not re.fullmatch(r"(?:[A-Za-z0-9_.-]+/)?[A-Za-z0-9_.-]+", repository):
+        raise HTTPException(422, "Use a repository name, optionally with its owner")
     row = github_credential(db, user_id)
-    if repository not in service_settings(row).get("repositories", []):
+    enabled = service_settings(row).get("repositories", [])
+    matches = [name for name in enabled if name.casefold() == repository.casefold() or name.split("/", 1)[-1].casefold() == repository.casefold()]
+    if len(matches) > 1:
+        raise HTTPException(409, "More than one enabled repository has that name. Choose its owner too.")
+    if not matches:
         raise HTTPException(403, "Enable this repository in Integrations first")
-    return repository.split("/", 1)
+    return matches[0].split("/", 1)
 
 
 async def github_mcp(db, user_id, name, arguments):
@@ -334,14 +338,23 @@ class EmailDraft(Strict):
     body: str = Field(min_length=1, max_length=12000)
 
 
-class DocumentEdit(Strict):
-    file_id: str = Field(pattern=r"^[A-Za-z0-9_-]{8,200}$")
+class FileTarget(Strict):
+    file_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{8,200}$", description="Known file ID, or use file_name instead")
+    file_name: str | None = Field(default=None, min_length=1, max_length=180, description="Human-readable file title; Python resolves it within this account's accessible files")
+
+    @model_validator(mode="after")
+    def one_target(self):
+        if bool(self.file_id) == bool(self.file_name and self.file_name.strip()):
+            raise ValueError("Choose one file by name or ID")
+        return self
+
+
+class DocumentEdit(FileTarget):
     text: str = Field(min_length=1, max_length=30000)
     replace: bool = False
 
 
-class SheetEdit(Strict):
-    file_id: str = Field(pattern=r"^[A-Za-z0-9_-]{8,200}$")
+class SheetEdit(FileTarget):
     range: str = Field(min_length=1, max_length=100)
     values: list[list[str | int | float | bool]] = Field(min_length=1, max_length=100)
 
@@ -355,7 +368,46 @@ class CalendarEvent(Strict):
 
 
 class CalendarUpdate(CalendarEvent):
-    event_id: str = Field(pattern=r"^[A-Za-z0-9_-]{5,200}$")
+    event_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{5,200}$")
+    event_name: str | None = Field(default=None, min_length=1, max_length=200, description="Existing event title; trusted Python resolves a unique upcoming match")
+
+    @model_validator(mode="after")
+    def one_event(self):
+        if bool(self.event_id) == bool(self.event_name and self.event_name.strip()):
+            raise ValueError("Choose one event by name or ID")
+        return self
+
+
+def resource_name(value):
+    return " ".join(re.findall(r"[^\W_]+", value.casefold()))
+
+
+async def resolve_file_target(db, user_id, arguments, mime_type):
+    data = dict(arguments)
+    target = FileTarget(file_id=data.get("file_id"), file_name=data.get("file_name"))
+    name = target.file_name
+    data.pop("file_name", None)
+    if not name:
+        data["file_id"] = target.file_id
+        return data
+    words = re.findall(r"[^\W_]+", name)[:40]
+    if not words:
+        raise HTTPException(422, "Use a readable file title")
+    # Search only metadata accessible through this user's drive.file grant.
+    # Name terms contain no quotes/backslashes, so cannot alter Drive's query.
+    terms = list(dict.fromkeys((words[0], words[-1])))
+    query = "trashed = false and mimeType = '" + mime_type + "'" + "".join(" and name contains '" + word + "'" for word in terms)
+    result = await google_request(db, user_id, "drive", "GET", "drive/v3/files", params={"q": query, "pageSize": 100, "fields": "files(id,name,mimeType),nextPageToken"})
+    matches = [item for item in result.get("files", []) if resource_name(item.get("name", "")) == resource_name(name)]
+    if not matches:
+        requested_words = set(resource_name(name).split())
+        matches = [item for item in result.get("files", []) if requested_words <= set(resource_name(item.get("name", "")).split())]
+    if result.get("nextPageToken") or len(matches) > 1:
+        raise HTTPException(409, "More than one file may match. Choose the intended file with Google Picker or use a more specific title.")
+    if not matches:
+        raise HTTPException(409, "No accessible file matches that title. Choose it in Integrations first or check its name.")
+    data["file_id"] = matches[0]["id"]
+    return data
 
 
 class GithubEdit(Strict):
@@ -399,9 +451,14 @@ async def propose(db, user_id, operation, arguments):
     if operation not in OPERATIONS:
         raise HTTPException(422, "Unsupported action")
     service, model = OPERATIONS[operation]
-    data = model.model_validate(arguments).model_dump(mode="json")
+    data = model.model_validate(arguments).model_dump(mode="json", exclude_none=True)
     if not credential(db, user_id, service):
         raise HTTPException(409, "Connect the service in Integrations first")
+    if operation in {"docs_edit", "sheets_edit"}:
+        data = await resolve_file_target(db, user_id, data, "application/vnd.google-apps.document" if operation == "docs_edit" else "application/vnd.google-apps.spreadsheet")
+    if operation in {"github_edit", "github_rename"}:
+        owner, repo = repository_access(db, user_id, data["repository"])
+        data["repository"] = owner + "/" + repo
     if (
         db.query(ActionProposal)
         .filter_by(user_id=user_id, status="pending")
@@ -472,6 +529,14 @@ async def propose(db, user_id, operation, arguments):
                 raise HTTPException(
                     409, "Create a PersonalPilot event before updating it"
                 )
+            if data.get("event_name"):
+                target_name = data.pop("event_name")
+                now = datetime.now(timezone.utc)
+                candidates = await google_request(db, user_id, "calendar", "GET", f"calendar/v3/calendars/{quote(calendar_id, safe='')}/events", params={"q": target_name, "singleEvents": "true", "timeMin": now.isoformat(), "timeMax": (now + timedelta(days=14)).isoformat(), "maxResults": 50})
+                matches = [item for item in candidates.get("items", []) if resource_name(item.get("summary", "")) == resource_name(target_name) and item.get("status") != "cancelled"]
+                if candidates.get("nextPageToken") or len(matches) != 1:
+                    raise HTTPException(409, "Choose one uniquely named upcoming PersonalPilot event. No matching event or multiple matches were found.")
+                data["event_id"] = matches[0]["id"]
             existing = await google_request(
                 db,
                 user_id,

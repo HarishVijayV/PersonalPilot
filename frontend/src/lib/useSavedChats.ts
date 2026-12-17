@@ -6,9 +6,10 @@ import { useWorkspaceState } from "./useWorkspaceState";
 import { useConfirmDialog } from "@/components/ConfirmDialog";
 import type { WorkflowTrace } from "@/components/PrivacyJourney";
 import type { Proposal } from "@/components/ActionReview";
+import { latestFirst } from "./historyOrder";
 
 export type SavedWorkspace = "assistant" | "privacy" | "resume";
-export interface SavedChatSummary { id: string; title: string; source_id: string; workspace: SavedWorkspace; created_at: string }
+export interface SavedChatSummary { id: string; title: string; source_id: string; workspace: SavedWorkspace; created_at: string; updated_at?: string }
 export interface SavedChat extends SavedChatSummary {
   content: {
     trace?: WorkflowTrace;
@@ -24,6 +25,7 @@ export function useSavedChats(workspace: SavedWorkspace) {
   const [current, setCurrent] = useWorkspaceState<SavedChat | null>(mode, "keptChatView", null);
   const [expanded, setExpanded] = useWorkspaceState(mode, "keptChatsExpanded", false);
   const [notice, setNotice] = useWorkspaceState(mode, "keptChatNotice", "");
+  const [historyRevision, setHistoryRevision] = useWorkspaceState(mode, "historyRevision", 0);
   const [loading, setLoading] = useState(true), [opening, setOpening] = useState(false), [savingId, setSavingId] = useState("");
   const sequence = useRef(0);
   const { confirm, confirmationDialog } = useConfirmDialog();
@@ -31,7 +33,7 @@ export function useSavedChats(workspace: SavedWorkspace) {
     if (!userId) return;
     let active = true;
     void request<SavedChatSummary[]>(`/demos?workspace=${workspace}`).then((data) => {
-      if (active) setItems(data.sort((a, b) => a.title.localeCompare(b.title)));
+      if (active) setItems(latestFirst(data));
     }).catch((error) => { if (active) setNotice(error.message); }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [userId, workspace, setItems, setNotice]);
@@ -51,22 +53,24 @@ export function useSavedChats(workspace: SavedWorkspace) {
     try {
       const existing = items.find((item) => item.source_id === sourceId);
       const result = await request<SavedChatSummary>("/demos", { method: "POST", body: JSON.stringify({ workspace, source_id: sourceId, title: existing?.title || "" }) });
-      setItems((rows) => [...rows.filter((row) => row.id !== result.id), result].sort((a, b) => a.title.localeCompare(b.title)));
+      setItems((rows) => latestFirst([...rows.filter((row) => row.id !== result.id), result]));
       setExpanded(true);
       setNotice(workspace === "privacy" ? "Saved until you delete it, including encrypted original values and the masking flow." : "Saved until you delete it.");
     } catch (error) { setNotice((error as Error).message); }
     finally { setSavingId(""); }
   }
   async function remove(item: SavedChatSummary) {
-    if (!await confirm({ title: "Delete saved chat?", item: item.title, description: "This removes the encrypted Saved copy. Any recent chat remains separate, and completed actions are not undone.", confirmLabel: "Delete saved chat" })) return;
+    if (!await confirm({ title: "Move chat to Recents?", item: item.title, description: "It will stay in Recents for 30 days, ordered by its last chat activity. Completed actions are not repeated.", confirmLabel: "Move to Recents" })) return;
     sequence.current++;
     setOpening(false);
     try {
-      await request(`/demos/${item.id}`, { method: "DELETE" });
+      await request(`/demos/${item.id}/unsave`, { method: "POST" });
       setItems((rows) => rows.filter((row) => row.id !== item.id));
+      setHistoryRevision((value) => value + 1);
+      setNotice("Moved to Recents for 30 days. Its original chat date determines the order.");
       if (current?.id === item.id) close();
     } catch (error) { setNotice((error as Error).message); }
   }
-  return { items, current, expanded, setExpanded, notice, loading, opening, savingId, open, close, save, remove, confirmationDialog };
+  return { items, current, expanded, setExpanded, notice, loading, opening, savingId, historyRevision, open, close, save, remove, confirmationDialog };
 }
 export type SavedChats = ReturnType<typeof useSavedChats>;

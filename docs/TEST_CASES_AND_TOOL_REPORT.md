@@ -6,7 +6,7 @@ Start with the retained recordings below. The remaining manual checklists are op
 
 ## Retained interview recordings
 
-In the stated page, open its chat sidebar, then expand **Saved** below **Recents**; the numbered titles match this order. Each section scrolls independently. Saved conversations open inline, without a separate dialog. These are real completed recordings captured on **17 December 2026**, not live re-executions. Assistant 04 and Privacy Lab 05 demonstrate Agentic flow; other cases use Single flow.
+In the stated page, open its chat sidebar, then expand **Saved** below **Recents**; the numbered titles identify the cases below; the sidebar itself is ordered by last chat activity. Each section scrolls independently. Saved conversations open inline, without a separate dialog. These are real completed recordings captured on **17 December 2026**, not live re-executions. Assistant 04 and Privacy Lab 05 demonstrate Agentic flow; other cases use Single flow.
 
 **9 Assistant demos — normal, unmasked chat**
 
@@ -17,7 +17,7 @@ In the stated page, open its chat sidebar, then expand **Saved** below **Recents
 | A3 · Saved preferences + application funnel | `read_memory`, `application_summary` |
 | A4 · GitHub specialist: inspect repository | `github_repositories`, `github_read_file`, `github_search_code`, `github_build_status` |
 | A5 · Read Google Doc and Sheet | `drive_files`, `google_read_document`, `google_sheet_info`, `google_read_sheet` |
-| A6 · Read, then edit synthetic Doc/Sheet | `google_read_document`, `google_sheet_info`, `propose_docs_edit`, `propose_sheets_edit` |
+| A6 · Read, then edit synthetic Doc/Sheet | `drive_files`, `google_sheet_info`, `google_read_sheet`, `propose_docs_edit`, `propose_sheets_edit` |
 | A7 · Contacts + Calendar creation | `contacts_search`, `calendar_events`, `propose_calendar_create` |
 | A8 · GitHub README edit → draft PR | `github_read_file`, `propose_github_edit` |
 | A9 · GitHub rename proposal only | `github_repositories`, `propose_github_rename` — **dismissed; no rename** |
@@ -36,13 +36,21 @@ In the stated page, open its chat sidebar, then expand **Saved** below **Recents
 
 `propose_*` creates an **approval card**. Execution happens after approval. The email demo contains one completed send; replaying it sends nothing. The temporary GitHub PR is closed and its branch removed. Google Doc/Sheet edits and Calendar updates passed provider readback.
 
-**15 retained runs: 9 Assistant, 5 Privacy Lab, 1 Resume.** All 24 terminal tool names were invoked across these cases; rename execution is deliberately excluded. Their encrypted payloads total **148,632 bytes (about 145 KiB)**. A separate encrypted local backup was saved outside Git. There is no automatic deletion date; preserve the database and encryption key for long-term access. Ordinary history still expires after 30 days.
+**15 retained runs: 9 Assistant, 5 Privacy Lab, 1 Resume.** All 24 terminal tool names were invoked across these cases; rename execution is deliberately excluded. Their initial encrypted payloads totalled **148,632 bytes (about 145 KiB)**; later scope/activity metadata adds a small amount. A separate encrypted local backup was saved outside Git. There is no automatic deletion date; preserve the database and encryption key for long-term access. Ordinary history still expires after 30 days.
 
-**Privacy evidence:** all five completed with originals excluded from every captured reasoning-model input and masked tool result. The review corrected **3 of 5** Qwen proposals (P2/P4/P5); the original candidate and correction flag remain visible. Local GPU masking averaged **10.70 seconds** across these five samples (9.55–12.74 s), excluding reasoning. This is a small measured sample, not a detection-accuracy or latency guarantee.
+**Privacy evidence:** all five completed with original names/emails excluded from every captured reasoning-model input and masked tool result. Review corrected **3 of 5** proposals (P2/P3/P5); the Calendar sample deliberately keeps its public demo schedule visible. The candidate and review flag remain recorded. Current local GPU masking averaged **11.77 seconds** (9.95–15.11 s), excluding reasoning. This small sample is not an accuracy or latency guarantee.
 
 **Email demonstration:** P1 sent exactly one harmless message to **juliprema00@gmail.com**, subject **PersonalPilot privacy demo**. Gmail acceptance, message ID and sender Sent-folder headers were verified. The recipient Inbox was not accessed; check that account manually. Opening the recording never sends it again. The Lab starter now prepares this email and waits for approval.
 
 **How these were tested:** the live workflow harness used the production database, real provider accounts and the ordinary Python ask/proposal/approval paths, preserving real quotas and user role. These are service-flow tests; deployed API/library checks are reported below separately. Approval rules were never disabled. Resume advice reads the active source at capture time; it does not replace old project descriptions or activate a new version.
+
+### A simple live Drive demonstration
+
+> Read my Google Doc named **Demo policy** and my spreadsheet named **Demo tracker**. Show the spreadsheet tabs, read its first two rows, and compare the retention values. Do not edit anything.
+
+These distinctive words resolve the existing PersonalPilot interview demo policy/tracker fixtures. Titles ignore case and punctuation; partial words must identify one accessible file. For your own files, choose them in Integrations once if this app has no access yet, then refer to them by name. Duplicate titles require a choice. Internal tool traces may still show IDs for debugging; user prompts do not need them. Saved recordings contain the exact successful requests/results that ran; the six ID-heavy cases now use the simpler prompts. Original encrypted versions were backed up separately.
+
+**Current saved payloads:** 157,596 encrypted bytes (about 154 KiB), including activity/scope metadata.
 
 ## 1. A short interview demo, in order
 
@@ -51,7 +59,7 @@ In the stated page, open its chat sidebar, then expand **Saved** below **Recents
 | 1 | Sign in → Integrations. Test **Inkling 2 Mini**. Open Tools in a chat. | Real connection status, available operations and Approval labels. |
 | 2 | Documents → create **Demo Notes** → upload/paste the sample below → review and index. | Collection-first ingestion, OCR if needed, local BGE embeddings and owned SQL storage. |
 | 3 | Assistant: attach `/Demo Notes`; ask **“Tell me about retention.”** | `search_documents`, the **45-day** answer and its source. |
-| 4 | Technology Map → **Agentic flow**. Assistant: **“Read README.md in {REPO} and explain the project in three lines.”** | Coordinator → GitHub specialist → file tool → report → reply. Expand the actual handoff details. |
+| 4 | Technology Map → **Agentic flow**. Assistant: **“Explain my portfolio repository in three lines using its README.”** | Coordinator → GitHub specialist → file tool → report → reply. Expand the actual handoff details. |
 | 5 | Privacy Lab: use P1 below, review the masks, then submit. | Labels go to every reasoning role; Python restores approved values. Inspect the proposal; send only to yourself if you choose to approve. |
 | 6 | Resume: **“Convert my active resume to complete LaTeX without inventing facts.”** | `get_resume`, inactive draft, review/activate and `.tex` export. |
 | 7 | Technology Map → Explore architecture; Dashboard → More insights. | Frontend → FastAPI → SQL/provider; real activity and bounded analytics. No extra LLM ask needed. |
@@ -60,7 +68,7 @@ This uses about **five asks**. Normal users share **25/day across Assistant, Res
 
 **For an interview without live inference:** expand **Saved** below **Recents** in the Assistant, Privacy Lab or Resume chat sidebar. Selected successful recordings are retained **until you delete them**, separately from 30-day history. They include tool/source evidence and captured approval receipts; Lab includes the masking/restoration flow. They are visibly recorded/read-only. Replaying spends no model credits and never repeats an external action. **Save chat** or the bookmark beside a recent chat keeps the current completed run; save again after approvals to refresh receipts.
 
-The retained fixture collection is **Interview Demo · Cedarpoint**. Its fictional retention period is **63 days**, contact **Nila Rao / nila.rao@example.com**. It is separate from your existing collections. Retained runs below use DeepSeek V4.1 Flash; the ordinary editable sample later in this guide still uses 45 days.
+The retained fixture collection is **Interview Demo · Cedarpoint**. Its fictional retention period is **63 days**, contact **Nila Rao / nila.rao@example.com**. It is separate from your existing collections. Retained runs use DeepSeek V4.1 Flash; the ordinary editable sample later in this guide still uses 45 days.
 
 ## 2. Prepare once
 
@@ -68,9 +76,9 @@ The retained fixture collection is **Interview Demo · Cedarpoint**. Its fiction
 |---|---|
 | Model | Start with **Inkling 2 Mini**. **DeepSeek V4.1 Flash** also passed long Resume conversion. Refresh/test the catalogue before the interview. |
 | Google/GitHub | Connect your own accounts; enable a small GitHub test repository. Drive/Docs/Sheets share one grant; Gmail/Contacts and Calendar are separate. |
-| Placeholders | Replace `{REPO}`, `{SELF_EMAIL}`, `{DOC_URL}`, `{SHEET_URL}`, `{JOB_ID}`, `{EVENT_ID}` and `{DATE}` only in cases that use them. Use a future `YYYY-MM-DD` date. Never leave placeholders in the actual prompt. |
+| Names, not IDs | Use the demo titles below, or replace them with your own visible file/repository names. The assistant/Python resolve internal IDs. If names collide, choose the intended file or clarify its title; never guess. |
 | Google file access | A URL alone grants no access. Use an app-created file or select up to 30 files together through Google Picker first. Selection is reused; it is not needed for each question. The Picker key is now configured; its interactive browser check is tracked below. |
-| Jobs/events | Get exact job/event IDs from the corresponding read case. Do not invent resource IDs, recipients or repository names. |
+| Jobs/events | Ask for the first matching job or name the event. The app resolves the target internally. Create the future event with G10 before trying G11. |
 | Safe writes | Use a disposable document, sheet range and no-guest event. For email, use your own connected mailbox. Review every approval card. |
 | Flow choice | Technology Map → Assistant execution. **Single** is the default. **Agentic** adds scoped service specialists. It affects the next A/P message; Resume stays single. |
 
@@ -86,15 +94,15 @@ Review detected private fields before indexing. For P, the collection must be ap
 
 ## 3. One case for each tool
 
-The prompts target the listed tool. A model may add another permitted read to obtain an exact ID. Confirm the actual **tool calls**, **sources** and **handoff details** under the answer; a confident sentence alone is not proof.
+The prompts target the listed tool. A model may add a permitted read to resolve a name internally; you do not need to copy the returned reference. Confirm the actual **tool calls**, **sources** and **handoff details** under the answer; a confident sentence alone is not proof.
 
 ### Internal tools
 
 | Case / tool | Chat | Paste or do | Expected evidence |
 |---|---|---|---|
 | I1 · `validate_contact` | A, P | “Check the email syntax for Maya Patel at maya@example.com. Do not send anything.” | Python reports valid syntax. This does **not** verify mailbox existence. P uses reviewed aliases. |
-| I2 · `search_jobs` | A, R, P | “Find three remote Python jobs from the available job cache. Show their IDs.” | Actual cached jobs or an honest empty result. |
-| I3 · `get_job` | A, R, P | “Read job {JOB_ID} and summarize its requirements.” | Exact returned job, not an invented posting. |
+| I2 · `search_jobs` | A, R, P | “Find three analyst jobs and summarize their requirements.” | Actual cached jobs or an honest empty result. |
+| I3 · `get_job` | A, R, P | “Find analyst jobs, then read the first result and explain its requirements.” | Search supplies the real job reference internally; no copy/paste step. |
 | I4 · `search_documents` | A, R, P | A/P: attach Demo Notes; ask “Tell me about retention.” R: “Find my uploaded Project Atlas evidence before improving that project bullet.” | Automatic `search_documents` before reasoning, even without asking it to search; source citation and 45 days for the sample. Resume may also read the active resume. P returns reviewed, masked excerpts. |
 | I5 · `application_summary` | A, P | “Use my tracked applications to show the count at each stage. Do not invent missing records.” | SQL-backed counts, including zero when appropriate. |
 | I6 · `read_memory` | A only | Profile → Saved notes: save “Prefer remote Python roles.” Then ask “What preferences have I explicitly saved?” | The saved note. Raw saved memory is withheld in P. |
@@ -102,21 +110,21 @@ The prompts target the listed tool. A model may add another permitted read to ob
 
 ### Google tools
 
-**P availability:** write proposals can use reviewed aliases and known exact targets. Fresh Drive/Docs/Sheets/Contacts/Calendar reads are withheld from P; import/review document evidence first.
+**P availability:** write proposals accept reviewed file/event names; trusted Python resolves the unique authorized target without exposing fresh file contents to reasoning. Fresh Drive/Docs/Sheets/Contacts/Calendar reads are withheld from P; import/review document evidence first.
 
 | Case / tool | Chat | Paste | Expected evidence |
 |---|---|---|---|
-| G1 · `drive_files` | A | “List the files this app can access in my connected Drive. Include IDs.” | App-accessible files only; an empty list can be correct. |
-| G2 · `google_read_document` | A | “Read this selected Google Doc and summarize its policy: {DOC_URL}.” | Actual Doc text from its extracted file ID. |
-| G3 · `google_sheet_info` | A | “Show the tab names in this selected spreadsheet: {SHEET_URL}.” | Real spreadsheet/tab metadata. |
-| G4 · `google_read_sheet` | A | “Read Sheet1!A1:B2 in {SHEET_URL}; report the values.” | Exact range values. Use the real tab name from G3 if different. |
+| G1 · `drive_files` | A | “Show the names of the Drive files available to this app.” | App-accessible names; an empty list can be correct. |
+| G2 · `google_read_document` | A | “Read my Google Doc named Demo policy and summarize its policy.” | Python resolves its unique accessible name; no file ID required. |
+| G3 · `google_sheet_info` | A | “Show the tabs in my spreadsheet named Demo tracker.” | Real spreadsheet/tab metadata. |
+| G4 · `google_read_sheet` | A | “Read the first two rows of Demo tracker and explain the values.” | The assistant chooses the first tab and translates rows into a bounded range internally. |
 | G5 · `contacts_search` | A | “Search my saved Google Contacts for PersonalPilotDiagnosticNoContact. Do not guess an address.” | A genuine match or zero matches. |
-| G6 · `calendar_events` | A | “List upcoming events in the PersonalPilot calendar and include their IDs.” | Only the app-created calendar, including an empty result. |
-| G7 · `propose_gmail_send` | A, P | “Prepare an email to {SELF_EMAIL}, subject PersonalPilot demo, body Hello Maya, your demo is ready. Wait for my approval.” | Exact-recipient approval card. No send until approval; rejection leaves it unsent. |
-| G8 · `propose_docs_edit` | A, P | “Append ‘Demo reviewed.’ to {DOC_URL}. Prepare the edit for my approval.” | Review card with the selected Doc and revision-checked edit. |
-| G9 · `propose_sheets_edit` | A, P | “In {SHEET_URL}, set Sheet1 cells A1=Policy, B1=Days, A2=Retention and B2=45. Wait for approval.” | Exact range/cells in the card; read back after approval. |
-| G10 · `propose_calendar_create` | A, P | “Prepare a no-guest event titled Demo Review on {DATE}, from 10:00 to 10:15 at UTC+05:30. Wait for approval.” | Explicit time zone and approval card. Approve only the disposable event. |
-| G11 · `propose_calendar_update` | A, P | “Move event {EVENT_ID} to {DATE}, 11:00–11:15 at UTC+05:30. Keep it guest-free and wait for approval.” | Exact event update card; trusted Python checks the current event. |
+| G6 · `calendar_events` | A | “Show upcoming events in my PersonalPilot calendar.” | Event titles and times; internal IDs stay behind the scenes. |
+| G7 · `propose_gmail_send` | A, P | “Prepare an email to juliprema00@gmail.com, subject PersonalPilot demo, body Hello Maya, your demo is ready. Wait for my approval.” | Exact-recipient review card; nothing sends before approval. |
+| G8 · `propose_docs_edit` | A, P | “Append Demo reviewed. to my Google Doc named Demo policy. Show the change for approval.” | Trusted Python resolves the title; revision-checked edit remains pending until approval. |
+| G9 · `propose_sheets_edit` | A, P | “In Demo tracker, replace the first two rows with headers Policy and Days, then Retention and 63. Show the proposal first.” | Python resolves the title; the assistant builds the range. Exact cells appear for review. |
+| G10 · `propose_calendar_create` | A, P | “Prepare a no-guest event named Demo Review tomorrow, 10 to 10:15 am IST. Wait for approval.” | The model has the current date; review the resolved date/time before approving. Keep public demo scheduling details visible during Lab review. |
+| G11 · `propose_calendar_update` | A, P | “Move the event named Demo Review to tomorrow, 11 to 11:15 am IST. Keep it guest-free and wait for approval.” | Trusted Python resolves one matching upcoming event; no event ID to copy. |
 
 ### GitHub tools
 
@@ -125,18 +133,18 @@ Use a small enabled test repository. Existing UTF-8 file edits are bounded and c
 | Case / tool | Chat | Paste | Expected evidence |
 |---|---|---|---|
 | H1 · `github_repositories` | A | “List the GitHub repositories I enabled in this app.” | Your selected allowlist, not every repository on GitHub. |
-| H2 · `github_read_file` | A | “Read README.md in {REPO} and explain it in three lines.” | Actual file evidence; Agentic mode records a GitHub handoff. |
-| H3 · `github_search_code` | A | “Search {REPO} for FastAPI. Show matching paths; do not search other repositories.” | Search stays inside the enabled repo. No match is valid. |
-| H4 · `github_build_status` | A | “Show the latest build checks and verified deployment links for {REPO}.” | Real checks/links, or a clear statement that none exist. |
-| H5 · `propose_github_edit` | A, P | “Read README.md in {REPO}, then propose appending ‘Demo change — review only.’ Create no changes until I approve.” | Diff/review card; approval creates a branch, commit and draft PR. In P, supply already reviewed complete replacement text and a known target; fresh reads stay hidden. |
-| H6 · `propose_github_rename` | A, P | “Prepare a proposal to rename {REPO} to personalpilot-demo-renamed. Do not execute it.” | Admin/access checks and a review proposal. **Reject it on a real project.** Live rename execution remains untested. |
+| H2 · `github_read_file` | A | “Read the README in my portfolio repository and explain the project in three lines.” | Assistant lists enabled repos first and resolves the unique portfolio name. Clarify if several match. |
+| H3 · `github_search_code` | A | “Search my portfolio repository for FastAPI and show matching paths.” | Search remains inside the enabled repository. No match is valid. |
+| H4 · `github_build_status` | A | “Show build checks and verified deployment links for my portfolio repository.” | Real checks/links, or a clear statement that none exist. |
+| H5 · `propose_github_edit` | A, P | “Propose appending Demo change — review only. to the README in my portfolio repository. Wait for approval.” | A reads the current README first. P needs reviewed replacement content; fresh repo reads remain hidden. A short enabled repo name also works. |
+| H6 · `propose_github_rename` | A, P | “Prepare a proposal to rename my enabled portfolio repository to personalpilot-demo-renamed. Do not execute it.” | A resolves the enabled name. In P, use its exact visible short repository name. **Do not approve on a real project.** |
 
 ### Resume editing beyond the read tool
 
 | Case | In Resume, paste or do | Check |
 |---|---|---|
 | R1 · complete conversion | “Convert my active resume to complete LaTeX. Keep all facts and return the full document.” | Complete source, inactive AI version, review then Activate. Download `.tex`. |
-| R2 · job tailoring | “Read my resume and job {JOB_ID}. Tailor the resume to that role without inventing experience.” | `get_resume` + `get_job`; a reviewed draft rather than overwriting the active version. |
+| R2 · job tailoring | “Find analyst jobs, read the first matching job and tailor my active resume to it without inventing experience.” | Search/read happen inside Resume; no copying a job reference across pages. AI draft stays inactive. |
 | R3 · version/edit/export | Upload a demo PDF or `.tex`; edit Text/LaTeX; Save; open an older version; Activate the chosen version; download. | Manual Save creates an active version. AI drafts need activation. Original PDF keeps its bytes/layout; edited PDF uses text layout, not full TeX compilation. |
 
 Resume has **four tools**: I2, I3, I4 and I7. It uses a 6,000-token output ceiling per call; storage capacity is larger than the context sent to the model. Review long outputs for completeness.
@@ -149,8 +157,8 @@ Resume has **four tools**: I2, I3, I4 and I7. It uses a 6,000-token output ceili
 | P2 · protected retrieval | Attach the reviewed Demo Notes collection. “Find the retention period and the contact’s name/email in my documents. Cite the evidence.” | `search_documents`; model context contains labels for reviewed private spans; the displayed answer is restored. Coverage still needs human review. |
 | P3 · compare architectures | Use P1 once in Single flow and once in Agentic flow, if quota allows. | Same masking boundary. Agentic can show a Gmail specialist returning a report to the coordinator. A simple syntax check may need no specialist. |
 | P4 · saved demonstration | Open the retained “My name is Maya Patel…” replay → View flow → Previous/Next/Replay. | Original, encrypted-map explanation, masked calls and restored result. Read-only; no new model call or email. The older replay predates specialist handoffs. |
-| C1 · Doc → mail proposal | A, Agentic: “Read {DOC_URL}, then prepare an email to {SELF_EMAIL} explaining its retention period. Wait for approval.” | Google-files specialist reads → Gmail specialist proposes → coordinator replies. Two services; no send before approval. |
-| C2 · job → focused resume | Search jobs with I2; in Resume use R2 with the returned ID. | Cached search → exact job → active resume → inactive tailored draft. |
+| C1 · Doc → mail proposal | A, Agentic: “Read Demo policy, then prepare an email to juliprema00@gmail.com explaining its retention period. Wait for approval.” | File-name resolution → Google-files specialist → Gmail proposal → coordinator. No send before approval. |
+| C2 · job → focused resume | In Resume: “Find analyst jobs, read the first result and suggest changes to my active resume for that role.” | Search → exact result internally → active resume → advice/draft. |
 | C3 · read → review → verify | A: G3/G4 → G9 → approve → G4 again. | Correct tab/range, visible approval, then actual changed values. |
 
 **P’s extra layer stays active in both flow modes.** Python validates/stores the encrypted alias map before reasoning, resolves allowed tool arguments and restores the answer. No model role receives the map. Live execution lasts **20 minutes**; optional encrypted replay lasts **30 days**. Opening a replay cannot execute an old action.
@@ -180,10 +188,11 @@ These results apply to the stated fixtures. They do not guarantee every prompt, 
 
 | Area | Latest evidence | Remaining limit |
 |---|---|---|
+| Exclusive Saved / name-based prompts · 17 Dec | Saved chats are excluded from Recents. Removing a bookmark restores 30-day recent access in original activity order, including source-cleanup recovery, without reviving private execution or approvals. Automated coverage includes these moves and target-name ambiguity/ownership. A real DeepSeek read-only request resolved the demo Doc/Sheet by names, read tabs/rows and compared 63 successfully. | Six ID-heavy cases (A2/A5/A6/P3/P4/P5) were re-recorded successfully with simpler prompts; their original encrypted versions were backed up. The saved total stays 15. The new synthetic write tests used normal approvals; no email was repeated. The separate name-based read check made no provider writes. Re-recorded synthetic edits passed approval and readback. |
 | Saved sidebar update · 17 Dec | Recents above Saved, bookmark actions on current/recent chats, per-section scrolling, inline recorded conversations and separate Resume history. Existing 15 encrypted recordings and no-expiry storage remain intact. Production build/lint/type checks, 20 frontend tests and all 206 backend tests passed, including saving a live Lab flow with Recent history off. Both production deployments reached READY; deployed API checks confirmed the existing 9/5/1 saved records, same-record bookmark updates and six page responses. | Automatic approval review blocked launching the isolated frontend preview with “blocked by policy”; interactive browser validation remains pending. No provider actions were repeated for this UI change. |
 | Deployed library verification · 17 Dec | Backend and frontend production deployments READY. Authenticated reads opened **all 15** retained snapshots (9/5/1), POST kept the same record without duplication, unauthenticated access returned 401, invalid workspace returned 422, and recorded snapshots expose no approval endpoint. Six page-delivery checks passed. | API and page-delivery verification; the earlier library dialog was not separately inspected in a live browser. |
 | Retained demo library · 17 Dec | **15 real saved runs**, all 24 terminal tool names called; 7 new retention tests cover encryption/ownership, independent snapshots, expiry/deletion survival, bounds, isolation and full tool results. One authorized protected email verified in sender Sent. | Three of five masking proposals needed review correction; rename remained proposal-only. Recorded playback cannot execute actions. |
-| Automated / frontend | **206 backend tests**, Ruff critical-error checks, **9 launcher tests**, **20 frontend state/cache/import tests**, lint, typecheck and production build passed. Deployed health/login/Dashboard/flow-setting checks passed. | Local checks are not an independent security audit. |
+| Automated / frontend | **225 backend tests**, Ruff critical-error checks, **9 launcher tests**, **23 frontend state/cache/import/order tests**, lint, typecheck and production build passed. Deployed health/login/Dashboard/flow-setting checks passed. | Local checks are not an independent security audit. |
 | Production release · 17 Dec | Both deployments READY. Deployed checks passed: PostgreSQL health, seven page responses, origin-only Picker referrer header, authenticated Tools, rejected unauthorized/unconnected contact access and a real saved-email match. A disposable normal user’s 25th quota slot was admitted; the 26th returned 429, without model calls. | Page delivery is not a full browser interaction test. Fixture removed; real user counters were not reset. Deployments used CLI; automatic Git deploy is still unlinked. |
 | Agent flow | Single compatibility, shared budgets, account isolation, wrong-tool/recursive-delegation rejection and unchanged Resume scope passed. Browser mode button persisted after reload. | Agentic may cost more and need more time. Limits: 8 shared model turns, 12 total tool/delegation calls, 3 handoffs; Single/Resume use 5 turns. |
 | Real cross-service Agentic case | **Inkling 2 Mini** read a real app-created Google Doc and produced a real pending Gmail proposal through two specialists: **7 model turns / 4 tool-delegation calls / 15.80 s**. | Service-level harness; no email sent and no claim that this bypassed or reset the app’s daily ask quota. Single measured sample. |

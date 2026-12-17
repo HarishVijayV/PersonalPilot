@@ -9,26 +9,33 @@ import Icon from "./Icon";
 import { secondary, modelLabel } from "./WorkspaceUI";
 import type { SavedChat } from "@/lib/useSavedChats";
 
+function Question({ text }: { text: string }) {
+  return <div className="mb-5 flex justify-end"><p className="max-w-[90%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md border border-[var(--border-subtle)] bg-[var(--surface-sunken)] px-5 py-3 text-sm leading-7 [overflow-wrap:anywhere]">{text}</p></div>;
+}
+function Reply({ text }: { text: string }) {
+  return <div className="flex items-start gap-3"><span className="mt-1 grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-teal-500/10 text-[var(--accent)]"><Icon name="spark" size={17} /></span><div className="chat-markdown min-w-0 flex-1 text-sm"><ReactMarkdown remarkPlugins={[remarkGfm]}>{text}</ReactMarkdown></div></div>;
+}
+
 export default function SavedChatView({ chat, onClose }: { chat: SavedChat; onClose: () => void }) {
   const [flow, setFlow] = useState(false);
   const trace = chat.content.trace;
   return <section aria-label="Saved conversation" className="min-h-0 min-w-0 flex-1 overflow-y-auto py-4">
     <div className="mb-5 flex items-start justify-between gap-3">
-      <div className="min-w-0"><h2 className="break-words text-base font-semibold">{chat.title}</h2><p className="mt-2 flex flex-wrap items-center gap-1.5 text-[10px] text-[var(--text-muted)]"><Icon name="bookmark" size={12} />Saved · no expiry · read-only · {new Date(chat.created_at).toLocaleDateString()}</p></div>
+      <div className="min-w-0"><h2 className="truncate text-sm font-medium">{chat.title}</h2><p className="mt-2 flex flex-wrap items-center gap-1.5 text-[10px] text-[var(--text-muted)]"><Icon name="bookmark" size={12} />Saved · no expiry · read-only · {new Date(chat.updated_at || chat.created_at).toLocaleDateString()}</p></div>
       <button onClick={onClose} title="Return to current chat" className="shrink-0 rounded-lg p-2 text-[var(--text-muted)] hover:bg-[var(--surface-sunken)]" aria-label="Close saved conversation"><Icon name="close" size={17} /></button>
     </div>
     {trace && <>
       <div className="mb-5 flex flex-wrap items-center gap-3"><button onClick={() => setFlow(!flow)} className={secondary}>{flow ? "Return to conversation" : "View masking flow"}</button><span className="text-xs text-[var(--text-muted)]">{modelLabel(trace.model)}</span></div>
       {flow ? <PrivacyJourney trace={trace} retained /> : <>
-        <p className="mb-4 whitespace-pre-wrap rounded-2xl bg-[var(--surface-sunken)] p-4 text-sm leading-7 [overflow-wrap:anywhere]">{trace.input}</p>
+        <Question text={trace.input} />
         <details className="mb-4 text-xs"><summary className="cursor-pointer text-[var(--accent)]">Reviewed masked message</summary><pre className="mt-3 whitespace-pre-wrap break-words leading-6">{trace.masked_input}</pre></details>
-        <div className="chat-markdown min-w-0 text-sm"><ReactMarkdown remarkPlugins={[remarkGfm]}>{trace.answer}</ReactMarkdown></div>
+        <Reply text={trace.answer} />
         <AgentRunDetails mode={trace.flow_mode} delegations={trace.delegations} />
       </>}
     </>}
     {chat.content.exchanges?.map((turn, index) => <article key={index} className="mb-8 min-w-0">
-      <p className="mb-4 whitespace-pre-wrap rounded-2xl bg-[var(--surface-sunken)] p-4 text-sm leading-7 [overflow-wrap:anywhere]">{turn.question}</p>
-      <div className="chat-markdown min-w-0 text-sm"><ReactMarkdown remarkPlugins={[remarkGfm]}>{turn.result.answer}</ReactMarkdown></div>
+      <Question text={turn.question} />
+      <Reply text={turn.result.answer} />
       <p className="mt-3 text-xs text-[var(--text-muted)]">{modelLabel(turn.result.model)}</p>
       <AgentRunDetails mode={turn.result.mode} delegations={turn.result.delegations} />
       <details className="mt-4 text-xs"><summary className="cursor-pointer">Recorded tools & sources</summary><pre className="mt-3 max-h-96 overflow-y-auto whitespace-pre-wrap break-words leading-6 [overflow-wrap:anywhere]">{JSON.stringify({ tools: turn.result.tool_calls, sources: turn.result.sources }, null, 2)}</pre></details>
