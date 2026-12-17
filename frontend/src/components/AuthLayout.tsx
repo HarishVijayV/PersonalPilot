@@ -28,7 +28,7 @@ export default function AuthLayout({
         </Link>
         <ThemeToggle compact />
       </header>
-      <main className="relative z-10 mx-auto grid w-full max-w-7xl flex-1 items-center gap-8 px-5 py-6 sm:px-8 md:grid-cols-[minmax(0,1.2fr)_minmax(320px,1fr)] md:gap-10 md:py-5 lg:gap-16">
+      <main className="relative z-10 mx-auto grid w-full max-w-7xl flex-1 items-center gap-8 px-5 py-6 sm:px-8 md:grid-cols-[minmax(0,1.2fr)_minmax(320px,1fr)] md:gap-10 md:py-4 lg:gap-16">
         <div className="order-2 md:order-1"><PrivacyHero /></div>
         <div className="order-1 mx-auto w-full max-w-[420px] md:order-2"><div className="rounded-2xl border border-[var(--border-strong)] bg-[var(--surface-card)] p-7 sm:p-8">
           <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
