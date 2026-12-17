@@ -72,6 +72,7 @@ Open the corresponding chat sidebar: **Recents above Saved**, with independent s
 
 | Screen | Check |
 |---|---|
+| Welcome | Open `/`; try Sign in / Create account, Back, dark/light and narrow screen. The diagram stays interactive while the form opens. No model usage. |
 | Login / Integrations | Identity login is separate from service consent. Connect each required card; Google APIs must be enabled by the owner. |
 | Drive chooser | Ctrl-select multiple files; import, review and index. Selection grants file access, not the entire Drive. |
 | Documents | Upload printed-English image → inspect/correct OCR → approve → index → attach collection. Empty scope must not broaden. |

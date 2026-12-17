@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import AuthLayout, {
+import { AuthPanel,
   buttonClass,
   fieldClass,
   labelClass,
@@ -47,7 +47,7 @@ export default function LoginPage() {
   }
 
   return (
-    <AuthLayout enlargeContent
+    <AuthPanel
       title="Welcome back"
       subtitle="Sign in to your PersonalPilot account."
       footer={
@@ -109,6 +109,6 @@ export default function LoginPage() {
           {loading ? "Signing in…" : "Sign in"}
         </button>
       </form>
-    </AuthLayout>
+    </AuthPanel>
   );
 }

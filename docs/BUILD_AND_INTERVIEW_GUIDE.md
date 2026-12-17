@@ -8,6 +8,7 @@
 
 | Screen | What happens | Main backend code |
 |---|---|---|
+| Welcome `/` | Interactive privacy illustration; Sign in / Create account reveals the form beside it; supports dark/light and reduced motion | Shared Next.js welcome layout; no model calls |
 | Dashboard | Owned counts, activity and links to continue work | `routers/workspace.py` |
 | Assistant `/copilot` | Job/document questions and connected tools; exact approval cards for writes | `routers/assistant.py`, `services/agent_runtime.py` |
 | Privacy Lab `/privacy` | Mask → review → reason with aliases → restore in Python | `routers/lab.py`, `services/privacy.py` |

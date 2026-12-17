@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import AuthLayout, {
+import { AuthPanel,
   buttonClass,
   fieldClass,
   labelClass,
@@ -38,7 +38,7 @@ export default function SignupPage() {
   }
 
   return (
-    <AuthLayout
+    <AuthPanel
       title="Create your account"
       subtitle="Keep your documents, resume and applications in one workspace."
       footer={
@@ -118,6 +118,6 @@ export default function SignupPage() {
           {loading ? "Creating account…" : "Create account"}
         </button>
       </form>
-    </AuthLayout>
+    </AuthPanel>
   );
 }
