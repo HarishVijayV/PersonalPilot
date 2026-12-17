@@ -459,6 +459,15 @@ export const api = {
   downloadResumeUrl: (fmt: "pdf" | "docx", versionId?: string) =>
     `${API_BASE_URL}/resume/download?fmt=${fmt}${versionId ? `&version_id=${encodeURIComponent(versionId)}` : ""}`,
 
+  previewResumeWord: async (versionId: string, signal?: AbortSignal): Promise<ArrayBuffer> => {
+    const res = await rawFetch(`${API_BASE_URL}/resume/download?fmt=docx&version_id=${encodeURIComponent(versionId)}`, { credentials: "include", signal });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({ detail: res.statusText }));
+      throw new ApiError(res.status, typeof body.detail === "string" ? body.detail : "Word preview failed");
+    }
+    return res.arrayBuffer();
+  },
+
   /** Fetch the PDF through the authenticated proxy and report API errors before
    *  handing its blob URL to the in-page preview. */
   previewResumePdf: async (versionId?: string): Promise<{ url: string }> => {

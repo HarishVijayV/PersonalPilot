@@ -70,9 +70,9 @@ const flows = [
       ["Focused assistant", "Selected editor version; up to 6,000 output tokens"],
       ["Inactive AI draft", "Review Word changes before activating"],
       ["Active version", "Earlier versions remain available"],
-      ["Preview / download", "Original PDF or edited Word (.docx)"],
+      ["Preview / download", "Original PDF; formatted Word pages and .docx download"],
     ],
-    notes: ["The assistant reads the version open in the editor; get_resume falls back to active only when no version is selected. Small Word corrections save a separate inactive draft and preserve existing formatting where possible. Manual saves create an active version; AI drafts need explicit activation. Resume has five tools and a 6,000-token output ceiling; ordinary chat uses 1,800.", "PDF uploads remain view-only, with their original bytes. Upload Word to edit manually or with AI, then download .docx. The browser shows text; use Word to inspect final pagination. Python retains styles, tables and hyperlinks for small edits; larger rewrites can change layout. Keep up to 30 versions. No local renderer, Docker or masker BAT is required for Resume."],
+    notes: ["The assistant reads the version open in the editor; get_resume falls back to active only when no version is selected. Small Word corrections save a separate inactive draft and preserve existing formatting where possible. Manual saves create an active version; AI drafts need explicit activation. Resume has five tools and a 6,000-token output ceiling; ordinary chat uses 1,800.", "PDF uploads remain view-only, with their original bytes. Upload Word to edit manually or with AI, then download .docx. docx-preview renders Word formatting in a script-free, sandboxed browser iframe, with zoom and an expanded two-page view. Saved/manual page breaks are respected; fonts and pagination can differ from Word. No extra SQL copy or model call is needed. Python retains styles, tables and hyperlinks for small edits; larger rewrites can change layout. Keep up to 30 versions. No local renderer, Docker or masker BAT is required for Resume."],
     code: "app/resume/page.tsx → routers/resume.py / assistant.py → services/resume_word.py / resume_editor.py → ResumeVersion + UserProfile",
   },
   {

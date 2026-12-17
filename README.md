@@ -8,7 +8,7 @@ A privacy-aware personal AI workspace for turning your documents, preferences an
 ## What you can do
 
 - **Ask your collections:** group PDF, DOCX, text or images of printed English text into named collections. Type `/collection` in Assistant, attach collection chips and get cited answers. OCR and embeddings run in Python.
-- **Prepare a resume:** view/download your original PDF, or upload Word (.docx) to edit manually or with AI. Review inactive AI drafts and download edited Word files. Small edits preserve Word formatting where possible; browser previews show text. Resume needs no local renderer or masker BAT.
+- **Prepare a resume:** view/download your original PDF, or upload Word (.docx) to edit manually or with AI. Review inactive AI drafts and download edited Word files. Small edits preserve Word formatting where possible; the browser previews formatted pages with zoom and an expanded two-page view. Resume needs no local renderer or masker BAT.
 - **Find and track jobs:** search public job feeds, filter by location, track application stages and explore SQL-backed analytics and CSV exports.
 - **Connect your accounts:** cards for Drive/Docs/Sheets together, Gmail/Contacts, Calendar and GitHub. Read selected files, review edits, create reminders and prepare small email batches. Separate delegated grants and exact user approval protect outgoing actions; provider setup and consent are required.
 - **Choose a tested AI model:** every signed-in user can browse live Fireworks/OpenAI catalogues, test chat and tool calling, and save one account-wide model choice in SQL. The workspace owner manages provider keys and shared primary/backup defaults.
@@ -97,7 +97,7 @@ The three maintained Markdown files in `docs/` are:
 - [50 interview questions and answers](docs/INTERVIEW_50.md).
 - [Demo cases and tool test report](docs/TEST_CASES_AND_TOOL_REPORT.md): copy/paste cases for every tool and main page, a short interview order, then verified results and remaining limits.
 
-Live retests passed Drive listing/upload/import, Docs and Sheets approved edits/readback, Contacts lookup and Calendar create/update/readback after owner API activation. Gmail read/send and selected GitHub read/write paths also passed. Picker uses a separately restricted browser key; its interactive check is recorded in the test report. The supplied masker has missed entities; OCR covers printed English text rather than general image understanding; edited-source PDF export uses a simple template. Use synthetic data for a public demo and review sensitive fields before AI use.
+Live retests passed Drive listing/upload/import, Docs and Sheets approved edits/readback, Contacts lookup and Calendar create/update/readback after owner API activation. Gmail read/send and selected GitHub read/write paths also passed. Picker uses a separately restricted browser key; its interactive check is recorded in the test report. The supplied masker has missed entities; OCR covers printed English text rather than general image understanding; Word previews may differ from Microsoft Word pagination; PDF resumes remain view-only. Use synthetic data for a public demo and review sensitive fields before AI use.
 
 ## Repository separation
 

@@ -7,6 +7,7 @@ import AvailableTools from "@/components/AvailableTools";
 import ChatHistory, { SaveChatButton, type RecentChat } from "@/components/ChatHistory";
 import { useSavedChats } from "@/lib/useSavedChats";
 import Icon from "@/components/Icon";
+import WordPreview from "@/components/WordPreview";
 import { useConfirmDialog } from "@/components/ConfirmDialog";
 import { Notice, ModelBadge, FilePicker, FeedbackButtons, input, button } from "@/components/WorkspaceUI";
 import { api, request, ActiveResume, ResumeVersion, AgentAnswer } from "@/lib/api";
@@ -93,7 +94,7 @@ function ResumeWorkspace() {
     setActive(current); setVersions(history);
     setEditor((previous) => reset || (!previous.document && !previous.dirty) ? {
       document: current, text: current.content_text || "",
-      tab: current.source_format === "pdf" ? "document" : "text", dirty: false, label: "",
+      tab: "document", dirty: false, label: "",
     } : previous);
   }, [setEditor]);
   useEffect(() => { void load().catch((error) => setMessage(error.message)); }, [load]);
@@ -122,7 +123,7 @@ function ResumeWorkspace() {
     setSaving(true);
     try {
       const document = await api.getResumeVersion(id);
-      setEditor({ document, text: document.content_text, tab: document.source_format === "pdf" ? "document" : "text", dirty: false, label: "" });
+      setEditor({ document, text: document.content_text, tab: "document", dirty: false, label: "" });
       setMessage(document.id === active?.id ? "Viewing the active version." : "Review this version before activating it. Your active resume is unchanged.");
     } catch (error) { setMessage((error as Error).message); }
     finally { setSaving(false); }
@@ -206,7 +207,7 @@ function ResumeWorkspace() {
           {isActive && <span className="text-[var(--accent)]">Active</span>}{editor.dirty && <span className="text-amber-700 dark:text-amber-300">Unsaved</span>}
           {selected?.id && !isActive && <button disabled={busy || editor.dirty} className="font-medium text-[var(--accent)]" onClick={() => void perform(() => api.activateResumeVersion(selected.id!), "This version is now active.")}>Activate this version</button>}
         </div>
-        {!selected?.exists ? <div className="m-auto max-w-sm p-6 text-center"><Icon name="file" size={32} className="mx-auto mb-3 text-[var(--accent)]" /><h2 className="text-sm font-semibold">Upload your resume</h2><p className="mt-2 text-xs leading-6 text-[var(--text-secondary)]">PDF for viewing, or Word (.docx) for editing. Maximum 3 MB.</p></div> : isPdf ? <div className="flex min-h-0 flex-1 flex-col"><p className="px-4 py-2 text-[11px] text-[var(--text-secondary)]">Original PDF · view only. Upload Word (.docx) to edit.</p>{pdfError ? <p role="alert" className="p-5 text-sm">{pdfError}</p> : rendering || pdfVersion !== selected.id ? <p role="status" className="p-5 text-xs">Opening PDF…</p> : <iframe title="Resume PDF preview" src={pdf} className="min-h-0 w-full flex-1 border-0" />}</div> : editor.tab === "text" ? <><p className="px-4 py-2 text-[11px] leading-5 text-[var(--text-secondary)]">Edit the text below. Blank lines separate paragraphs. Existing Word formatting is retained where possible.</p><textarea aria-label="Edit Word resume" spellCheck maxLength={50000} value={editor.text} onChange={(event) => changeText(event.target.value)} className="min-h-0 w-full flex-1 resize-none bg-transparent px-5 py-3 text-sm leading-7 outline-none" /><div className="border-t border-[var(--border-subtle)] p-3"><input aria-label="Version label" placeholder="Version name (optional)" maxLength={120} className={input + " max-w-[260px] !py-1.5 !text-xs"} value={editor.label} onChange={(event) => setEditor(previous => ({...previous,label:event.target.value}))} /></div></> : <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5"><p className="mb-4 text-[11px] text-[var(--text-muted)]">Text preview · download Word to see the document’s full formatting.</p><article className="mx-auto max-w-prose space-y-4 text-sm leading-7">{editor.text.split(/\n\n/).map((paragraph,index) => <p key={index} className="whitespace-pre-wrap break-words">{paragraph || "\u00a0"}</p>)}</article></div>}
+        {!selected?.exists ? <div className="m-auto max-w-sm p-6 text-center"><Icon name="file" size={32} className="mx-auto mb-3 text-[var(--accent)]" /><h2 className="text-sm font-semibold">Upload your resume</h2><p className="mt-2 text-xs leading-6 text-[var(--text-secondary)]">PDF for viewing, or Word (.docx) for editing. Maximum 3 MB.</p></div> : isPdf ? <div className="flex min-h-0 flex-1 flex-col"><p className="px-4 py-2 text-[11px] text-[var(--text-secondary)]">Original PDF · view only. Upload Word (.docx) to edit.</p>{pdfError ? <p role="alert" className="p-5 text-sm">{pdfError}</p> : rendering || pdfVersion !== selected.id ? <p role="status" className="p-5 text-xs">Opening PDF…</p> : <iframe title="Resume PDF preview" src={pdf} className="min-h-0 w-full flex-1 border-0" />}</div> : editor.tab === "text" ? <><p className="px-4 py-2 text-[11px] leading-5 text-[var(--text-secondary)]">Edit the text below. Blank lines separate paragraphs. Existing Word formatting is retained where possible.</p><textarea aria-label="Edit Word resume" spellCheck maxLength={50000} value={editor.text} onChange={(event) => changeText(event.target.value)} className="min-h-0 w-full flex-1 resize-none bg-transparent px-5 py-3 text-sm leading-7 outline-none" /><div className="border-t border-[var(--border-subtle)] p-3"><input aria-label="Version label" placeholder="Version name (optional)" maxLength={120} className={input + " max-w-[260px] !py-1.5 !text-xs"} value={editor.label} onChange={(event) => setEditor(previous => ({...previous,label:event.target.value}))} /></div></> : <WordPreview versionId={selected.id!} unsaved={editor.dirty} />}
         {selected?.exists && <div className="flex shrink-0 items-center gap-3 border-t border-[var(--border-subtle)] px-4 py-3 text-xs">{editor.dirty ? <span className="text-[var(--text-muted)]">Save edits to download the updated Word file.</span> : <a href={api.downloadResumeUrl(isPdf ? "pdf" : "docx",selected.id)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 font-medium text-[var(--accent)]"><Icon name="download" size={14} />Download {isPdf ? "PDF" : "Word (.docx)"}</a>}</div>}
       </section>
       <div className="flex min-h-0 min-w-0 flex-col gap-3 overflow-hidden">
