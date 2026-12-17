@@ -212,8 +212,8 @@ export default function DashboardPage() {
             {
               href: "/applications",
               icon: "link",
-              title: "Review your inbox",
-              text: "Connect Gmail to find application updates",
+              title: "Track your applications",
+              text: "Add applications and update their progress",
             },
           ].map((item) => (
             <Link

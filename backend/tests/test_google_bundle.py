@@ -82,7 +82,7 @@ def existing_mail(user_id, *, email="mail@example.com", complete=True):
         db.commit()
 
 
-def test_bundle_requests_three_scopes_with_pkce_but_no_drive(client, owner):
+def test_bundle_requests_send_contacts_with_pkce_but_no_drive(client, owner):
     params = begin(client)
     scopes = set(params["scope"][0].split())
     assert scopes == {
@@ -98,7 +98,7 @@ def test_bundle_requests_three_scopes_with_pkce_but_no_drive(client, owner):
     assert params["redirect_uri"] == ["http://localhost:3000/api/drive/callback"]
 
 
-def test_one_consent_connects_all_three_and_consumes_state(client, owner, monkeypatch):
+def test_one_consent_connects_send_contacts_and_consumes_state(client, owner, monkeypatch):
     google_response(monkeypatch)
     params = begin(client)
     result = finish(client, params)
@@ -150,9 +150,10 @@ def test_missing_refresh_reuses_only_matching_existing_grants(
     google_response(monkeypatch, refresh=None)
     assert finish(client, begin(client)).status_code == (307 if complete else 409)
     with SessionLocal() as db:
+        preserved = "gmail_send" if complete else "gmail"
         assert (
-            decrypt(credential(db, owner["id"], "gmail").encrypted_refresh_token)
-            == "old-refresh-gmail"
+            decrypt(credential(db, owner["id"], preserved).encrypted_refresh_token)
+            == "old-refresh-" + preserved
         )
         if complete:
             assert all(

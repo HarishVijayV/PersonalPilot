@@ -15,7 +15,7 @@
 | Documents | Collections, uploads, OCR review, masking approval and indexing | `routers/documents.py`, `services/rag.py` |
 | Profile | Personal preferences, **3 PDF/Word files**, Current selection, download/delete and reviewed field extraction | `routers/profile.py`, `routers/resume.py` |
 | Job search | Public cached jobs; refresh on demand | Job routers and feed adapters |
-| Applications | Owned tracker, Gmail candidates and reviewed stage updates | `routers/inbox.py`, application routers |
+| Applications | Owned manual tracker and stage history | Application routers |
 | Integrations | Service consent, selected files/repos and tested reasoning models | `routers/connectors.py`, `drive.py`, `settings.py` |
 | Technology | Runtime, tool routing and expandable architecture diagrams | `lib/technology.ts`, `ArchitectureFlows.tsx` |
 | Notifications / Activity | App reminders, traces and feedback | Notification/log routers |
@@ -83,7 +83,7 @@ This is a direct Python tool loop. An LLM returns a function name plus JSON argu
 | Connection | What tools do | Access granted |
 |---|---|---|
 | Drive, Docs & Sheets | List/import/upload selected files; read Docs/tabs/cells; propose document or cell edits | One shared `drive.file` grant: **selected or app-created files**, not the entire Drive |
-| Gmail & Contacts | Sync inbox candidates, prepare/send email, search actual saved contacts | One Gmail consent requests the relevant three capabilities; tools still check each scope |
+| Gmail & Contacts | Prepare/send email, search actual saved contacts | One Gmail consent requests sending and contact lookup; tools still check each scope |
 | Calendar | Read and propose create/update operations | Dedicated app calendar; demo events have no guests |
 | GitHub | Enabled repos, file/code/build reads; propose branch/draft-PR edit or rename | Selected **repository** allowlist; readable files within them, not a separate single-file allowlist |
 
@@ -93,7 +93,7 @@ Our **own MCP server**, inside FastAPI at `/api/mcp/`, exposes only `search_docu
 
 **Writes:** LLM proposal → exact review card → user approval → Python rechecks ownership, grant, target and current provider state → action receipt. Connecting does not execute anything. Docs use revision checks, Calendar ETags, Sheets compare previewed cells, and GitHub edits create a separate branch/draft PR. Gmail delivery uncertainty is shown rather than blindly retried. Stop cannot undo a completed write.
 
-Inbox sync examines up to 50 matching messages from 30 days using stage rules; the user reviews tracker updates. The visible app checks notifications about every 60 seconds and on focus. Calendar can deliver its own reminders outside the app; there is no always-on inbox worker. Jobs refresh public Arbeitnow/Remotive feeds on demand with an hourly cache.
+Applications are entered and updated manually. Approved tool actions and saved follow-up drafts create notifications. The visible app checks notifications about every 60 seconds and on focus. Calendar can deliver its own reminders outside the app; there is no always-on notification worker. Jobs refresh public Arbeitnow/Remotive feeds on demand with an hourly cache.
 
 ## 4. RAG, OCR and citations
 

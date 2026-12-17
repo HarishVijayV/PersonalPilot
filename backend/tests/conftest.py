@@ -17,6 +17,7 @@ os.environ.update(
     MASKING_API_URL="",
     MASKING_API_TOKEN="",
     RESUME_WORKSPACE_ENABLED="true",  # Retained editor tests; pause coverage explicitly sets false.
+    GMAIL_INBOX_SYNC_ENABLED="true",  # Legacy importer tests; disabled-feature tests set false.
 )
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 

@@ -13,6 +13,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
+from app.core.features import require_gmail_inbox_sync
 from app.core.origins import trusted_frontend
 from app.core.crypto import encrypt, decrypt
 from app.core.resume_parser import parse_upload, ResumeParseError
@@ -36,7 +37,7 @@ SCOPES = {
     "contacts": "https://www.googleapis.com/auth/contacts.readonly",
     "calendar": "https://www.googleapis.com/auth/calendar.app.created",
 }
-GMAIL_SERVICES = ("gmail", "gmail_send", "contacts")
+GMAIL_SERVICES = ("gmail_send", "contacts")
 SCOPES["gmail_bundle"] = " ".join(SCOPES[name] for name in GMAIL_SERVICES)
 
 
@@ -54,6 +55,8 @@ def status(claims=Depends(get_current_claims), db: Session = Depends(get_db)):
 
 
 def begin_connect(db, user_id, purpose, frontend=None):
+    if purpose == "gmail":
+        require_gmail_inbox_sync()
     config = dict(google_config(db))
     frontend = trusted_frontend(saved=frontend)
     config["redirect_uri"] = frontend + "/api/drive/callback"
@@ -92,7 +95,7 @@ def begin_connect(db, user_id, purpose, frontend=None):
         "code_challenge": challenge,
         "code_challenge_method": "S256",
     }
-    other = credential(db, user_id, "gmail" if purpose == "drive" else "drive")
+    other = (credential(db, user_id, "gmail_send") or credential(db, user_id, "gmail")) if purpose == "drive" else credential(db, user_id, "drive")
     if other and other.google_email:
         params["login_hint"] = other.google_email
     return {

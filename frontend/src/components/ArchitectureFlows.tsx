@@ -77,15 +77,15 @@ const flows = [
     code: "ProfileResumes.tsx → /api/resume/upload / versions / activate → ResumeVersion + UserProfile.resume_text → get_resume",
   },
   {
-    title: "Inbox updates and notifications", label: "Activity",
+    title: "Application tracking and notifications", label: "Activity",
     steps: [
-      ["Sync inbox", "Explicit user action; Gmail read consent"],
-      ["Classify candidates", "Rules inspect recent subject/snippet text"],
-      ["User reviews", "Confirm application and interview stage"],
+      ["Add application", "Company, role and selected resume"],
+      ["Update progress", "Manually choose the application stage"],
+      ["Approved tool action", "Exact reviewed send/edit; provider receipt"],
       ["SQL tracker", "Application history and app notifications"],
     ],
     notes: ["Calendar reads also create app reminder notifications. The visible website checks the bell about every 60 seconds and on focus/open. Google Calendar can deliver its own configured reminders when the app is closed.", "No always-on scheduler, Kafka, Airflow or durable queue worker runs in this deployment. Job-feed refresh is on demand with an hourly SQL cache. These diagrams and their controls make no model calls."],
-    code: "routers/inbox.py → Application / InboxCandidate / Notification · routers/connectors.py · NotificationBell.tsx",
+    code: "Application / ApplicationEvent → funnel analytics · connectors.py → Notification · NotificationBell.tsx",
   },
   {
     title: "Save chats without an expiry date", label: "Saved chats",

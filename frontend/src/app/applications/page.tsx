@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useState } from "react";
 import AppShell from "@/components/AppShell";
-import InboxReview from "@/components/InboxReview";
 import FollowupDrafts from "@/components/FollowupDrafts";
 import { applicationStages } from "@/lib/applicationStages";
 import { button } from "@/components/WorkspaceUI";
@@ -11,7 +10,6 @@ import {
   api,
   Application,
   FunnelResponse,
-  GmailStatus,
   ResumePerformance,
   ResumeVersion,
 } from "@/lib/api";
@@ -33,14 +31,9 @@ export default function ApplicationsPage() {
   const [applications, setApplications] = useState<Application[]>([]);
   const [funnel, setFunnel] = useState<FunnelResponse | null>(null);
   const [performance, setPerformance] = useState<ResumePerformance[]>([]);
-  const [gmail, setGmail] = useState<GmailStatus | null>(null);
-  const [syncing, setSyncing] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
-  const [reviewKey, setReviewKey] = useState(0);
 
-  // Manual entry. The Gmail sync creates these automatically, but a manual path is
-  // essential: inbox classification will never catch every application, and the page
-  // previously TOLD the user to "add one manually" with no way to do it.
+  // Applications are entered and updated manually.
   const [adding, setAdding] = useState(false);
   const [form, setForm] = useState({
     company: "",
@@ -67,10 +60,6 @@ export default function ApplicationsPage() {
       .then(setPerformance)
       .catch(() => {});
     api
-      .gmailStatus()
-      .then(setGmail)
-      .catch(() => {});
-    api
       .listResumeVersions()
       .then(setResumeVersions)
       .catch(() => {});
@@ -79,27 +68,6 @@ export default function ApplicationsPage() {
   useEffect(() => {
     load();
   }, [load]);
-
-  async function connectGmail() {
-    try {
-      const { authorization_url } = await api.gmailConnect();
-      window.location.href = authorization_url;
-    } catch (e) {
-      setMessage(
-        e instanceof Error ? e.message : "Could not start Google sign-in",
-      );
-    }
-  }
-
-  async function disconnectGmail() {
-    try {
-      await api.gmailDisconnect();
-      setMessage("Gmail disconnected.");
-      load();
-    } catch (e) {
-      setMessage(e instanceof Error ? e.message : "Could not disconnect Gmail");
-    }
-  }
 
   async function addApplication(e: React.FormEvent) {
     e.preventDefault();
@@ -128,28 +96,13 @@ export default function ApplicationsPage() {
     }
   }
 
-  async function runSync() {
-    setSyncing(true);
-    setMessage(null);
-    try {
-      const result = await api.syncInbox();
-      setMessage(result.message);
-      setReviewKey((v) => v + 1);
-      load();
-    } catch (e) {
-      setMessage(e instanceof Error ? e.message : "Sync failed");
-    } finally {
-      setSyncing(false);
-    }
-  }
-
   return (
     <AppShell>
       <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold">Applications</h1>
           <p className="mt-1 text-base text-[var(--text-muted)]">
-            Track applications and review job updates from Gmail.
+            Track applications and update their progress manually.
           </p>
         </div>
 
@@ -160,32 +113,7 @@ export default function ApplicationsPage() {
           >
             {adding ? "Cancel" : "+ Add application"}
           </button>
-          {gmail?.connected ? (
-            <>
-              <span className="text-xs text-[var(--text-muted)]">
-                {gmail.google_email}
-              </span>
-              <button onClick={runSync} disabled={syncing} className={button}>
-                {syncing ? "Syncing…" : "Sync inbox"}
-              </button>
-              <button
-                onClick={disconnectGmail}
-                disabled={syncing}
-                className="rounded border border-[var(--border-strong)] px-3 py-1.5 text-xs text-[var(--text-secondary)] hover:bg-[var(--surface-page)] disabled:opacity-50 dark:hover:bg-zinc-800"
-              >
-                Disconnect
-              </button>
-            </>
-          ) : gmail?.configured ? (
-            <button onClick={connectGmail} className={button}>
-              Connect Gmail
-            </button>
-          ) : (
-            <span className="max-w-xs text-right text-xs text-[var(--text-muted)]">
-              Gmail is not connected yet. The workspace owner can finish Google
-              setup in Settings.
-            </span>
-          )}
+
         </div>
       </div>
 
@@ -195,7 +123,6 @@ export default function ApplicationsPage() {
         </div>
       )}
 
-      <InboxReview refreshKey={reviewKey} onChanged={load} />
       <FollowupDrafts />
 
       {adding && (
@@ -393,8 +320,7 @@ export default function ApplicationsPage() {
                   colSpan={6}
                   className="px-4 py-10 text-center text-sm text-[var(--text-muted)]"
                 >
-                  No applications yet. Connect Gmail and run a sync, or add one
-                  manually.
+                  No applications yet. Use Add application to start your tracker.
                 </td>
               </tr>
             )}

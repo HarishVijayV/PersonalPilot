@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     registration_open: bool = True
     max_users: int = 50
     resume_workspace_enabled: bool = False
+    gmail_inbox_sync_enabled: bool = False
     google_client_id: str = ""
     google_client_secret: str = ""
     google_picker_api_key: str = ""

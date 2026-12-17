@@ -74,9 +74,9 @@ const toolRoutes = [
     assistant: "Read tabs/ranges; propose cell edits", privacy: "No fresh reads; reviewed range-edit proposals", resume: "No direct Sheets tool",
   },
   {
-    name: "Gmail", tools: "Inbox sync · propose_gmail_send",
-    transport: "Our Python adapters → Gmail REST API; one Gmail consent grants inbox, sending and contacts",
-    assistant: "Propose mail for up to 5 recipients; inbox sync lives in Applications", privacy: "Propose mail with approved aliases; no fresh inbox-reading tool", resume: "No Gmail tool",
+    name: "Gmail", tools: "propose_gmail_send",
+    transport: "Our Python adapters → Gmail REST API; one Gmail consent grants sending and contacts",
+    assistant: "Propose mail for up to 5 recipients; approval required", privacy: "Propose mail with approved aliases; no fresh inbox-reading tool", resume: "No Gmail tool",
   },
   {
     name: "Google Contacts", tools: "contacts_search · @contact suggestions",
@@ -339,7 +339,7 @@ export default function TechnologyPage() {
             Our own chat calls these internal Python functions directly. Compatible external MCP clients can reuse this server; ChatGPT/Claude connectivity depends on their client, plan and support for our bearer-key authentication, and has not been verified here.
           </p>
           <p><strong className="text-[var(--text-primary)]">Other pages:</strong>{" "}
-            Documents uses Drive import/upload; Applications uses Gmail inbox sync;
+            Documents uses Drive import/upload; Applications tracks manually entered progress;
             Notifications shows app-calendar reminders; Integrations manages grants
             and the account-wide model choice. These buttons call our FastAPI endpoints.
           </p>

@@ -78,7 +78,7 @@ Open the corresponding chat sidebar: **Recents above Saved**, with independent s
 | Documents | Upload printed-English image → inspect/correct OCR → approve → index → attach collection. Empty scope must not broaden. |
 | Profile | Upload 3 files; fourth rejected. Make another Current; verify lookup. Current deletion protected; delete inactive file and replace it. |
 | Job search | Refresh public cache; open source. Profile preferences are not automatic filters. |
-| Applications | Sync inbox → review candidate/stage → confirm tracker update; do not claim unseen mail was processed. |
+| Applications | Add an application manually → update its stage → check the funnel and history. |
 | Chat controls | Navigate while thinking, Stop, hover Copy/Edit, save/continue, Unsave and clear rejection/approval status. |
 | Technology / cache | Switch next-request flow; expand diagrams; Refresh model/tool/collection metadata. No inference just to open a diagram. |
 
@@ -100,7 +100,7 @@ App asks are 50/day, shared across chats/models; cloud/local masks and approved 
 | Profile | Production: 3 uploads, fourth rejected; Current switch, extraction, original download and inactive delete/replacement passed. A natural DeepSeek V4.1 Flash prompt read Current via `get_resume` in 12.7 seconds. Suggestions remain reviewable. |
 | Current connections | Eight bounded read checks passed: Drive list, Doc read, Sheet tabs/cells, Contacts, Calendar, GitHub README and Gmail account access. No extra mail sent. |
 | Interface | Welcome → Sign in/Create account, persistent illustration, light/dark, desktop/mobile, login, Profile controls, delete-dialog Cancel, tool menus and Technology architecture verified. |
-| Existing safety | **262 backend + 30 frontend tests passed**, plus lint, typecheck and production build. Coverage includes sessions, ownership, scopes, RAG, privacy, approvals, duplicate writes and agent budgets. |
+| Existing safety | Backend and frontend regression checks passed, plus lint, typecheck and production build. Coverage includes sessions, ownership, scopes, RAG, privacy, approvals, duplicate writes and agent budgets. |
 | Limits | Live free providers can throttle/fail or remove models. Scanned-PDF OCR, automatic inbox scheduling and general image understanding are not included. |
 
 Use the actual tool details and provider receipts as evidence. Do not claim every combination, model or future free-tier state is guaranteed.

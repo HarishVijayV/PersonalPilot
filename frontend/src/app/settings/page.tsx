@@ -42,7 +42,7 @@ const cards = [
     id: "gmail",
     title: "Gmail & Contacts",
     icon: "link",
-    text: "Review inbox updates, find contacts and send approved drafts.",
+    text: "Find contacts and send approved drafts.",
   },
   {
     id: "calendar",
@@ -57,7 +57,7 @@ const cards = [
     text: "Explore repositories through MCP and review changes.",
   },
 ];
-const gmailServices = ["gmail", "gmail_send", "contacts"];
+const gmailServices = ["gmail_send", "contacts"];
 export default function SettingsPage() {
   const [picked, setPicked] = useState<{ ids: string[]; kind: string } | null>(
     null,
@@ -207,11 +207,11 @@ export default function SettingsPage() {
     configs.find((item) => item.is_primary);
   const gmailConnectedCount = gmailServices.filter((name) => services[name]?.connected).length;
   const gmailAccounts = new Set(gmailServices.filter((name) => services[name]?.connected).map((name) => services[name].account));
-  const gmailComplete = gmailConnectedCount === 3 && gmailAccounts.size === 1;
+  const gmailComplete = gmailConnectedCount === 2 && gmailAccounts.size === 1;
   function statusFor(id: string) {
     if (id === "models") return activeModel?.name || "Choose a model";
     if (id === "gmail" && gmailConnectedCount > 0)
-      return gmailComplete ? services.gmail?.account || "Connected" : gmailConnectedCount === 3 ? "Multiple accounts · reconnect Gmail" : `${gmailConnectedCount} of 3 permissions connected`;
+      return gmailComplete ? services.gmail_send?.account || "Connected" : gmailConnectedCount === 2 ? "Multiple accounts · reconnect Gmail" : `${gmailConnectedCount} of 2 permissions connected`;
     const service = services[id];
     return service?.connected
       ? service.account || "Connected"
@@ -432,13 +432,13 @@ export default function SettingsPage() {
                 {open === "calendar"
                   ? "Read, create and update events in your dedicated PersonalPilot calendar. Changes require approval. Google delivers reminders when this website is closed; in-app alerts update while you are here."
                   : open === "gmail"
-                    ? "Connect Gmail once to enable inbox updates, approved email sending and contact lookup. Google asks for all three permissions together. Drive and Calendar stay separate, and sending still requires your approval."
+                    ? "Connect Gmail once for approved email sending and contact lookup. Inbox reading is not requested. Drive and Calendar stay separate, and sending still requires your approval."
                     : "One Google connection covers Drive, Docs and Sheets for files created or explicitly selected for this app. Connect or disconnect them together. Document and spreadsheet edits require approval."}
               </p>
               {open === "gmail" && <div className="mt-4 flex flex-wrap items-center gap-3">
-                <button className={button} disabled={busy || !services.gmail?.configured} onClick={() => void connect("gmail_bundle")}>{gmailComplete ? "Reconnect Gmail" : "Connect Gmail"}</button>
-                {gmailConnectedCount > 0 && <button className={secondary} disabled={busy} onClick={() => void action(() => request("/connectors/gmail_bundle", { method: "DELETE" }), "Gmail, sending and contacts disconnected.")}>Disconnect Gmail</button>}
-                <p className="text-xs text-[var(--text-secondary)]">{gmailComplete ? services.gmail?.account || "All three permissions connected" : gmailConnectedCount > 0 ? "Reconnect once to enable all three permissions for the same account." : services.gmail?.configured ? "One account · one Google consent flow" : "The app owner needs to configure Google sign-in first."}</p>
+                <button className={button} disabled={busy || !services.gmail_send?.configured} onClick={() => void connect("gmail_bundle")}>{gmailComplete ? "Reconnect Gmail" : "Connect Gmail"}</button>
+                {gmailConnectedCount > 0 && <button className={secondary} disabled={busy} onClick={() => void action(() => request("/connectors/gmail_bundle", { method: "DELETE" }), "Gmail sending and contacts disconnected.")}>Disconnect Gmail</button>}
+                <p className="text-xs text-[var(--text-secondary)]">{gmailComplete ? services.gmail_send?.account || "Both permissions connected" : gmailConnectedCount > 0 ? "Reconnect once to enable both permissions for the same account." : services.gmail_send?.configured ? "One account · one Google consent flow" : "The app owner needs to configure Google sign-in first."}</p>
               </div>}
               {open === "drive" && <>
                 <div className="mt-4 flex flex-wrap items-center gap-3">
@@ -498,7 +498,6 @@ export default function SettingsPage() {
               {open !== "drive" && <div className="mt-4 space-y-3">
                 {(open === "gmail"
                   ? [
-                      ["gmail", "Read inbox updates"],
                       ["gmail_send", "Send approved mail"],
                       ["contacts", "Search contacts"],
                     ]
@@ -516,7 +515,7 @@ export default function SettingsPage() {
                   >
                     <div>
                       <p className="text-sm font-medium">{label}</p>
-                      {open === "gmail" && <p className="mt-1 text-xs text-[var(--text-secondary)]">{id === "gmail" ? "Read job-related updates for your Applications tracker." : id === "gmail_send" ? "Send the exact draft after you approve its review card." : "Find saved names and email addresses for recipients."}</p>}
+                      {open === "gmail" && <p className="mt-1 text-xs text-[var(--text-secondary)]">{id === "gmail_send" ? "Send the exact draft after you approve its review card." : "Find saved names and email addresses for recipients."}</p>}
                       <p className="mt-1 text-xs text-[var(--text-muted)]">
                         {services[id]?.connected
                           ? services[id].account || "Connected"

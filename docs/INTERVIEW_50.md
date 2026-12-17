@@ -57,7 +57,7 @@ Use these short answers with the [application guide](BUILD_AND_INTERVIEW_GUIDE.m
     Identity login proves who the user is. Service consent grants separate scopes, and the owner must enable the corresponding Google APIs.
 
 19. **Why does Gmail cover several functions?**
-    One consent requests inbox, send and contact capabilities together. Each tool still checks its required grant; Calendar and Drive remain separate.
+    One consent requests sending and contact lookup together. Each tool checks its required grant; Calendar and Drive remain separate.
 
 20. **Can one app registration serve many accounts?**
     Yes. The owner registers once with Google/GitHub; each user grants delegated access to their own resources. Tokens remain account-scoped.
@@ -131,8 +131,8 @@ Use these short answers with the [application guide](BUILD_AND_INTERVIEW_GUIDE.m
 43. **Where do jobs come from?**
     Public Arbeitnow/Remotive feeds are cached on demand. Default search uses fetch recency; optional Profile preferences are not automatic search filters.
 
-44. **What do inbox sync and notifications do?**
-    Rules find application candidates from recent Gmail messages; the user reviews tracker changes. The visible app polls reminders; Calendar owns its provider reminders.
+44. **How do applications and notifications work?**
+    Applications and stages are updated manually. Approved tool results, saved follow-up drafts and Calendar reminders appear in the bell. The visible app polls every minute; Calendar also owns its provider reminders.
 
 45. **Do your JWTs use public/private signing keys?**
     App sessions use HS256 with a shared secret. Google identity uses RS256/JWKS. Signing protects integrity; it is separate from encryption.

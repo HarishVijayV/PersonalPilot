@@ -307,11 +307,11 @@ export const technologies: Technology[] = [
     name: "Gmail & Contacts",
     group: "connections",
     service: "gmail",
-    role: "Inbox suggestions, contacts and mail drafts",
+    role: "Contacts and approved email sending",
     runs: "Gmail / People REST APIs",
-    code: "backend/app/routers/inbox.py",
+    code: "backend/app/services/connectors.py",
     detail:
-      "One Connect Gmail consent requests inbox-read, send and contact scopes together. Encrypted per-user records enable the three capabilities; Drive stays separate. Inbox sync proposes tracker updates; emails send only after approval.",
+      "One Connect Gmail consent requests email sending and contact lookup. Inbox reading is not requested. Encrypted per-user credentials keep accounts separate; emails send only after approval.",
   },
   {
     id: "calendar",

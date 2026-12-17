@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.core.crypto import encrypt, decrypt
+from app.core.features import require_gmail_inbox_sync
 from app.db import get_db
 from app.deps import get_current_claims
 from app.models import (
@@ -41,12 +42,13 @@ def status(claims=Depends(get_current_claims), db: Session = Depends(get_db)):
         "last_synced_at": row.last_synced_at.isoformat()
         if row and row.last_synced_at
         else None,
-        "message": "Read-only, on-demand sync. You review suggestions before changing applications.",
+        "message": "Manage Gmail sending and Contacts in Integrations.",
     }
 
 
 @router.get("/auth/google/connect")
 def connect(request: Request, claims=Depends(get_current_claims), db: Session = Depends(get_db)):
+    require_gmail_inbox_sync()
     return begin_connect(db, claims["sub"], "gmail", trusted_frontend(request))
 
 
@@ -151,8 +153,9 @@ async def fetch_messages(token):
         return result
 
 
-@router.post("/applications/sync-inbox")
+@router.post("/applications/sync-inbox", include_in_schema=False)
 async def sync_inbox(claims=Depends(get_current_claims), db: Session = Depends(get_db)):
+    require_gmail_inbox_sync()
     row = credential(db, claims["sub"], "gmail")
     if not row:
         raise HTTPException(409, "Connect Gmail first")
@@ -206,13 +209,15 @@ async def sync_inbox(claims=Depends(get_current_claims), db: Session = Depends(g
     }
 
 
-@router.get("/applications/sync-status")
+@router.get("/applications/sync-status", include_in_schema=False)
 def sync_status(_=Depends(get_current_claims)):
+    require_gmail_inbox_sync()
     return {"status": "idle", "message": "Sync runs only when you click Sync inbox"}
 
 
-@router.get("/applications/inbox-candidates")
+@router.get("/applications/inbox-candidates", include_in_schema=False)
 def candidates(claims=Depends(get_current_claims), db: Session = Depends(get_db)):
+    require_gmail_inbox_sync()
     rows = (
         db.query(InboxCandidate)
         .filter(
@@ -245,13 +250,14 @@ class Review(BaseModel):
     status: Status = "applied"
 
 
-@router.post("/applications/inbox-candidates/{candidate_id}/review")
+@router.post("/applications/inbox-candidates/{candidate_id}/review", include_in_schema=False)
 def review(
     candidate_id: str,
     payload: Review,
     claims=Depends(get_current_claims),
     db: Session = Depends(get_db),
 ):
+    require_gmail_inbox_sync()
     row = (
         db.query(InboxCandidate)
         .filter(

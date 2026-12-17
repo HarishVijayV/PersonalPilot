@@ -80,7 +80,7 @@ def disconnect(
 ):
     if name not in {*SCOPES, "github"}:
         raise HTTPException(404, "Service not supported")
-    names = GMAIL_SERVICES if name == "gmail_bundle" else (name,)
+    names = ("gmail", *GMAIL_SERVICES) if name == "gmail_bundle" else (name,)
     for service_name in names:
         row = credential(db, claims["sub"], service_name)
         if row:
