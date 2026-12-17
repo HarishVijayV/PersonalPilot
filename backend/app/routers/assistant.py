@@ -525,6 +525,9 @@ async def ask(
     if previous_actions:
         statuses = [{"operation": item["operation"], "status": item["status"]} for item in previous_actions.values()]
         messages.append({"role": "system", "content": "Trusted current status of earlier approval plans: " + json.dumps(statuses) + ". A dismissed plan was rejected; do not claim it is still waiting or has executed. Only completed receipts prove completion."})
+    clarification_followup = bool(previous and previous[-1].get("clarification_pending"))
+    if clarification_followup:
+        messages.append({"role": "system", "content": "The previous reply already asked this user to clarify. Do not ask another clarification for the same task. Use the details they supplied and safe defaults only for optional presentation, result count or formatting. Never guess a recipient, file, repository, date for a write, permission or private value. If a required target remains ambiguous, explain that no action can safely be prepared and stop. A genuinely new task is handled normally."})
     messages.append({"role": "user", "content": question})
     tool_calls, private_calls, recorded_calls, sources, seen = [], [], [], [], {}
     final, selected, stopped = "", None, False
@@ -536,7 +539,8 @@ async def ask(
             nonlocal selected, model_id
             if clarification_needed:
                 schemas = []
-                context = context + [{"role": "system", "content": "A tool needs clarification. Ask one short question using the tool's message. Do not make more tool calls, guess another target, or claim any change happened."}]
+                instruction = "A required target is still ambiguous after the one clarification round. Explain the missing target without asking again. Do not make more tool calls, guess or claim a change happened." if clarification_followup else "A tool needs clarification. Ask one short question using the tool's message. Do not make more tool calls, guess another target, or claim any change happened."
+                context = context + [{"role": "system", "content": instruction}]
             if private_preview:
                 if datetime.now(timezone.utc) >= expires:
                     raise HTTPException(
@@ -585,7 +589,7 @@ async def ask(
                 if error.status_code != 409:
                     raise
                 clarification_needed = True
-                result, citations = {"needs_clarification": True, "message": str(error.detail)}, []
+                result, citations = {"needs_clarification": not clarification_followup, "cannot_proceed_safely": clarification_followup, "message": str(error.detail)}, []
                 if payload.mask_pii:
                     from app.services.privacy import mask_structure
                     result = mask_structure(result, registry, known_names(db, claims["sub"]))
@@ -614,6 +618,8 @@ async def ask(
             initial_tool=("search_documents", {"query": question}) if scope is not None else None,
         )
         final, stopped = plan.answer, plan.stopped
+        if clarification_followup and clarification_needed:
+            final = "I still couldn't identify the required target safely. No external change was made. I used no guessed recipient, file or private value; you can choose the target directly in the workspace before trying the action."
         chat_runs.check(claims["sub"], payload.request_id)
         try:
             restored = registry.restore(final) if payload.mask_pii else final
@@ -691,6 +697,7 @@ async def ask(
                     "iterations": plan.model_calls,
                     "stopped_early": stopped,
                     "resume_draft_id": resume_draft.id if resume_draft else None,
+                    "clarification_pending": clarification_needed and not clarification_followup,
                     "private_trace": private_trace,
                 }
             ]

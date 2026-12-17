@@ -273,11 +273,17 @@ export default function AssistantWorkspace({
     [opening, setOpening] = useState(false);
   const [requestId, setRequestId] = useWorkspaceState(workspaceMode, "requestId", "");
   const [stopping, setStopping] = useWorkspaceState(workspaceMode, "stopping", false);
+  const [activeRequest, setActiveRequest] = useWorkspaceState<AbortController | null>(workspaceMode, "activeRequest", null);
   async function stop() {
     if (!requestId || stopping) return;
-    setStopping(true);
-    try { await request(`/agents/runs/${requestId}/stop`, { method: "POST" }); }
-    catch (error) { setNotice((error as Error).message); setStopping(false); }
+    const stoppedId = requestId;
+    activeRequest?.abort();
+    setActiveRequest(null); setBusy(false); setMasking(false); setStopping(false); setRequestId("");
+    setTurns((rows) => rows.map((row, index) => index === rows.length - 1 && !row.result ? { ...row, error: "Stopped. No further response will be added." } : row));
+    setPreview(null); setReviewed(false);
+    setNotice("Stopped. Completed actions cannot be undone; check history before repeating an uncertain write.");
+    void request(`/agents/runs/${stoppedId}/stop`, { method: "POST", signal: AbortSignal.timeout(10000) })
+      .catch(() => setNotice("Stopped in this browser. Backend cancellation could not be confirmed; check history before repeating the task."));
   }
   const composerRef = useRef<HTMLTextAreaElement>(null),
     scrollRef = useRef<HTMLDivElement>(null),
@@ -393,12 +399,15 @@ export default function AssistantWorkspace({
       setMessage("");
       followRef.current = true;
       setTurns((rows) => [...rows, { question }]);
+      const controller = new AbortController(); setActiveRequest(controller);
       try {
         const runId = crypto.randomUUID(); setRequestId(runId); setStopping(false);
         const result = await request<Preview>("/privacy/preview", {
           method: "POST",
+          signal: controller.signal,
           body: JSON.stringify({ text: question, source: maskerSource, request_id: runId }),
         });
+        if (controller.signal.aborted) return;
         const editable = {
           ...result,
           masked_text: result.masked_text || result.candidate,
@@ -410,13 +419,13 @@ export default function AssistantWorkspace({
         ]);
         if (!result.valid) setNotice(result.message);
       } catch (error) {
+        if (controller.signal.aborted) return;
         setTurns((rows) => [
           ...rows.slice(0, -1),
           { question, error: (error as Error).message },
         ]);
       } finally {
-        setMasking(false);
-        setRequestId(""); setStopping(false);
+        if (!controller.signal.aborted) { setMasking(false); setRequestId(""); setStopping(false); setActiveRequest(null); }
         setMaskerAttempt((value) => value + 1);
       }
       return;
@@ -432,6 +441,7 @@ export default function AssistantWorkspace({
     setBusy(true);
     setNotice("");
     if (!protectedMode) setTurns((v) => [...v, { question }]);
+    const controller = new AbortController(); setActiveRequest(controller);
     try {
       const runId = crypto.randomUUID(); setRequestId(runId); setStopping(false);
       const result = await api.ask(
@@ -449,7 +459,9 @@ export default function AssistantWorkspace({
         protectedMode && saveReplay,
         edited ? undefined : savedChats.current?.id,
         { request_id: runId },
+        controller.signal,
       );
+      if (controller.signal.aborted) return;
       savedChats.updated(result.saved_chat);
       setConversation(result.conversation_id);
       if (result.model_fallback)
@@ -487,6 +499,7 @@ export default function AssistantWorkspace({
         .then(setRecent)
         .catch(() => {});
     } catch (e) {
+      if (controller.signal.aborted) return;
       setTurns((v) => [
         ...v.slice(0, -1),
         {
@@ -496,8 +509,7 @@ export default function AssistantWorkspace({
         },
       ]);
     } finally {
-      setBusy(false);
-      setRequestId(""); setStopping(false);
+      if (!controller.signal.aborted) { setBusy(false); setRequestId(""); setStopping(false); setActiveRequest(null); }
       composerRef.current?.focus();
     }
   }

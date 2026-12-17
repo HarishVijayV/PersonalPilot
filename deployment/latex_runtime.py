@@ -50,6 +50,8 @@ def compile_pdf(source):
                     creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
                 raise HTTPException(504, "LaTeX rendering reached its time limit") from None
             if result.returncode or not result.stdout.startswith(b"%PDF-"):
+                if b"not found" in result.stderr or b"not cached" in result.stderr:
+                    raise HTTPException(503, "The offline renderer needs a package update. Run start-masker.bat to prepare the current renderer image.")
                 raise HTTPException(422, "The LaTeX source could not compile with the cached resume packages. Check its syntax or use formatted text preview.")
             if len(result.stdout) > 3_000_000:
                 raise HTTPException(413, "Rendered PDF exceeds 3 MB")

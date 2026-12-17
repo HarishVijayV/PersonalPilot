@@ -148,7 +148,7 @@ Use a small enabled test repository. Existing UTF-8 file edits are bounded and c
 |---|---|---|
 | R1 · complete conversion | “Convert my active resume to complete LaTeX. Keep all facts and return the full document.” | Complete source, inactive AI version, review then Activate. Download `.tex`. |
 | R2 · job tailoring | “Find analyst jobs, read the first matching job and tailor my active resume to it without inventing experience.” | Search/read happen inside Resume; no copying a job reference across pages. AI draft stays inactive. |
-| R3 · version/edit/export | Upload a demo PDF or `.tex`; edit Text/LaTeX; Save; open an older version; Activate the chosen version; download. | Manual Save creates an active version. AI drafts need activation. Original PDF keeps its bytes/layout; edited LaTeX uses local TeX when the native bridge/Docker is ready, otherwise a labelled formatted preview. |
+| R3 · version/edit/export | Upload a demo PDF or `.tex`; edit Text/LaTeX; Save; open an older version; Activate the chosen version; download. | Manual Save creates an active version. AI drafts need activation. Original PDF keeps its bytes/layout; Document → Auto / Local LaTeX / Clean PDF selects rendering. Local needs start-masker.bat + Docker; Auto can fall back. Original PDF stays unchanged. |
 
 Resume has **five tools**: I2, I3, I4, I7 and I8. It uses a 6,000-token output ceiling per call; storage capacity is larger than the context sent to the model. Review long outputs for completeness.
 
@@ -206,11 +206,22 @@ These are bounded synthetic cases with real connected providers and ordinary app
 | PDF rendering | Real offline Tectonic compile and authenticated public-tunnel PDF succeeded. Native GPU launcher prepares its small Docker image. | Docker/local tunnel must run. Bad source/unsupported packages use a labelled Unicode ReportLab fallback. No TeX distribution deployed to Vercel. |
 | Flow architecture | Single and Agentic tested; same selected model, scoped specialists, bounded handoffs, protected labels in every Lab reasoning role. | Single/Resume 5 model turns; Agentic 8 total; 12 tool/delegation calls. 50/day does not increase these per-request budgets. |
 | Chat UI / cache | Numbered sources; friendly cards/rejection; actual tool details; copy/edit branches; owned Stop; 60-second, 32-entry metadata cache. | Stop cannot undo completed writes. Source code inside fenced blocks remains unchanged. |
-| Automated checks | **249 backend tests**, **28 frontend tests**, 9 launcher checks, model-runtime checks, frontend lint/types/build and Ruff passed. | These checks are not an independent security audit. |
+| Automated checks | **252 backend tests**, **28 frontend tests**, 9 launcher checks, model-runtime checks, frontend lint/types/build and Ruff passed. | These checks are not an independent security audit. |
 | Production release · 17 December | Backend/frontend reached **READY**. Real login, three Saved lists, five Resume tools, both flow settings, authenticated local PDF through the proxy (**6,340 bytes**) and Stop-before-start passed. A disposable normal account admitted ask 50 and rejected 51 without inference; the main account's counters were untouched. | Local RTX bridge was reachable. API checks verify wiring; they do not measure general model quality. |
 | Browser presentation | Light/dark login illustration and pause passed; mobile had no horizontal overflow. Saved chat opened with its composer, numbered source/file type, actual Single-flow tools, editable user message/Cancel, document text, cell grids, Calendar card and clear rejection. Source target was a new tab. | Cards used explicitly labelled synthetic UI fixtures; real provider actions were checked separately above. |
 | Continuous login flow | Large messages now travel into/out of service boxes; icon controls pause or step through all eight stages. The masked final reply appears before Python restores it. On production, all eight desktop steps kept identical hero/form coordinates; **1366×768 fit without page scrolling**. Mobile **390 px** had no horizontal overflow; light/dark and pause passed. | Fictional animation only, no inference or email. Small screens scroll vertically; paused messages stay full-size. |
 | Allowances | Current quota tests admit slot **50** and reject **51**; prior usage preserved. Most feature buckets are separate; asks are shared across the three chats. | Local owner allowance remains 100. Provider credits, traffic/rate limits and storage are separate. No unlimited free service claim. |
+
+**Latest focused fixes and checks:**
+
+| Check | Result |
+|---|---|
+| Reported resume failure | Reproduced missing 11pt/small math font files in the offline cache; launcher revision checking and font warmups fixed it. Existing source compiled to 3 pages. |
+| Compact resume | A layout-only inactive review version compiled to 2 pages. Body text matched; both pages visually checked. Active original PDF unchanged. |
+| DOCX comparison | Local PDF conversion retained the original file's normalized word tokens; native Word layout remains unverified. Current DOCX ingestion is text extraction, so prefer original TeX for this editor. |
+| Clarification | A two-turn ambiguous-edit regression stopped after one clarification and saved no guessed draft. Optional defaults never replace required recipients or targets. |
+| Repeated demo Doc text | Verified **3 normal and 3 private review appends** in the same synthetic Google Doc, from repeated approved A6/P4 test captures. They are expected audit evidence, not an autonomous write loop; left intact. |
+| Stop / landing / renderer UI | Stop now aborts the client immediately and ignores late completion. Landing highlights one current node, shows a single direction/route and uses transparent, wider columns. Resume has explicit Auto / Local LaTeX / Clean PDF controls. Production interaction checks follow deployment. |
 
 Only the intended synthetic collection, Doc/Sheet, no-guest event and Saved runs remain for demos. Disposable retest chats, browser-test account and its settings were removed. Encrypted pre-replacement backups live outside Git. Opening a recording repeats no actions. Approvals remain required for new writes.
 

@@ -85,7 +85,10 @@ def latex_to_text(latex: str) -> str:
     instead would burn tokens on syntax and tempt it to "fix" formatting it shouldn't
     touch.
     """
-    text = latex
+    # Preamble definitions contain dimensions and macro arguments, not resume
+    # prose. Keep them out of both the LLM text view and formatted fallback.
+    body = re.search(r"\\begin\{document\}([\s\S]*?)\\end\{document\}", latex)
+    text = body.group(1) if body else latex
 
     text = re.sub(r"(?<!\\)%.*", "", text)  # comments (not \%)
     text = re.sub(
@@ -94,7 +97,7 @@ def latex_to_text(latex: str) -> str:
         "",
         text,
     )  # preamble noise
-    text = re.sub(r"\\(begin|end)\{[^}]*\}", "\n", text)  # environments
+    text = re.sub(r"\\(begin|end)\{[^}]*\}(?:\[[^\]]*\])?", "\n", text)  # environments
     text = re.sub(
         r"\\(section|subsection|subsubsection)\*?\{([^}]*)\}", r"\n\n\2\n", text
     )
@@ -105,7 +108,9 @@ def latex_to_text(latex: str) -> str:
         text,
     )  # keep the visible arg
     text = re.sub(r"\\item\s*", "- ", text)
-    text = re.sub(r"\\\\|\\newline|\\par", "\n", text)
+    text = re.sub(r"\\(?:vspace|hspace)\*?\s*\{[^}]*\}", "", text)
+    text = re.sub(r"\\\\(?:\s*\[[^\]]*\])?|\\newline|\\par\b", "\n", text)
+    text = re.sub(r"\\(?:LARGE|Large|large|small|footnotesize|normalsize|bfseries|itshape|noindent|centering|hfill)\b", "", text)
     # Inline math is usually a separator glyph in a resume ($\cdot$, $\bullet$). Replace
     # the whole span with a bullet rather than stripping only the command, which would
     # otherwise leave stray "$$" in the text handed to the agents.
@@ -119,6 +124,7 @@ def latex_to_text(latex: str) -> str:
         .replace("\\%", "%")
         .replace("\\_", "_")
     )
+    text = re.sub(r"\\[,;!:]", " ", text)
     text = re.sub(r"[{}]", "", text)
     text = re.sub(r"\n{3,}", "\n\n", text)
     text = re.sub(r"[ \t]{2,}", " ", text)

@@ -82,7 +82,8 @@ def display_exchanges(context):
                                   "mode": item.get("flow_mode", "single"), "delegations": item.get("delegations", []),
                                   "tool_calls": calls, "sources": item.get("sources", []),
                                   "iterations": item.get("iterations"), "stopped_early": item.get("stopped_early", False),
-                                  "resume_draft_id": item.get("resume_draft_id")},
+                                  "resume_draft_id": item.get("resume_draft_id"),
+                                  "clarification_pending": item.get("clarification_pending", False)},
                        "journey": item.get("private_trace")})
     return result
 

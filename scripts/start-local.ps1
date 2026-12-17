@@ -126,8 +126,15 @@ for ($i = 0; $i -lt 30; $i++) {
 if (-not $bridgeReady) { throw 'The model bridge did not become ready. Check deployment/local-tools/native-masker-error.log for GPU mode, or Docker bridge logs for CPU mode, then rerun this BAT.' }
 if ($Gpu) { try {
     Ensure-DockerReady
-    & docker image inspect 'personalpilot-latex:0.17.0' *> $null
-    if ($LASTEXITCODE -ne 0) {
+    $taskLatexRevision = ''
+    try {
+        $taskLatexImage = & docker image inspect 'personalpilot-latex:0.17.0' 2>$null
+        if ($LASTEXITCODE -eq 0) {
+            $taskLatexInfo = $taskLatexImage | ConvertFrom-Json
+            $taskLatexRevision = $taskLatexInfo[0].Config.Labels.'com.personalpilot.latex-revision'
+        }
+    } catch { $taskLatexRevision = '' }
+    if ($taskLatexRevision -ne '2') {
         Write-Host 'Preparing the isolated LaTeX renderer once. Resume packages are cached for offline rendering.'
         & docker build -t 'personalpilot-latex:0.17.0' -f (Join-Path $taskRoot 'deployment/latex.Dockerfile') (Join-Path $taskRoot 'deployment')
         if ($LASTEXITCODE -ne 0) { throw 'LaTeX image build failed.' }

@@ -29,7 +29,7 @@ export const technologies: Technology[] = [
     id: "latex-workspace", name: "LaTeX workspace", group: "ai", badge: "TeX",
     role: "Source editing and reviewed resume versions", runs: "Browser + FastAPI + SQL",
     code: "app/resume/page.tsx · services/resume_editor.py · routers/resume.py",
-    detail: "The Resume LLM reads the selected editor version. Exact replacements preserve untouched source and create inactive drafts for review; full conversion allows 6,000 output tokens. Original PDFs preserve layout. Native GPU start-masker.bat also prepares an offline, non-root Tectonic Docker renderer through the authenticated tunnel. Unavailable or failed compilation falls back to a labelled Unicode ReportLab preview. PDF-to-LaTeX is reconstruction, not exact source recovery. Keep up to 30 versions; export .tex/.txt/PDF.",
+    detail: "The Resume LLM reads the selected editor version. Exact replacements preserve untouched source and create inactive drafts for review; full conversion allows 6,000 output tokens. Original PDFs preserve layout. Native GPU start-masker.bat also prepares an offline, non-root Tectonic Docker renderer through the authenticated tunnel. The Document view offers Auto, Local LaTeX and Clean PDF. Auto can fall back to a labelled ReportLab preview; explicit Local reports errors. Standard 10/11/12pt and math fonts are cached; the BAT updates older renderer images. Modal performs masking only, not TeX compilation. PDF-to-LaTeX is reconstruction, not exact source recovery. Keep up to 30 versions; export .tex/.txt/PDF.",
   },
   {
     id: "next",

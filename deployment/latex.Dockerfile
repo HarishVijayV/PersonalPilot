@@ -8,9 +8,16 @@ ENV XDG_CACHE_HOME=/opt/tex-cache
 WORKDIR /warmup
 COPY latex-warmup.tex /warmup/resume.tex
 RUN tectonic --untrusted --keep-logs resume.tex \
+ && sed 's/10pt/11pt/' resume.tex > eleven.tex \
+ && tectonic --untrusted eleven.tex \
+ && sed 's/10pt/12pt/' resume.tex > twelve.tex \
+ && tectonic --untrusted twelve.tex \
  && printf '\\documentclass{article}\\usepackage{fontawesome}\\begin{document}Test\\end{document}\n' > resume.tex \
  && tectonic --untrusted resume.tex \
  && chmod -R a+rX /opt/tex-cache
+COPY latex-fonts-warmup.tex /warmup/fonts.tex
+RUN tectonic --untrusted /warmup/fonts.tex && chmod -R a+rX /opt/tex-cache
+LABEL com.personalpilot.latex-revision="2"
 WORKDIR /output
 USER 10001:10001
 ENTRYPOINT ["/bin/sh", "-c", "tectonic --untrusted --only-cached --outdir /output /input/resume.tex >&2 && cat /output/resume.pdf"]

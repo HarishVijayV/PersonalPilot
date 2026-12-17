@@ -23,6 +23,7 @@ MAX_UPLOAD_BYTES = 3 * 1024 * 1024
 @router.get("/download")
 async def download_resume(
     fmt: str = Query("pdf", pattern="^(tex|txt|pdf)$"),
+    renderer: str = Query("auto", pattern="^(auto|local|formatted)$"),
     version_id: str | None = None,
     claims: dict = Depends(get_current_claims),
     db: Session = Depends(get_db),
@@ -35,7 +36,7 @@ async def download_resume(
     if not version:
         raise HTTPException(404, "Resume version not found")
     if fmt in {"txt", "tex"}:
-        content = version.content_latex if fmt == "tex" else version.content_text
+        content = version.content_latex if fmt == "tex" else latex_to_text(version.content_latex) if version.content_latex else version.content_text
         if not content:
             raise HTTPException(
                 409,
@@ -46,20 +47,46 @@ async def download_resume(
             media_type="text/plain",
             headers={"Content-Disposition": f'attachment; filename="resume.{fmt}"'},
         )
-    if version.source_format == "pdf" and version.original_file:
+    if version.source_format == "pdf" and version.original_file and renderer == "auto":
         data = version.original_file
         renderer, warning = "original_pdf", None
     else:
-        data, warning = await local_latex(db, version.content_latex) if version.content_latex else (None, None)
+        if version.content_latex and renderer != "formatted":
+            from app.core.usage import reserve, feature_limit
+            reserve(claims["sub"], "LaTeX renders", feature_limit(claims["role"]))
+        data, warning = await local_latex(db, version.content_latex) if version.content_latex and renderer != "formatted" else (None, None)
+        if renderer == "local" and not data:
+            detail = (warning or "Select a LaTeX version and start the local renderer first.").replace("; showing formatted text.", ".")
+            raise HTTPException(503, detail + " Choose Auto or Clean PDF for a formatted preview.")
         renderer = "local_latex" if data else "formatted_text"
         if not data:
-            data = formatted_pdf(version.content_text)
+            data = formatted_pdf(latex_to_text(version.content_latex) if version.content_latex else version.content_text)
     return Response(
         content=data,
         media_type="application/pdf",
         headers={"Content-Disposition": 'inline; filename="resume.pdf"', "X-Resume-Renderer": renderer,
                  **({"X-Resume-Warning": warning} if warning else {})},
     )
+
+
+@router.get("/renderers")
+async def renderers(claims=Depends(get_current_claims), db: Session = Depends(get_db)):
+    import httpx
+    from app.core.usage import reserve
+    from app.services.masking import laptop_connection
+    reserve(claims["sub"], "resume renderer checks", 120)
+    url, token, enabled = laptop_connection(db)
+    available = False
+    if enabled:
+        if hasattr(token, "get_secret_value"):
+            token = token.get_secret_value()
+        try:
+            async with httpx.AsyncClient(timeout=5, follow_redirects=False) as client:
+                result = await client.get(url.rstrip("/") + "/health", headers={"Authorization": "Bearer " + token, "ngrok-skip-browser-warning": "true"})
+            available = result.status_code == 200 and result.json().get("latex_available") is True
+        except (httpx.HTTPError, ValueError):
+            pass
+    return {"local_available": available, "local_label": "Local LaTeX", "formatted_available": True}
 
 
 class VersionOut(BaseModel):
@@ -90,7 +117,7 @@ def _to_out(version: ResumeVersion) -> VersionOut:
         tailored_for_posting_id=version.tailored_for_posting_id,
         change_summary=version.change_summary,
         created_at=version.created_at.isoformat(),
-        preview=(version.content_text or "")[:200],
+        preview=(latex_to_text(version.content_latex) if version.content_latex else version.content_text or "")[:200],
         has_original=bool(version.original_file),
     )
 
@@ -145,7 +172,7 @@ def get_active(
         "exists": True,
         "id": version.id,
         "label": version.label,
-        "content_text": version.content_text,
+        "content_text": latex_to_text(version.content_latex) if version.content_latex else version.content_text,
         "content_latex": version.content_latex,
         "source_format": version.source_format,
         "has_original_pdf": version.source_format == "pdf"
@@ -212,7 +239,7 @@ def get_version(version_id: str, claims=Depends(get_current_claims), db: Session
         raise HTTPException(404, "Resume version not found")
     return {
         "exists": True, "id": version.id, "label": version.label,
-        "content_text": version.content_text, "content_latex": version.content_latex,
+        "content_text": latex_to_text(version.content_latex) if version.content_latex else version.content_text, "content_latex": version.content_latex,
         "source_format": version.source_format, "is_active": version.is_active,
         "has_original_pdf": version.source_format == "pdf" and bool(version.original_file),
     }

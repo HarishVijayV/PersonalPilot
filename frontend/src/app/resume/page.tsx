@@ -33,17 +33,30 @@ function ResumeWorkspace() {
   const [thinking, setThinking] = useWorkspaceState("resume", "thinking", false);
   const [requestId, setRequestId] = useWorkspaceState("resume", "requestId", "");
   const [stopping, setStopping] = useWorkspaceState("resume", "stopping", false);
+  const [activeRequest, setActiveRequest] = useWorkspaceState<AbortController | null>("resume", "activeRequest", null);
   async function stop() {
     if (!requestId || stopping) return;
-    setStopping(true);
-    try { await request(`/agents/runs/${requestId}/stop`, { method: "POST" }); }
-    catch (error) { setMessage((error as Error).message); setStopping(false); }
+    const stoppedId = requestId;
+    activeRequest?.abort(); setActiveRequest(null); setThinking(false); setRequestId(""); setStopping(false);
+    setTurns((rows) => rows.map((row, index) => index === rows.length - 1 && !row.result ? { ...row, error: "Stopped." } : row));
+    setMessage("Stopped. Your selected resume is unchanged; a draft already saved on the server may remain in Versions.");
+    void request(`/agents/runs/${stoppedId}/stop`, { method: "POST", signal: AbortSignal.timeout(10000) })
+      .catch(() => setMessage("Stopped in this browser. Backend cancellation could not be confirmed; check Versions before repeating the edit."));
   }
   const [active, setActive] = useState<ActiveResume | null>(null), [versions, setVersions] = useState<ResumeVersion[]>([]);
   const [saving, setSaving] = useState(false), [message, setMessage] = useState("");
   const [pdf, setPdf] = useState(""), [pdfVersion, setPdfVersion] = useState(""), [rendering, setRendering] = useState(false), [pdfError, setPdfError] = useState("");
   const [previewRevision, setPreviewRevision] = useState(0);
   const [renderer, setRenderer] = useState(""), [renderWarning, setRenderWarning] = useState("");
+  const [renderMode, setRenderMode] = useWorkspaceState<"auto" | "local" | "formatted">("resume", "renderMode", "auto");
+  const [localRenderer, setLocalRenderer] = useState(false), [checkingRenderer, setCheckingRenderer] = useState(false);
+  const checkRenderer = useCallback(async () => {
+    setCheckingRenderer(true);
+    try { const status = await request<{ local_available: boolean }>("/resume/renderers"); setLocalRenderer(status.local_available); }
+    catch { setLocalRenderer(false); }
+    finally { setCheckingRenderer(false); }
+  }, []);
+  useEffect(() => { void checkRenderer(); }, [checkRenderer]);
   const questionRef = useRef<HTMLTextAreaElement>(null), chatEnd = useRef<HTMLDivElement>(null);
   const selected = editor.document, busy = saving || thinking || openingRecent || savedChats.opening;
   const isActive = !!selected?.id && selected.id === active?.id;
@@ -101,12 +114,12 @@ function ResumeWorkspace() {
     let cancelled = false;
     const versionId = selected.id;
     setRendering(true); setPdfError("");
-    void api.previewResumePdf(versionId).then((preview) => {
+    void api.previewResumePdf(versionId, renderMode).then((preview) => {
       if (cancelled) { URL.revokeObjectURL(preview.url); return; }
       setPdf(preview.url); setPdfVersion(versionId); setRenderer(preview.renderer); setRenderWarning(preview.warning || "");
     }).catch((error) => { if (!cancelled) setPdfError(error.message); }).finally(() => { if (!cancelled) setRendering(false); });
     return () => { cancelled = true; };
-  }, [editor.tab, selected?.id, previewRevision]);
+  }, [editor.tab, selected?.id, previewRevision, renderMode]);
 
   async function perform(work: () => Promise<unknown>, success: string, reset = true) {
     setSaving(true); setMessage("");
@@ -145,21 +158,25 @@ function ResumeWorkspace() {
     if (!prompt || busy || editor.dirty) return;
     const index = edited?.index ?? turns.length;
     setTurns((previous) => [...previous, { question: prompt }]); setQuestion(""); setThinking(true); setMessage("");
+    const controller = new AbortController(); setActiveRequest(controller);
     try {
       const runId = crypto.randomUUID(); setRequestId(runId); setStopping(false);
       const result = await api.ask(prompt, "resume_tailor", "auto", false, undefined, undefined, "vector", edited ? edited.conversation_id : conversationId || undefined,
-        undefined, undefined, undefined, false, edited ? undefined : savedChats.current?.id, { request_id: runId, resume_version_id: selected?.id });
+        undefined, undefined, undefined, false, edited ? undefined : savedChats.current?.id, { request_id: runId, resume_version_id: selected?.id }, controller.signal);
+      if (controller.signal.aborted) return;
       savedChats.updated(result.saved_chat);
       setTurns((previous) => previous.map((turn, position) => position === index ? { ...turn, result } : turn));
       setConversationId(result.conversation_id || "");
       void loadRecent().catch(() => {});
       if (result.model_fallback) window.dispatchEvent(new Event("careerlens:models-updated"));
       await load();
+      if (controller.signal.aborted) return;
       if (result.resume_draft_id) { await openVersion(result.resume_draft_id); setMessage("Your edited draft is open for review. Activate it when ready."); }
       else if (result.resume_draft_notice) setMessage(result.resume_draft_notice);
     } catch (error) {
+      if (controller.signal.aborted) return;
       setTurns((previous) => previous.map((turn, position) => position === index ? { ...turn, error: (error as Error).message } : turn));
-    } finally { setThinking(false); setRequestId(""); setStopping(false); }
+    } finally { if (!controller.signal.aborted) { setThinking(false); setRequestId(""); setStopping(false); setActiveRequest(null); } }
   }
   async function editMessage(index: number, text: string) {
     try {
@@ -211,6 +228,11 @@ function ResumeWorkspace() {
           {isActive && <span className="text-[var(--accent)]">Active</span>}{editor.dirty && <span className="text-amber-700 dark:text-amber-300">Unsaved</span>}
           {selected?.id && !isActive && <button disabled={busy || editor.dirty} className="font-medium text-[var(--accent)]" onClick={() => void perform(() => api.activateResumeVersion(selected.id!), "This version is now active.")}>Activate this version</button>}
         </div>
+        {editor.tab === "document" && <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-[var(--border-subtle)] px-4 py-2 text-[11px]">
+          <span className="text-[var(--text-muted)]">PDF renderer</span>
+          <div role="group" aria-label="PDF renderer" className="flex gap-1">{([['auto','Auto'],['local','Local LaTeX'],['formatted','Clean PDF']] as const).map(([value,label]) => <button key={value} type="button" aria-pressed={renderMode === value} disabled={rendering || value === 'local' && (!localRenderer || !selected?.content_latex)} title={value === 'local' ? 'Requires LaTeX source, start-masker.bat and Docker running. Modal does not compile LaTeX.' : undefined} onClick={() => setRenderMode(value)} className={`rounded-md px-2 py-1.5 disabled:opacity-40 ${renderMode === value ? 'bg-[var(--accent)] text-[var(--accent-text)]' : 'text-[var(--text-secondary)] hover:bg-[var(--surface-sunken)]'}`}>{label}</button>)}</div>
+          <button type="button" aria-label="Check local LaTeX renderer" disabled={checkingRenderer} className="ml-auto text-[var(--accent)] disabled:opacity-40" onClick={() => void checkRenderer()}>{checkingRenderer ? 'Checking…' : localRenderer ? 'Local ready ↻' : 'Check local ↻'}</button>
+        </div>}
         {editor.tab === "document" ? <div className="flex min-h-0 flex-1 flex-col bg-[var(--surface-sunken)]">
           {editor.dirty && <p className="shrink-0 px-4 py-2 text-xs text-amber-700 dark:text-amber-300">Preview shows the saved version. Save your edits to refresh it.</p>}
           {selected?.exists && <p className="shrink-0 px-4 py-2 text-[11px] text-[var(--text-secondary)]">{renderer === "local_latex" ? "LaTeX compiled locally · original source formatting" : renderer === "original_pdf" ? "Original uploaded PDF" : "Formatted text preview"}{renderWarning && ` · ${renderWarning}`}</p>}
@@ -223,7 +245,7 @@ function ResumeWorkspace() {
         </>}
         <div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-[var(--border-subtle)] px-3 py-2 text-xs">
           <span className="mr-1 text-[var(--text-muted)]">Download</span>
-          {selected?.exists && <a className="rounded-lg px-2 py-1.5 hover:bg-[var(--surface-sunken)]" href={api.downloadResumeUrl("pdf", selected.id)} target="_blank" rel="noreferrer">{editor.dirty ? "Saved PDF ↗" : "PDF ↗"}</a>}
+          {selected?.exists && <a className="rounded-lg px-2 py-1.5 hover:bg-[var(--surface-sunken)]" href={api.downloadResumeUrl("pdf", selected.id, renderMode)} target="_blank" rel="noreferrer">{editor.dirty ? "Saved PDF ↗" : "PDF ↗"}</a>}
           {editor.latex && <button disabled={editor.dirty && editor.dirtySource === "text"} className="rounded-lg px-2 py-1.5 hover:bg-[var(--surface-sunken)] disabled:opacity-40" onClick={() => downloadSource("tex")}>LaTeX .tex</button>}
           <button disabled={editor.dirty && editor.dirtySource === "latex"} className="rounded-lg px-2 py-1.5 hover:bg-[var(--surface-sunken)] disabled:opacity-40" onClick={() => downloadSource("txt")}>Text .txt</button>
           {selected?.has_original_pdf && <span className="ml-auto text-[10px] text-[var(--text-muted)]">Original PDF layout kept</span>}

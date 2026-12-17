@@ -456,13 +456,13 @@ export const api = {
     return res.json();
   },
 
-  downloadResumeUrl: (fmt: "tex" | "txt" | "pdf", versionId?: string) =>
-    `${API_BASE_URL}/resume/download?fmt=${fmt}${versionId ? `&version_id=${encodeURIComponent(versionId)}` : ""}`,
+  downloadResumeUrl: (fmt: "tex" | "txt" | "pdf", versionId?: string, renderer = "auto") =>
+    `${API_BASE_URL}/resume/download?fmt=${fmt}&renderer=${renderer}${versionId ? `&version_id=${encodeURIComponent(versionId)}` : ""}`,
 
   /** Fetch the PDF through the authenticated proxy and report API errors before
    *  handing its blob URL to the in-page preview. */
-  previewResumePdf: async (versionId?: string): Promise<{ url: string; renderer: string; warning?: string }> => {
-    const res = await rawFetch(`${API_BASE_URL}/resume/download?fmt=pdf${versionId ? `&version_id=${encodeURIComponent(versionId)}` : ""}`, {
+  previewResumePdf: async (versionId?: string, renderer = "auto"): Promise<{ url: string; renderer: string; warning?: string }> => {
+    const res = await rawFetch(`${API_BASE_URL}/resume/download?fmt=pdf&renderer=${renderer}${versionId ? `&version_id=${encodeURIComponent(versionId)}` : ""}`, {
       credentials: "include",
     });
     if (!res.ok) {
@@ -495,9 +495,11 @@ export const api = {
     save_privacy_replay = false,
     saved_chat_id?: string,
     controls?: { request_id?: string; resume_version_id?: string },
+    signal?: AbortSignal,
   ) =>
     request<AgentAnswer>("/agents/ask", {
       method: "POST",
+      signal,
       body: JSON.stringify({
         message,
         agent: agent || null,

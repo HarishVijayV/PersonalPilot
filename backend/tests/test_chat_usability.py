@@ -114,6 +114,45 @@ def test_formatted_resume_preview_keeps_readable_unicode_and_headings(client, ow
     assert "8.95" in text and "Maya Patel" in text and "Python — SQL" in text
 
 
+def test_latex_fallback_excludes_preamble_and_spacing_parameters(client, owner):
+    source = r"\documentclass[11pt]{article}\titleformat{\section}{\large}{}{0em}{}[\rule{\textwidth}{0.6pt}]\begin{document}{\LARGE\bfseries Maya Patel}\\[4pt]Python\; SQL\vspace{2pt}\section*{Education}CGPA 8.95\end{document}"
+    row = client.post("/api/resume/save", json={"content_text": "old stale parse 0em[0.6pt]", "content_latex": source}).json()
+    result = client.get(f"/api/resume/download?fmt=pdf&renderer=formatted&version_id={row['id']}")
+    assert result.status_code == 200 and result.headers['x-resume-renderer'] == 'formatted_text'
+    text = ''.join(p.extract_text() for p in PdfReader(io.BytesIO(result.content)).pages)
+    assert 'Maya Patel' in text and '8.95' in text
+    assert all(junk not in text for junk in ['0em', '0.6pt', '[4pt]', '2pt', 'old stale parse', '\\;'])
+
+
+def test_explicit_local_renderer_does_not_silently_return_text_preview(client, owner, monkeypatch):
+    from app.services import resume_pdf
+    async def unavailable(*args): return None, 'Local renderer offline; showing formatted text.'
+    monkeypatch.setattr(resume_pdf, 'local_latex', unavailable)
+    row = client.post('/api/resume/save', json={'content_text':'Maya', 'content_latex':r'\documentclass{article}\begin{document}Maya\end{document}'}).json()
+    response = client.get(f"/api/resume/download?fmt=pdf&renderer=local&version_id={row['id']}")
+    assert response.status_code == 503
+    response = client.get(f"/api/resume/download?fmt=pdf&renderer=auto&version_id={row['id']}")
+    assert response.status_code == 200 and response.headers['x-resume-renderer'] == 'formatted_text'
+
+
+def test_ambiguous_followup_stops_after_one_clarification_without_guessing(client, owner, monkeypatch):
+    with SessionLocal() as db:
+        db.add(ResumeVersion(user_id=owner['id'], label='Active', content_text='Python in Projects. Python in Skills.', source_format='txt', is_active=True)); db.commit()
+    calls=[]
+    async def chat(db, messages, schemas, *args):
+        calls.append(1)
+        if len(calls) in {1,3}:
+            return call('edit_resume', {'replacements':[{'old':'Python','new':'SQL'}]}), SimpleNamespace(model='fixture')
+        return reply('Should I change Projects or Skills?'), SimpleNamespace(model='fixture')
+    monkeypatch.setattr(llm,'chat',chat)
+    first=client.post('/api/agents/ask',json={'message':'Change Python to SQL','agent':'resume_tailor','mask_pii':False}).json()
+    second=client.post('/api/agents/ask',json={'message':'Whatever is best','agent':'resume_tailor','mask_pii':False,'conversation_id':first['conversation_id']})
+    assert second.status_code==200 and '?' not in second.json()['answer']
+    assert 'No external change' in second.json()['answer'] and len(calls)==4
+    with SessionLocal() as db:
+        assert db.query(ResumeVersion).count()==1
+
+
 def test_masking_structured_latex_never_breaks_json_escaping():
     from app.services.privacy import AliasRegistry, mask_structure
     raw = {"source": r"\newcommand{\contact}{Maya Patel: maya@example.com}", "nested": [{"phone": "+1 202-555-0123"}], "count": 3, "enabled": True}
