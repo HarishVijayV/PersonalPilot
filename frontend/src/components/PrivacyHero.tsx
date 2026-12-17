@@ -8,14 +8,14 @@ const positions: Record<Stop, [string, string]> = {
   map: ["-35cqw", "110px"], python: ["0px", "110px"], gmail: ["35cqw", "110px"],
 };
 const phases: { label: string; code: string; note: string; from: Stop; to: Stop }[] = [
-  { label: "Your request", code: 'Send “Hi Maya” to maya@example.com.', note: "Your original message travels into the masking gateway.", from: "you", to: "mask" },
+  { label: "Your request", code: 'Send “Hi Jack” to jack@example.com.', note: "Your original message travels into the masking gateway.", from: "you", to: "mask" },
   { label: "Private details become labels", code: 'Send “Hi [PERSON_NAME_1]” to [EMAIL_1].', note: "The original ↔ label pairs stay in the encrypted private map. Only this masked message goes to reasoning.", from: "mask", to: "model" },
   { label: "The model prepares a tool call", code: 'prepare_email(\n  to="[EMAIL_1]", body="Hi [PERSON_NAME_1]"\n)', note: "The model uses the same labels. It never receives the private map.", from: "model", to: "python" },
-  { label: "Python matches the private map", code: 'To: maya@example.com\nMessage: Hi Maya', note: "Trusted Python resolves the approved labels into an exact email draft for you to review.", from: "python", to: "gmail" },
-  { label: "You approve. Gmail sends.", code: '✓ Approved\n“Hi Maya” → maya@example.com', note: "The real action receives the exact values only after your separate approval.", from: "gmail", to: "python" },
+  { label: "Python matches the private map", code: 'To: jack@example.com\nMessage: Hi Jack', note: "Trusted Python resolves the approved labels into an exact email draft for you to review.", from: "python", to: "gmail" },
+  { label: "You approve. Gmail sends.", code: '✓ Approved\n“Hi Jack” → jack@example.com', note: "The real action receives the exact values only after your separate approval.", from: "gmail", to: "python" },
   { label: "The receipt returns masked", code: '{ "recipient": "[EMAIL_1]", "status": "sent" }', note: "Python masks the action result before it reaches the reasoning model again.", from: "python", to: "model" },
   { label: "The model replies with a label", code: 'Your email to [EMAIL_1] was sent.', note: "Even the final model reply contains the label, not your original email.", from: "model", to: "python" },
-  { label: "Python restores your displayed reply", code: 'Your email to maya@example.com was sent.', note: "Python matches [EMAIL_1] in the encrypted map. You see the restored answer; the model never does.", from: "python", to: "you" },
+  { label: "Python restores your displayed reply", code: 'Your email to jack@example.com was sent.', note: "Python matches [EMAIL_1] in the encrypted map. You see the restored answer; the model never does.", from: "python", to: "you" },
 ];
 const nodes: { id: Stop; label: string; icon: string; x: string; bottom?: boolean }[] = [
   { id: "you", label: "Your message", icon: "chat", x: "15%" },
