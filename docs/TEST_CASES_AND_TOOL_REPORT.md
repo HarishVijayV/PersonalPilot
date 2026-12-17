@@ -99,6 +99,7 @@ App asks are 50/day, shared across chats/models; cloud/local masks and approved 
 | Masking | GPU samples around 11 seconds for small examples. Some names required review corrections; not a general detection benchmark. |
 | Profile | Production: 3 uploads, fourth rejected; Current switch, extraction, original download and inactive delete/replacement passed. A natural DeepSeek V4.1 Flash prompt read Current via `get_resume` in 12.7 seconds. Suggestions remain reviewable. |
 | Current connections | Eight bounded read checks passed: Drive list, Doc read, Sheet tabs/cells, Contacts, Calendar, GitHub README and Gmail account access. No extra mail sent. |
+| Applications / Gmail consent | Live manual add, stage update and funnel passed. Inbox sync/review endpoints are blocked; Applications has no sync controls. New Gmail consent requests sending and contacts only; existing connections are preserved. |
 | Interface | Welcome → Sign in/Create account, persistent illustration, light/dark, desktop/mobile, login, Profile controls, delete-dialog Cancel, tool menus and Technology architecture verified. |
 | Existing safety | Backend and frontend regression checks passed, plus lint, typecheck and production build. Coverage includes sessions, ownership, scopes, RAG, privacy, approvals, duplicate writes and agent budgets. |
 | Limits | Live free providers can throttle/fail or remove models. Scanned-PDF OCR, automatic inbox scheduling and general image understanding are not included. |
