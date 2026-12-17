@@ -12,7 +12,9 @@ import remarkGfm from "remark-gfm";
 import AppShell from "@/components/AppShell";
 import Icon from "@/components/Icon";
 import ActionReview from "@/components/ActionReview";
-import DemoLibrary from "@/components/DemoLibrary";
+import ChatHistory, { SaveChatButton } from "@/components/ChatHistory";
+import SavedChatView from "@/components/SavedChatView";
+import { useSavedChats } from "@/lib/useSavedChats";
 import AvailableTools from "@/components/AvailableTools";
 import AgentRunDetails from "@/components/AgentRunDetails";
 import { useConfirmDialog } from "@/components/ConfirmDialog";
@@ -126,6 +128,7 @@ export default function AssistantWorkspace({
     getServerSessionSnapshot,
   ).user?.id;
   const workspaceMode = protectedMode ? "private" : "standard";
+  const savedChats = useSavedChats(protectedMode ? "privacy" : "assistant");
   const { confirm, confirmationDialog } = useConfirmDialog();
   const [maskerSource, setMaskerSource] = useWorkspaceState<MaskerSource>(
     workspaceMode, "maskerSource", "auto",
@@ -282,6 +285,7 @@ export default function AssistantWorkspace({
     );
   }, [historyPath, userId, setRecent, setHistoryOpen]);
   function newChat() {
+    savedChats.close();
     setTurns([]);
     setConversation(undefined);
     setMessage("");
@@ -295,9 +299,9 @@ export default function AssistantWorkspace({
   }
   async function deleteChat(chat: Recent) {
     if (!(await confirm({
-      title: protectedMode ? "Delete saved demo?" : "Delete this chat?",
+      title: protectedMode ? "Delete recent replay?" : "Delete this chat?",
       item: chat.title,
-      description: protectedMode ? "The saved demo details will be removed from your history. This can’t be undone." : "The saved messages in this chat will be removed. This can’t be undone.",
+      description: "This removes the recent chat. Any copy in Saved remains available until you delete it there.",
     }))) return;
     try {
       await request(
@@ -482,6 +486,7 @@ export default function AssistantWorkspace({
     }
   }
   async function openChat(id: string) {
+    savedChats.close();
     followRef.current = true;
     setOpening(true);
     setNotice("");
@@ -548,67 +553,11 @@ export default function AssistantWorkspace({
   return (
     <AppShell>
       {confirmationDialog}
+      {savedChats.confirmationDialog}
       <div className="relative flex h-full min-h-0 gap-5">
-        {historyOpen && (
-          <aside
-            aria-label={protectedMode ? "Private run history" : "Chat history"}
-            className="absolute inset-y-0 left-0 z-30 flex w-60 shrink-0 flex-col rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-sidebar)] p-3 shadow-lg md:relative md:w-52 md:shadow-none"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <button
-                onClick={newChat}
-                disabled={busy || opening || masking}
-                className="flex items-center gap-2 rounded-xl px-2 py-2 text-sm font-medium hover:bg-[var(--surface-sunken)]"
-              >
-                <Icon name="plus" size={17} />
-                New chat
-              </button>
-              <button
-                aria-label="Close chat history"
-                onClick={() => setHistoryOpen(false)}
-                className="rounded-lg p-2 hover:bg-[var(--surface-sunken)]"
-              >
-                <Icon name="panel" size={16} />
-              </button>
-            </div>
-            <p className="mb-2 mt-5 px-2 text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
-              {protectedMode
-                ? "Recent replays · 30 days"
-                : "Recent chats · 30 days"}
-            </p>
-            <div className="min-h-0 flex-1 space-y-1 overflow-y-auto">
-              {!recent.length && (
-                <p className="px-2 py-3 text-xs text-[var(--text-muted)]">
-                  Your conversations will appear here.
-                </p>
-              )}
-              {recent.map((chat) => (
-                <div
-                  key={chat.id}
-                  className={`group flex items-center rounded-lg ${conversation === chat.id ? "bg-[var(--surface-sunken)]" : "hover:bg-[var(--surface-sunken)]"}`}
-                >
-                  <button
-                    disabled={busy || opening || masking}
-                    onClick={() => void openChat(chat.id)}
-                    className="min-w-0 flex-1 truncate px-2 py-2.5 text-left text-xs"
-                    title={chat.title}
-                  >
-                    {chat.title}
-                  </button>
-                  <button
-                    disabled={busy || opening || masking}
-                    aria-label={`Delete chat ${chat.title}`}
-                    title="Delete chat"
-                    onClick={() => void deleteChat(chat)}
-                    className="mr-1 rounded-md p-1.5 text-[var(--text-muted)] hover:text-red-500 md:opacity-0 md:group-hover:opacity-100 md:focus:opacity-100"
-                  >
-                    <Icon name="trash" size={14} />
-                  </button>
-                </div>
-              ))}
-            </div>
-          </aside>
-        )}
+        {historyOpen && <ChatHistory chats={savedChats} recent={recent} currentId={conversation}
+          busy={busy || opening || masking} onNewChat={newChat} onClose={() => setHistoryOpen(false)}
+          onOpenRecent={(id) => void openChat(id)} onDeleteRecent={(chat) => void deleteChat(chat)} />}
         <div className={`chat-workspace mx-auto flex h-full min-h-0 min-w-0 w-full flex-col ${protectedMode ? "max-w-5xl" : "max-w-4xl"}`}>
           <div className="flex shrink-0 flex-wrap items-start justify-between gap-3 border-b border-[var(--border-subtle)] pb-3">
             <div className="flex items-center gap-3">
@@ -641,12 +590,15 @@ export default function AssistantWorkspace({
               )}
             </div>
             <div className="flex items-center gap-1">
-              <DemoLibrary key={userId} workspace={protectedMode ? "privacy" : "assistant"} sourceId={busy || masking || opening ? undefined : conversation} />
+              {!savedChats.current && <SaveChatButton chats={savedChats} sourceId={conversation} disabled={busy || masking || opening} />}
               <ModelBadge />
               <AvailableTools workspace={protectedMode ? "privacy" : "assistant"} disabled={busy || masking || opening || !!preview}
                 onUseExample={(text) => { setMessage(text); composerRef.current?.focus(); }} />
             </div>
           </div>
+          {savedChats.notice && <p role="status" className="mt-2 shrink-0 text-[11px] leading-5 text-[var(--text-secondary)]">{savedChats.notice}</p>}
+          {savedChats.opening && <p role="status" className="mt-2 shrink-0 text-xs"><Spinner />Opening saved chat…</p>}
+          {savedChats.current ? <SavedChatView key={savedChats.current.id} chat={savedChats.current} onClose={savedChats.close} /> : <>
           {notice && (protectedMode ? (
             <p role="status" className="mt-2 max-h-16 shrink-0 overflow-y-auto text-[11px] leading-5 text-[var(--text-secondary)]">{notice}</p>
           ) : (
@@ -661,9 +613,9 @@ export default function AssistantWorkspace({
               onAvailabilityChange={setLocalAvailability}
               disabled={busy || masking || !!preview} />
               <div className="flex items-center gap-3 text-[11px]">
-                <label title="Save original text, masked text, mappings and restored result encrypted for your account for 30 days. Turn off to keep only the current live review." className="flex cursor-pointer items-center gap-1.5 text-[var(--text-secondary)]">
+                <label title="Keep the full encrypted replay in Recents for 30 days. Bookmark a completed chat to keep it in Saved until you delete it, with no date deadline." className="flex cursor-pointer items-center gap-1.5 text-[var(--text-secondary)]">
                   <input type="checkbox" checked={saveReplay} disabled={busy || masking} onChange={(event) => setSaveReplay(event.target.checked)} />
-                  Save 30 days
+                  Recent history
                 </label>
                 <Link href="/privacy/example" onClick={() => setFlowReplay(null)} className="inline-flex items-center gap-1 rounded-lg border border-teal-600/30 bg-teal-500/10 px-2.5 py-1 font-medium text-[var(--accent)] hover:bg-teal-500/15">Example flow <Icon name="arrow" size={12} /></Link>
               </div>
@@ -1162,6 +1114,7 @@ export default function AssistantWorkspace({
                 : "Review important answers. External changes always need your approval."}
             </p>
           </div>
+          </>}
         </div>
       </div>
     </AppShell>

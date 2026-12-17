@@ -122,3 +122,27 @@ def test_replay_requires_review_and_has_a_size_bound(client, owner):
     with SessionLocal() as db:
         assert not save_replay(db, owner["id"], "large", {"input": "x" * MAX_REPLAY_BYTES})
         assert db.get(PrivacyReplay, "large") is None
+
+
+def test_bookmark_live_flow_without_opting_into_recent_archive(client, owner, monkeypatch):
+    preview_id = reviewed_preview()
+    result, calls = run_demo(client, monkeypatch, preview_id, save=False)
+    source_id = result["conversation_id"]
+    assert result["privacy_replay_id"] is None
+    with SessionLocal() as db:
+        assert db.query(PrivacyReplay).count() == 0
+        assert INPUT not in db.get(AssistantConversation, source_id).encrypted_payload
+    kept = client.post("/api/demos", json={"workspace": "privacy", "source_id": source_id})
+    assert kept.status_code == 201, kept.text
+    demo_id = kept.json()["id"]
+    with SessionLocal() as db:
+        db.get(AssistantConversation, source_id).expires_at = datetime.now(timezone.utc) - timedelta(days=800)
+        db.get(MaskingPreview, preview_id).expires_at = datetime.now(timezone.utc) - timedelta(days=800)
+        db.commit()
+        assert db.query(PrivacyReplay).count() == 0, "bookmarking must not opt into the recent archive"
+    saved = client.get(f"/api/demos/{demo_id}").json()
+    assert saved["retention"] == "until_deleted"
+    assert saved["content"]["trace"]["input"] == INPUT
+    assert saved["content"]["trace"]["mapping"]["[EMAIL_1]"] == "maya@example.com"
+    assert client.post("/api/demos", json={"workspace": "privacy", "source_id": source_id}).status_code == 410
+    assert len(calls) == 2, "bookmarking and reading never call the model"

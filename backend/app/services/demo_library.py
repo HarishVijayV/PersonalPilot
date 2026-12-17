@@ -6,7 +6,7 @@ from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError
 
 from app.core.crypto import decrypt, encrypt
-from app.workspace_models import ActionProposal, AgentTrace, KeptDemo
+from app.workspace_models import ActionProposal, AgentTrace, KeptDemo, PrivacyReplay
 
 MAX_DEMOS = 30
 MAX_DEMO_BYTES = 512_000
@@ -30,18 +30,27 @@ def summary(row):
 
 
 def snapshot(db, user_id, workspace, source_id):
+    from app.routers.assistant import conversation_agent, conversation_payload, own_conversation
+
     if workspace == "privacy":
         from app.services.privacy_replays import own_replay, replay_payload
 
-        trace = replay_payload(own_replay(db, user_id, source_id))
+        replay = db.query(PrivacyReplay).filter_by(id=source_id, user_id=user_id).first()
+        if replay:
+            trace = replay_payload(own_replay(db, user_id, source_id))
+        else:
+            # A deliberate bookmark may retain a completed live flow even when
+            # the user opted out of the separate 30-day recent-replay archive.
+            data = conversation_payload(own_conversation(db, user_id, source_id))
+            if not data.get("mask_pii") or conversation_agent(db, user_id, data) != "assistant" or not data.get("private_trace"):
+                raise HTTPException(409, "This chat has no completed private flow to save")
+            trace = data["private_trace"]
         if trace.get("stopped_early"):
             raise HTTPException(409, "This run stopped early. Keep a completed run instead.")
         trace_row = db.query(AgentTrace).filter_by(id=trace.get("trace_id"), user_id=user_id).first()
         if not trace_row or trace_row.status != "completed":
             raise HTTPException(409, "The completed run could not be verified")
         return {"trace": trace}, trace["input"][:100], [trace.get("tool_calls", [])]
-
-    from app.routers.assistant import conversation_agent, conversation_payload, own_conversation
 
     source = own_conversation(db, user_id, source_id)
     data = conversation_payload(source)

@@ -530,6 +530,25 @@ async def ask(
         db.add(trace)
         db.flush()
         now = datetime.now(timezone.utc)
+        private_trace = {
+            "input": payload.message,
+            "candidate": preview_data["candidate"],
+            "masked_input": question,
+            "mapping": registry.values,
+            "masker_provider": preview_data["provider"],
+            "user_corrected": preview_data.get("user_corrected", False),
+            "tool_calls": private_calls,
+            "masked_answer": final,
+            "answer": restored,
+            "model": selected.model if selected else "",
+            "trace_id": trace.id,
+            "sources": sources,
+            "iterations": plan.model_calls,
+            "flow_mode": flow_mode,
+            "delegations": plan.delegations,
+            "stopped_early": stopped,
+            "masking_seconds": preview_data.get("elapsed_seconds"),
+        } if private_preview and agent == "assistant" else None
         exchanges = (
             previous
             + [
@@ -562,6 +581,7 @@ async def ask(
                     "agent": agent,
                     "scope": scope,
                     "collection_ids": payload.collection_ids,
+                    "private_trace": private_trace,
                 }
             )
         )
@@ -607,25 +627,7 @@ async def ask(
                 db,
                 claims["sub"],
                 session.id,
-                {
-                    "input": payload.message,
-                    "candidate": preview_data["candidate"],
-                    "masked_input": question,
-                    "mapping": registry.values,
-                    "masker_provider": preview_data["provider"],
-                    "user_corrected": preview_data.get("user_corrected", False),
-                    "tool_calls": private_calls,
-                    "masked_answer": final,
-                    "answer": restored,
-                    "model": selected.model if selected else "",
-                    "trace_id": trace.id,
-                    "sources": sources,
-                    "iterations": plan.model_calls,
-                    "flow_mode": flow_mode,
-                    "delegations": plan.delegations,
-                    "stopped_early": stopped,
-                    "masking_seconds": preview_data.get("elapsed_seconds"),
-                },
+                private_trace,
             )
         db.commit()
         return {

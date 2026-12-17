@@ -1,0 +1,72 @@
+"use client";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { request, type Delegation } from "./api";
+import { getSessionSnapshot, getServerSessionSnapshot, subscribeSession } from "./session";
+import { useWorkspaceState } from "./useWorkspaceState";
+import { useConfirmDialog } from "@/components/ConfirmDialog";
+import type { WorkflowTrace } from "@/components/PrivacyJourney";
+import type { Proposal } from "@/components/ActionReview";
+
+export type SavedWorkspace = "assistant" | "privacy" | "resume";
+export interface SavedChatSummary { id: string; title: string; source_id: string; workspace: SavedWorkspace; created_at: string }
+export interface SavedChat extends SavedChatSummary {
+  content: {
+    trace?: WorkflowTrace;
+    exchanges?: { question: string; result: { answer: string; model?: string; mode?: string; delegations?: Delegation[]; tool_calls: unknown[]; sources: unknown[] } }[];
+    actions: Proposal[];
+  };
+}
+
+export function useSavedChats(workspace: SavedWorkspace) {
+  const userId = useSyncExternalStore(subscribeSession, getSessionSnapshot, getServerSessionSnapshot).user?.id;
+  const mode = workspace === "assistant" ? "standard" : workspace === "privacy" ? "private" : "resume";
+  const [items, setItems] = useWorkspaceState<SavedChatSummary[]>(mode, "keptChats", []);
+  const [current, setCurrent] = useWorkspaceState<SavedChat | null>(mode, "keptChatView", null);
+  const [expanded, setExpanded] = useWorkspaceState(mode, "keptChatsExpanded", false);
+  const [notice, setNotice] = useWorkspaceState(mode, "keptChatNotice", "");
+  const [loading, setLoading] = useState(true), [opening, setOpening] = useState(false), [savingId, setSavingId] = useState("");
+  const sequence = useRef(0);
+  const { confirm, confirmationDialog } = useConfirmDialog();
+  useEffect(() => {
+    if (!userId) return;
+    let active = true;
+    void request<SavedChatSummary[]>(`/demos?workspace=${workspace}`).then((data) => {
+      if (active) setItems(data.sort((a, b) => a.title.localeCompare(b.title)));
+    }).catch((error) => { if (active) setNotice(error.message); }).finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [userId, workspace, setItems, setNotice]);
+  const close = useCallback(() => { sequence.current++; setCurrent(null); setOpening(false); }, [setCurrent]);
+  async function open(id: string) {
+    const attempt = ++sequence.current;
+    setOpening(true); setNotice("");
+    try {
+      const data = await request<SavedChat>(`/demos/${id}`);
+      if (attempt === sequence.current) setCurrent(data);
+    } catch (error) { if (attempt === sequence.current) setNotice((error as Error).message); }
+    finally { if (attempt === sequence.current) setOpening(false); }
+  }
+  async function save(sourceId: string) {
+    if (savingId) return;
+    setSavingId(sourceId); setNotice("");
+    try {
+      const existing = items.find((item) => item.source_id === sourceId);
+      const result = await request<SavedChatSummary>("/demos", { method: "POST", body: JSON.stringify({ workspace, source_id: sourceId, title: existing?.title || "" }) });
+      setItems((rows) => [...rows.filter((row) => row.id !== result.id), result].sort((a, b) => a.title.localeCompare(b.title)));
+      setExpanded(true);
+      setNotice(workspace === "privacy" ? "Saved until you delete it, including encrypted original values and the masking flow." : "Saved until you delete it.");
+    } catch (error) { setNotice((error as Error).message); }
+    finally { setSavingId(""); }
+  }
+  async function remove(item: SavedChatSummary) {
+    if (!await confirm({ title: "Delete saved chat?", item: item.title, description: "This removes the encrypted Saved copy. Any recent chat remains separate, and completed actions are not undone.", confirmLabel: "Delete saved chat" })) return;
+    sequence.current++;
+    setOpening(false);
+    try {
+      await request(`/demos/${item.id}`, { method: "DELETE" });
+      setItems((rows) => rows.filter((row) => row.id !== item.id));
+      if (current?.id === item.id) close();
+    } catch (error) { setNotice((error as Error).message); }
+  }
+  return { items, current, expanded, setExpanded, notice, loading, opening, savingId, open, close, save, remove, confirmationDialog };
+}
+export type SavedChats = ReturnType<typeof useSavedChats>;

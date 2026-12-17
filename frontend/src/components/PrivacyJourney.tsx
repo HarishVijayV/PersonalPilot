@@ -156,7 +156,7 @@ export default function PrivacyJourney({ trace, archivedUntil, retained = false,
     {
       id: "mapping", title: "Python saves a private map", kind: "mapping", value: data.mapping,
       summary: retained
-        ? "These pairs are in your encrypted, read-only Demo library until you delete this demo. They cannot authorize new actions. The live execution window was 20 minutes."
+        ? "These pairs are in your encrypted Saved chat until you delete it. They cannot authorize new actions. The live execution window was 20 minutes."
         : archivedUntil
         ? `These pairs are in your encrypted, read-only archive until ${new Date(archivedUntil).toLocaleDateString()}. They cannot authorize new actions. The live execution window was 20 minutes.`
         : "Before reasoning, Python saves encrypted label-to-original pairs for this user and run. Live execution access lasts 20 minutes; completed demos can be saved for 30 days. The map is never sent to the LLM.",
@@ -209,7 +209,7 @@ export default function PrivacyJourney({ trace, archivedUntil, retained = false,
   return (
     <div data-privacy-journey>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3 text-xs">
-        <span className="rounded-full bg-teal-500/10 px-3 py-1.5 font-medium">{retained ? "Kept demo · read-only" : archivedUntil ? "Saved replay · read-only" : trace ? "Completed run · read-only" : "Synthetic example"}</span>
+        <span className="rounded-full bg-teal-500/10 px-3 py-1.5 font-medium">{retained ? "Saved chat · read-only" : archivedUntil ? "Saved replay · read-only" : trace ? "Completed run · read-only" : "Synthetic example"}</span>
         <div role="group" aria-label="Flow view" className="flex rounded-lg bg-[var(--surface-sunken)] p-0.5">
           {([true, false] as const).map((value) => <button type="button" key={String(value)} aria-pressed={diagram === value} onClick={() => setDiagram(value)} className={`rounded-md px-3 py-1.5 text-[11px] ${diagram === value ? "bg-[var(--surface-card)] font-medium text-[var(--accent)] shadow-sm" : "text-[var(--text-muted)]"}`}>{value ? "Diagram" : "Steps"}</button>)}
         </div>

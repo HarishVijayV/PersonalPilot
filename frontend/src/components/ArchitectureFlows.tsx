@@ -87,7 +87,7 @@ const flows = [
     code: "routers/inbox.py → Application / InboxCandidate / Notification · routers/connectors.py · NotificationBell.tsx",
   },
   {
-    title: "Keep selected interview demos", label: "Demo library",
+    title: "Save chats without an expiry date", label: "Saved chats",
     steps: [
       ["Completed chat", "Assistant, Privacy Lab or Resume"],
       ["Keep selected run", "Copy tools, sources and action receipts"],
@@ -95,8 +95,8 @@ const flows = [
       ["KeptDemo · SQL", "No expiry; delete explicitly"],
       ["Read-only viewer", "No inference or repeated actions"],
     ],
-    notes: ["Ordinary chats still expire after 30 days and live private execution still lasts 20 minutes. Demo library snapshots are separate, so deleting or expiring the original chat does not destroy the kept recording. They never become model context or MCP tools.", "Up to 30 retained demos per account, each at most 512 KB JSON before Fernet encryption. Keep only completed runs; save again after approvals to capture current receipts. Long-term access depends on retaining the database and encryption key. Library viewing consumes no model quota."],
-    code: "DemoLibrary.tsx → /api/demos → routers/demos.py → services/demo_library.py → KeptDemo · frozen ActionReview receipts",
+    notes: ["Ordinary chats still expire after 30 days and live private execution still lasts 20 minutes. Saved snapshots are separate, so deleting or expiring the original chat does not destroy the kept recording. They never become model context or MCP tools.", "Up to 30 retained demos per account, each at most 512 KB JSON before Fernet encryption. Keep only completed runs; save again after approvals to capture current receipts. Long-term access depends on retaining the database and encryption key. Saved conversations open in the normal chat area and consume no model quota. Recents is above Saved; both lists scroll independently. Bookmark completed current/recent chats to keep more."],
+    code: "ChatHistory.tsx / SavedChatView.tsx → /api/demos → routers/demos.py → services/demo_library.py → KeptDemo · frozen ActionReview receipts",
   },
   {
     title: "Browser caching and manual refresh", label: "Responsiveness",

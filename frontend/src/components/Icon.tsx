@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 const paths: Record<string, ReactNode> = {
+  bookmark: <path d="M6 3h12v18l-6-4-6 4Z" />,
   download: (
     <>
       <path d="M12 3v12m-4-4 4 4 4-4M4 16v5h16v-5" />
