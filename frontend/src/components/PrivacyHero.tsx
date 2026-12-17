@@ -17,14 +17,13 @@ export default function PrivacyHero() {
   const [step, setStep] = useState(0), [playing, setPlaying] = useState(true);
   const reduced = useSyncExternalStore(subscribeMotion, getMotion, () => true);
   useEffect(() => { if (!playing || reduced) return; const timer = setInterval(() => setStep((value) => (value + 1) % phases.length), 3300); return () => clearInterval(timer); }, [playing, reduced]);
-  const phase = phases[step];
   return <section aria-label="Illustrated privacy workflow" className="mx-auto w-full max-w-2xl">
     <p className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[.16em] text-[var(--accent)]"><span className="h-1.5 w-1.5 rounded-full bg-current" />A little clarity. More control.</p>
-    <h2 className="mt-4 max-w-lg text-3xl font-semibold leading-[1.15] tracking-tight sm:text-4xl lg:text-[44px]">Your next step.<br /><span className="text-[var(--text-secondary)]">With privacy in the loop.</span></h2>
-    <p className="mt-4 max-w-md text-sm leading-7 text-[var(--text-secondary)]">Bring your documents, connected tools and career tasks together. See how Privacy Lab keeps private values out of reasoning.</p>
-    <div className="mt-7 overflow-hidden rounded-2xl border border-[var(--border-strong)] bg-[var(--surface-card)]">
+    <h2 className="mt-3 max-w-xl text-3xl font-semibold leading-[1.15] tracking-tight sm:text-4xl lg:text-[40px]">Your next step.<br /><span className="text-[var(--text-secondary)]">With privacy in the loop.</span></h2>
+    <p className="mt-3 max-w-xl text-sm leading-6 text-[var(--text-secondary)]">Bring your documents, connected tools and career tasks together. See how Privacy Lab keeps private values out of reasoning.</p>
+    <div className="mt-5 overflow-hidden rounded-2xl border border-[var(--border-strong)] bg-[var(--surface-card)]">
       <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-4 py-3 text-[10px] text-[var(--text-muted)]"><span className="flex items-center gap-1.5"><Icon name="shield" size={13} />Privacy Lab · illustrated example</span><button aria-label={playing && !reduced ? "Pause privacy illustration" : "Play privacy illustration"} onClick={() => { if (reduced) setStep((value) => (value + 1) % phases.length); else setPlaying(!playing); }} className="rounded-md border border-[var(--border-subtle)] px-2 py-1.5 text-[var(--text-secondary)]">{reduced ? "Next step →" : playing ? "Pause" : "Play"}</button></div>
-      <svg viewBox="0 0 640 245" role="img" aria-label="Message moves through masking, an encrypted mapping vault, alias-only reasoning and approved tools" className="w-full">
+      <svg viewBox="0 0 640 245" role="img" aria-label="Message moves through masking, an encrypted mapping vault, alias-only reasoning and approved tools" className="max-h-[210px] w-full">
         <defs><marker id="pilot-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="m0 0 7 3.5L0 7" fill="none" stroke="var(--accent)" strokeWidth="1.3" /></marker></defs>
         <path d="M115 73H160m115 0h48m132 0h48M555 107v83H464m-135 0h-65m-63-43v-40" fill="none" stroke="var(--accent)" strokeWidth="1.5" markerEnd="url(#pilot-arrow)" />
         <path d="M463 173v-48h-73v-19" fill="none" stroke="var(--border-strong)" strokeWidth="1.2" strokeDasharray="4 4" markerEnd="url(#pilot-arrow)" />
@@ -34,7 +33,16 @@ export default function PrivacyHero() {
         <g><rect x="329" y="151" width="135" height="66" rx="11" fill="var(--surface-card)" stroke={step===3||step===6 ? "var(--accent)" : "var(--border-strong)"} strokeWidth="1.5" /><text x="397" y="177" textAnchor="middle" fontSize="11" fontWeight="600" fill="var(--text-primary)">Trusted Python</text><text x="397" y="195" textAnchor="middle" fontSize="8.5" fill="var(--text-muted)">Resolve → review → restore</text></g>
         <g style={{ transform: `translate(${step===1 ? 265 : step===3 ? 281 : step===4 ? 474 : 286}px, ${step===1 ? 123 : step===3 ? 172 : step===4 ? 118 : 164}px)`, transition: reduced ? "none" : "transform 700ms ease-in-out" }}><rect x="0" y="0" width="25" height="23" rx="6" fill="var(--accent)" /><circle cx="8" cy="9" r="2" fill="var(--surface-card)" /><circle cx="17" cy="9" r="2" fill="var(--surface-card)" /><path d="M8 17h9M7 24v5m12-5v5" stroke="var(--accent)" strokeWidth="2" /><rect x="19" y="16" width="22" height="13" rx="3" fill="var(--surface-card)" stroke="var(--accent)" /><text x="30" y="25" textAnchor="middle" fontSize="8" fill="var(--accent)">[ ]</text></g>
       </svg>
-      <div className="border-t border-[var(--border-subtle)] px-4 py-4 sm:px-5"><div className="flex items-center justify-between gap-3"><p className="text-xs font-semibold">{phase.label}</p><span className="text-[10px] tabular-nums text-[var(--text-muted)]">{step+1} / {phases.length}</span></div><pre className="mt-3 min-h-[62px] whitespace-pre-wrap break-words rounded-xl bg-[var(--surface-sunken)] px-3 py-3 text-xs leading-6 text-[var(--text-primary)] [overflow-wrap:anywhere]">{phase.code}</pre><p className="mt-3 min-h-10 text-[11px] leading-5 text-[var(--text-secondary)]">{phase.note}</p><div className="mt-3 flex gap-1.5" aria-label="Illustration steps">{phases.map((item,index)=><button key={item.label} title={item.title} aria-label={item.label} aria-pressed={step===index} onClick={()=>{setStep(index);setPlaying(false);}} className={`h-1.5 flex-1 rounded-full ${step===index ? "bg-[var(--accent)]" : "bg-[var(--border-strong)]"}`} />)}</div></div>
+      <div className="border-t border-[var(--border-subtle)] px-4 py-3 sm:px-5">
+        <div className="grid" aria-live="off">
+          {phases.map((item, index) => <div key={item.label} aria-hidden={step !== index} className={`col-start-1 row-start-1 min-w-0 ${step === index ? "" : "invisible pointer-events-none"}`}>
+            <div className="flex items-center justify-between gap-3"><p className="text-xs font-semibold">{item.label}</p><span className="shrink-0 text-[10px] tabular-nums text-[var(--text-muted)]">{index + 1} / {phases.length}</span></div>
+            <pre className="mt-2 min-h-[76px] whitespace-pre-wrap break-words rounded-xl bg-[var(--surface-sunken)] px-3 py-2 text-xs leading-5 text-[var(--text-primary)] [overflow-wrap:anywhere]">{item.code}</pre>
+            <p className="mt-2 text-[11px] leading-5 text-[var(--text-secondary)]">{item.note}</p>
+          </div>)}
+        </div>
+        <div className="mt-3 flex gap-1.5" aria-label="Illustration steps">{phases.map((item,index)=><button key={item.label} title={item.title} aria-label={item.label} aria-pressed={step===index} onClick={()=>{setStep(index);setPlaying(false);}} className={`h-1.5 flex-1 rounded-full ${step===index ? "bg-[var(--accent)]" : "bg-[var(--border-strong)]"}`} />)}</div>
+      </div>
     </div><p className="mt-3 text-[10px] text-[var(--text-muted)]">Illustration only. No model calls, API requests or email sends.</p>
   </section>;
 }
