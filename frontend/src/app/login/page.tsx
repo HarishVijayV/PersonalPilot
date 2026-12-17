@@ -47,7 +47,7 @@ export default function LoginPage() {
   }
 
   return (
-    <AuthLayout
+    <AuthLayout enlargeContent
       title="Welcome back"
       subtitle="Sign in to your PersonalPilot account."
       footer={

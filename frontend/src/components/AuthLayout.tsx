@@ -8,11 +8,13 @@ export default function AuthLayout({
   subtitle,
   children,
   footer,
+  enlargeContent = false,
 }: {
   title: string;
   subtitle: string;
   children: React.ReactNode;
   footer: React.ReactNode;
+  enlargeContent?: boolean;
 }) {
   return (
     <div className="relative flex min-h-svh flex-col overflow-x-clip bg-[var(--surface-page)]">
@@ -29,8 +31,8 @@ export default function AuthLayout({
         <ThemeToggle compact />
       </header>
       <main className="relative z-10 mx-auto grid w-full max-w-[1360px] flex-1 items-center gap-10 px-5 py-6 sm:px-7 md:grid-cols-[minmax(0,1.45fr)_minmax(320px,.9fr)] md:gap-12 md:py-4 lg:grid-cols-[minmax(0,1fr)_440px] lg:pl-2 lg:pr-2 xl:gap-16 xl:pr-6">
-        <div className="order-2 md:order-1"><PrivacyHero /></div>
-        <div className="order-1 mx-auto w-full max-w-[440px] md:order-2 md:ml-auto md:mr-0 md:border-l md:border-[var(--border-subtle)] md:pl-8 lg:pl-12"><div className="py-3">
+        <div className={`order-2 md:order-1 ${enlargeContent ? "origin-left scale-[1.05]" : ""}`}><PrivacyHero /></div>
+        <div className={`order-1 mx-auto w-full max-w-[440px] md:order-2 md:ml-auto md:mr-0 md:border-l md:border-[var(--border-subtle)] md:pl-8 lg:pl-12 ${enlargeContent ? "origin-left scale-[1.05]" : ""}`}><div className="py-3">
           <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
           <p className="mt-2 text-sm leading-6 text-[var(--text-secondary)]">
             {subtitle}
