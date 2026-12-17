@@ -8,7 +8,7 @@ test("citations are numbered per document with working references, including rep
     { document_id: "doc-b", citation: "D:doc-b:0", title: "Notes.txt", excerpt: "Other", score: 1 }];
   assert.equal(numberedSources(sources).length, 2);
   const text = presentAnswer("45 days [D:doc-a:0]. Contact [D:doc-a:1]. Other [D:doc-b:0].", sources);
-  assert.equal(text, "45 days [1](/documents?document=doc-a). Contact [1](/documents?document=doc-a). Other [2](/documents?document=doc-b).");
+  assert.equal(text, "45 days [[1]](/documents?document=doc-a). Contact [[1]](/documents?document=doc-a). Other [[2]](/documents?document=doc-b).");
   assert.equal(sourceKind(sources[0]), "PDF");
 });
 test("legacy proposal bookkeeping is hidden without breaking resource URLs", () => {

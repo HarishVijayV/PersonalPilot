@@ -28,7 +28,7 @@ export function presentAnswer(text: string, sources: Source[] = [], tools: ToolC
   const numbered = numberedSources(sources);
   let result = text.replace(/\[D:([^\]\s:]+)(?::\d+)?\]/g, (_, id) => {
     const source = numbered.find((item) => item.document_id === id);
-    return source ? `[${source.number}](${sourceHref(source)})` : "[Source]";
+    return source ? `[[${source.number}]](${sourceHref(source)})` : "[Source]";
   });
   result = result.replace(/^.*(?:\*\*)?(?:draft\s+)?proposal(?:\*\*)?\s*:\s*(?:ID|`?[a-f0-9]{8}-).*$/gim, "Review the approval card below.");
   // Hide identifier-only bookkeeping lines, including legacy saved answers.
