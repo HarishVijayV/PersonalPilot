@@ -1,6 +1,6 @@
 # PersonalPilot — build and interview guide
 
-[App](https://personalpilot-hv.vercel.app) · [50 questions](INTERVIEW_50.md) · [Demo cases](TEST_CASES_AND_TOOL_REPORT.md)
+[50 questions](INTERVIEW_50.md) · [Demo cases](TEST_CASES_AND_TOOL_REPORT.md)
 
 **PersonalPilot combines document search, connected tools and career context.** Assistant uses ordinary context; Privacy Lab adds reviewed masking before reasoning. Profile stores up to **3 resumes**, with one **Current** file. Read this guide beside the app; use the question file to practise and the case file to demonstrate.
 
@@ -155,8 +155,10 @@ Current Google project: **`data-engineering-careerlens`**, number **`10714922766
 
 | Exact callback | Production | Local |
 |---|---|---|
-| Google identity/tools | `https://personalpilot-hv.vercel.app/api/drive/callback` | `http://localhost:3000/api/drive/callback` |
-| GitHub | `https://personalpilot-hv.vercel.app/api/github/callback` | `http://localhost:3000/api/github/callback` |
+| Google identity/tools | `APP_ORIGIN/api/drive/callback` | `http://localhost:3000/api/drive/callback` |
+| GitHub | `APP_ORIGIN/api/github/callback` | `http://localhost:3000/api/github/callback` |
+
+`APP_ORIGIN` means the deployed website's HTTPS origin, without a trailing slash. Substitute the actual origin in each provider console; deployment addresses are kept out of this public guide.
 
 Google JavaScript origins must also include the matching website origin. OAuth state is single-use/expiring; Google uses PKCE and exact callback checks. GitHub expiry/refresh credentials rotate under locking. Testing-mode Google grants can expire after seven days for relevant scopes; public sensitive scopes may need provider verification. Disabled APIs are not fixed by reconnecting. A changed personal email does not automatically recreate or transfer an app registration.
 
@@ -209,7 +211,7 @@ The launcher starts background processes; closing its terminal does not reliably
 
 ngrok's free account-assigned address survives restarts; its configured auth token stays private. Current documented free allowances are **1 GB/month** and **20,000 requests/month**, subject to provider changes. Cloudflare Quick Tunnel is the no-account fallback, with a changing URL. Signed timestamp/URL pairing registers the tunnel with the hosted backend; health/masking still require the bridge bearer token. It is not SSH and does not expose an unauthenticated llama.cpp server. Rerun the launcher after restarting the computer; normal ngrok reconnection does not require editing Vercel variables.
 
-Website: `personalpilot-hv.vercel.app`. API: `careerlens-api-hv.vercel.app`; the retained API hostname is an internal deployment address. Current releases use Vercel CLI; a Git push stores source but automatic deployment is not assumed. Secrets live in ignored environment files or encrypted owner settings; production variables stay server-side. Keep cloud SQL/encryption credentials stable and back them up securely. Model weights are local/deployment artifacts, not extra copies in SQL.
+The website and API use separate Vercel projects. Current releases use Vercel CLI; a Git push stores source but automatic deployment is not assumed. Secrets live in ignored environment files or encrypted owner settings; production variables stay server-side. Keep cloud SQL/encryption credentials stable and back them up securely. Model weights are local/deployment artifacts, not extra copies in SQL.
 
 ## 10. Limits and practical troubleshooting
 
@@ -246,6 +248,6 @@ Daily app counters reset at **00:00 UTC / 05:30 IST**. Provider credits, request
 | Grants / provider writes | `/connectors/*`, `/github/*`, `/actions/{id}/approve` | `connectors.py`, `connector_tools.py` |
 | Models / agent mode / MCP | `/settings/llm/*`, `/agents/flow`, `/mcp/` | `settings.py`, `llm.py`, `mcp_server.py` |
 
-Full request schemas: [API reference](https://careerlens-api-hv.vercel.app/docs). Read `frontend/src/app/`, then `lib/api.ts` → proxy → `backend/app/main.py` → router → service → SQL models. Tests exercise ordinary permission and ownership checks; live provider cases are listed separately in the test file.
+Full request schemas are available at `/docs` on the configured API origin. Read `frontend/src/app/`, then `lib/api.ts` → proxy → `backend/app/main.py` → router → service → SQL models. Tests exercise ordinary permission and ownership checks; live provider cases are listed separately in the test file.
 
 **Terms:** RAG adds retrieved evidence; fine-tuning changes weights. Embeddings represent text as vectors; cosine compares direction. A token is a model text unit; a tool call is structured intent, not execution. OAuth delegates access; JWT proves an app session; encryption hides recoverable values; hashing stores one-way checks. MCP standardizes tool transport. A coordinator plans; specialists have narrower roles; Python remains the authority.

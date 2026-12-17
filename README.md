@@ -8,8 +8,6 @@ A privacy-aware workspace for document questions, connected tools and career con
 - **Connections:** Google REST adapters, selected GitHub repositories through hosted MCP/REST, and exact approvals for writes.
 - **Chat history:** continuable Recent/Saved chats, bounded context and owned cancellation.
 
-[Open application](https://personalpilot-hv.vercel.app)
-
 ## Documentation
 
 | File | Purpose |
