@@ -97,8 +97,10 @@ App asks are 50/day, shared across chats/models; cloud/local masks and approved 
 | Gmail | One retained harmless send to juliprema00@gmail.com; Gmail acceptance and sender Sent verified. Recipient Inbox not accessed. |
 | GitHub | Real reads and reviewed branch/draft PR passed. Rename execution was not tested; its proposal was rejected. |
 | Masking | GPU samples around 11 seconds for small examples. Some names required review corrections; not a general detection benchmark. |
-| Profile | Three-file capacity, Current switching, original download, ownership and backend lookup tested with synthetic resumes. No automatic profile-field overwrite. |
-| Existing safety | Session/refresh, ownership, scopes, RAG, privacy, approvals, duplicate-write guards and agent budgets covered by regression tests. |
+| Profile | Production: 3 uploads, fourth rejected; Current switch, extraction, original download and inactive delete/replacement passed. A natural DeepSeek V4.1 Flash prompt read Current via `get_resume` in 12.7 seconds. Suggestions remain reviewable. |
+| Current connections | Eight bounded read checks passed: Drive list, Doc read, Sheet tabs/cells, Contacts, Calendar, GitHub README and Gmail account access. No extra mail sent. |
+| Interface | Welcome → Sign in/Create account, persistent illustration, light/dark, desktop/mobile, login, Profile controls, delete-dialog Cancel, tool menus and Technology architecture verified. |
+| Existing safety | **262 backend + 30 frontend tests passed**, plus lint, typecheck and production build. Coverage includes sessions, ownership, scopes, RAG, privacy, approvals, duplicate writes and agent budgets. |
 | Limits | Live free providers can throttle/fail or remove models. Scanned-PDF OCR, automatic inbox scheduling and general image understanding are not included. |
 
 Use the actual tool details and provider receipts as evidence. Do not claim every combination, model or future free-tier state is guaranteed.
