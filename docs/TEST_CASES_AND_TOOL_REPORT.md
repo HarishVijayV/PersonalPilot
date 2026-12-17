@@ -217,12 +217,13 @@ These are bounded synthetic cases with real connected providers and ordinary app
 | Check | Result |
 |---|---|
 | Word workflow | PDF/Word uploads only. Manual Word save and AI inactive drafts; `.docx` downloads. Formatted browser preview, zoom and an expanded two-page view replace the plain-text preview. Small corrections preserve existing native styles where possible. |
+| Formatted preview retest | Live synthetic two-page DOCX showed headings, spacing, table and links. Expanded two-page layout, 100% zoom and mobile Fit passed. Typing a correction → Save refreshed the formatted preview; downloaded styles and link relationships were unchanged. Unsafe link disabled; ordinary link opens a new tab. No model calls. Disposable account removed; real active resume and 15 Saved chats preserved. |
 | PDF safety | Original view/download unchanged. PDF edits and Word conversion requests return a clear refusal. |
 | Resume simplification | LaTeX controls, compiler endpoint, Docker image/build and BAT preparation removed. Historical stored versions remain accessible as Word copies. |
 | Masker launcher | Actual Stop → Start → authenticated hosted registration passed using the same fixed ngrok address. Fresh synthetic masking passed in **10.94 s**, with actual GPU offload verified on **NVIDIA GeForce RTX 3060 Laptop GPU**. No LaTeX/Docker preparation ran in RTX masker-only mode. |
 | Clarification | Two-turn ambiguous-edit regression stops after one clarification; missing required recipients/targets are never guessed. |
 | Repeated demo Doc text | Three normal and three private approved review appends came from repeated demo captures, not an autonomous loop; audit evidence left intact. |
-| Landing | Header no longer constrained by a centered maximum width; logo starts at **32 px** on the 1366 px desktop check. Light/dark, pause and 390 px mobile checks passed without horizontal overflow. Transparent form and eight-step Jack animation retained. |
+| Landing | Logo stays at **32 px** on the 1366 px desktop check. Final observed positions: diagram **51 px**, form heading **860 px** from the left. The last adjustment moves form right/diagram left 24 px from the preceding layout. Light/dark and 390 px mobile checks passed without horizontal overflow. Transparent form and Jack animation retained. |
 
 Only the intended synthetic collection, Doc/Sheet, no-guest event and Saved runs remain for demos. Disposable retest chats, browser-test account and its settings were removed. Encrypted pre-replacement backups live outside Git. Opening a recording repeats no actions. Approvals remain required for new writes.
 
