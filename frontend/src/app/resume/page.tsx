@@ -12,13 +12,12 @@ import { Notice, ModelBadge, FilePicker, FeedbackButtons, input, button } from "
 import { api, request, ActiveResume, ResumeVersion, AgentAnswer } from "@/lib/api";
 import { getSessionSnapshot, getServerSessionSnapshot, subscribeSession } from "@/lib/session";
 import { useWorkspaceState } from "@/lib/useWorkspaceState";
-import { resumeToLatex } from "@/lib/resumeEditor";
 
-type Tab = "document" | "text" | "latex";
-interface Editor { document: ActiveResume | null; text: string; latex: string; tab: Tab; dirty: boolean; dirtySource?: "text" | "latex"; label: string }
+type Tab = "document" | "text";
+interface Editor { document: ActiveResume | null; text: string; tab: Tab; dirty: boolean; label: string }
 interface Turn { question: string; result?: AgentAnswer; error?: string }
-const EMPTY: Editor = { document: null, text: "", latex: "", tab: "document", dirty: false, label: "" };
-const suggestions = ["Convert my resume to LaTeX", "Improve my experience bullets without inventing facts", "Tailor my resume for a Python and SQL role", "Proofread my resume and explain the changes"];
+const EMPTY: Editor = { document: null, text: "", tab: "document", dirty: false, label: "" };
+const suggestions = ["Suggest three factual improvements to my resume", "Improve my experience bullets without inventing facts", "Tailor my resume for a Python and SQL role", "Proofread my resume and explain the changes"];
 
 function ResumeWorkspace() {
   const { confirm, confirmationDialog } = useConfirmDialog();
@@ -47,19 +46,10 @@ function ResumeWorkspace() {
   const [saving, setSaving] = useState(false), [message, setMessage] = useState("");
   const [pdf, setPdf] = useState(""), [pdfVersion, setPdfVersion] = useState(""), [rendering, setRendering] = useState(false), [pdfError, setPdfError] = useState("");
   const [previewRevision, setPreviewRevision] = useState(0);
-  const [renderer, setRenderer] = useState(""), [renderWarning, setRenderWarning] = useState("");
-  const [renderMode, setRenderMode] = useWorkspaceState<"auto" | "local" | "formatted">("resume", "renderMode", "auto");
-  const [localRenderer, setLocalRenderer] = useState(false), [checkingRenderer, setCheckingRenderer] = useState(false);
-  const checkRenderer = useCallback(async () => {
-    setCheckingRenderer(true);
-    try { const status = await request<{ local_available: boolean }>("/resume/renderers"); setLocalRenderer(status.local_available); }
-    catch { setLocalRenderer(false); }
-    finally { setCheckingRenderer(false); }
-  }, []);
-  useEffect(() => { void checkRenderer(); }, [checkRenderer]);
   const questionRef = useRef<HTMLTextAreaElement>(null), chatEnd = useRef<HTMLDivElement>(null);
   const selected = editor.document, busy = saving || thinking || openingRecent || savedChats.opening;
   const isActive = !!selected?.id && selected.id === active?.id;
+  const isPdf = selected?.source_format === "pdf";
 
   const loadRecent = useCallback(() => request<RecentChat[]>("/conversations?mask_pii=false&agent=resume_tailor").then(setRecent), [setRecent]);
   useEffect(() => { void loadRecent().catch((error) => setMessage(error.message)); }, [loadRecent, savedChats.historyRevision]);
@@ -102,24 +92,24 @@ function ResumeWorkspace() {
     if (identity !== getSessionSnapshot().user?.id) return;
     setActive(current); setVersions(history);
     setEditor((previous) => reset || (!previous.document && !previous.dirty) ? {
-      document: current, text: current.content_text || "", latex: current.content_latex || "",
-      tab: current.content_latex ? "latex" : current.exists ? "document" : "text", dirty: false, label: "",
+      document: current, text: current.content_text || "",
+      tab: current.source_format === "pdf" ? "document" : "text", dirty: false, label: "",
     } : previous);
   }, [setEditor]);
   useEffect(() => { void load().catch((error) => setMessage(error.message)); }, [load]);
   useEffect(() => { chatEnd.current?.scrollIntoView({ block: "nearest" }); }, [turns, thinking]);
   useEffect(() => () => { if (pdf) URL.revokeObjectURL(pdf); }, [pdf]);
   useEffect(() => {
-    if (editor.tab !== "document" || !selected?.id) return;
+    if (editor.tab !== "document" || !selected?.id || selected.source_format !== "pdf") return;
     let cancelled = false;
     const versionId = selected.id;
     setRendering(true); setPdfError("");
-    void api.previewResumePdf(versionId, renderMode).then((preview) => {
+    void api.previewResumePdf(versionId).then((preview) => {
       if (cancelled) { URL.revokeObjectURL(preview.url); return; }
-      setPdf(preview.url); setPdfVersion(versionId); setRenderer(preview.renderer); setRenderWarning(preview.warning || "");
+      setPdf(preview.url); setPdfVersion(versionId);
     }).catch((error) => { if (!cancelled) setPdfError(error.message); }).finally(() => { if (!cancelled) setRendering(false); });
     return () => { cancelled = true; };
-  }, [editor.tab, selected?.id, previewRevision, renderMode]);
+  }, [editor.tab, selected?.id, selected?.source_format, previewRevision]);
 
   async function perform(work: () => Promise<unknown>, success: string, reset = true) {
     setSaving(true); setMessage("");
@@ -132,25 +122,19 @@ function ResumeWorkspace() {
     setSaving(true);
     try {
       const document = await api.getResumeVersion(id);
-      setEditor({ document, text: document.content_text, latex: document.content_latex || "", tab: document.content_latex ? "latex" : "document", dirty: false, label: "" });
+      setEditor({ document, text: document.content_text, tab: document.source_format === "pdf" ? "document" : "text", dirty: false, label: "" });
       setMessage(document.id === active?.id ? "Viewing the active version." : "Review this version before activating it. Your active resume is unchanged.");
     } catch (error) { setMessage((error as Error).message); }
     finally { setSaving(false); }
   }
   function changeText(value: string) {
-    setEditor((previous) => ({ ...previous, [previous.tab === "latex" ? "latex" : "text"]: value, dirty: true, dirtySource: previous.tab === "latex" ? "latex" : "text" }));
+    if (isPdf || !selected?.exists) return;
+    setEditor((previous) => ({ ...previous, text: value, dirty: true }));
   }
-  async function changeTab(tab: Tab) {
-    if (tab !== "document" && editor.dirty && editor.dirtySource && editor.dirtySource !== tab) {
-      if (!await confirm({ title: "Switch source editors?", description: "Save your changes first to keep them. Switching discards the unsaved source edits.", confirmLabel: "Discard and switch" })) return;
-      setEditor((previous) => ({ ...previous, text: previous.document?.content_text || "", latex: previous.document?.content_latex || "", tab, dirty: false, dirtySource: undefined, label: "" }));
-      return;
-    }
-    setEditor((previous) => ({ ...previous, tab }));
-  }
+  function changeTab(tab: Tab) { setEditor((previous) => ({ ...previous, tab })); }
   async function save() {
-    const latex = (editor.dirtySource || editor.tab) === "latex";
-    await perform(() => api.saveResume(latex ? "" : editor.text, latex ? editor.latex : null, editor.label || undefined), "Saved as a new active version. Previous versions are kept.");
+    if (isPdf) return;
+    await perform(() => api.saveResume(editor.text, selected?.id, editor.label || undefined), "Word edits saved as a new version. Previous versions are kept.");
   }
   async function send(event?: React.FormEvent, edited?: { message: string; conversation_id?: string; index: number }) {
     event?.preventDefault();
@@ -187,12 +171,6 @@ function ResumeWorkspace() {
       await send(undefined, { message: text, conversation_id: branch.conversation_id || undefined, index: branch.exchanges.length });
     } catch (error) { setMessage((error as Error).message); }
   }
-  function downloadSource(format: "tex" | "txt") {
-    const content = format === "tex" ? editor.latex : editor.text;
-    const url = URL.createObjectURL(new Blob([content], { type: "text/plain;charset=utf-8" }));
-    const anchor = document.createElement("a"); anchor.href = url; anchor.download = `resume.${format}`; anchor.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }
 
   return <>
     {confirmationDialog}
@@ -203,9 +181,9 @@ function ResumeWorkspace() {
         onOpenRecent={(id) => void openRecent(id)} onDeleteRecent={(chat) => void deleteRecent(chat)} />}
       <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
     <div className="flex shrink-0 flex-wrap items-start justify-between gap-3">
-      <div className="flex items-start gap-3">{!historyOpen && <button onClick={() => setHistoryOpen(true)} aria-label="Open chat history" className="mt-1 flex items-center gap-1.5 rounded-lg px-2 py-2 text-xs hover:bg-[var(--surface-sunken)]"><Icon name="panel" size={17} />Chats</button>}<div><h1 className="text-2xl font-semibold">Resume</h1><p className="mt-1 text-xs text-[var(--text-secondary)]">Edit your document, work with LaTeX, and keep every saved version.</p></div></div>
+      <div className="flex items-start gap-3">{!historyOpen && <button onClick={() => setHistoryOpen(true)} aria-label="Open chat history" className="mt-1 flex items-center gap-1.5 rounded-lg px-2 py-2 text-xs hover:bg-[var(--surface-sunken)]"><Icon name="panel" size={17} />Chats</button>}<div><h1 className="text-2xl font-semibold">Resume</h1><p className="mt-1 text-xs text-[var(--text-secondary)]">Upload PDF to view, or Word (.docx) to edit and download.</p></div></div>
       <div className="flex flex-wrap items-center gap-2">
-        <FilePicker disabled={busy} accept=".pdf,.docx,.txt,.md,.tex,.latex" onChoose={(file) => {
+        <FilePicker disabled={busy} accept=".pdf,.docx" onChoose={(file) => {
           void (async () => {
             if (editor.dirty && !await confirm({ title: "Upload another resume?", description: "Save your current editor changes first to keep them.", confirmLabel: "Upload resume" })) return;
             await perform(() => api.uploadResume(file), "Uploaded as a new active version. Earlier versions are kept.");
@@ -220,36 +198,16 @@ function ResumeWorkspace() {
     <div className="mt-4 grid min-h-0 flex-1 grid-rows-2 gap-4 overflow-hidden lg:grid-cols-[minmax(0,1.4fr)_minmax(300px,1fr)] lg:grid-rows-1">
       <section aria-label="Resume editor" className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)]">
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-3 py-2">
-          <div role="group" aria-label="Resume views" className="flex gap-1">{(["document", "text", "latex"] as Tab[]).map((tab) => <button type="button" key={tab} aria-pressed={editor.tab === tab} onClick={() => void changeTab(tab)} className={`rounded-lg px-3 py-2 text-xs ${editor.tab === tab ? "bg-[var(--accent)] text-[var(--accent-text)]" : "text-[var(--text-secondary)] hover:bg-[var(--surface-sunken)]"}`}>{tab === "latex" ? "LaTeX" : tab === "text" ? "Text" : "Document"}</button>)}</div>
-          {editor.tab === "document" && !editor.dirty ? <button className="rounded-lg px-2 py-2 text-xs text-[var(--accent)]" disabled={rendering || !selected?.exists} onClick={() => { setPdfVersion(""); setPreviewRevision((previous) => previous + 1); }}>Refresh preview</button> : <button className={button + " !px-3 !py-2 !text-xs"} disabled={busy || !((editor.dirtySource || editor.tab) === "latex" ? editor.latex : editor.text).trim() || !editor.dirty} onClick={() => void save()}>{saving ? "Saving…" : editor.dirty ? "Save new version" : "Saved"}</button>}
+          <div role="group" aria-label="Resume views" className="flex gap-1">{(["document", "text"] as Tab[]).map((tab) => <button type="button" key={tab} disabled={tab === "text" && (isPdf || !selected?.exists)} aria-pressed={editor.tab === tab} onClick={() => changeTab(tab)} className={`rounded-lg px-3 py-2 text-xs disabled:opacity-40 ${editor.tab === tab ? "bg-[var(--accent)] text-[var(--accent-text)]" : "text-[var(--text-secondary)] hover:bg-[var(--surface-sunken)]"}`}>{tab === "text" ? "Edit Word" : "Preview"}</button>)}</div>
+          {editor.dirty ? <button className={button + " !px-3 !py-2 !text-xs"} disabled={busy || !editor.text.trim()} onClick={() => void save()}>{saving ? "Saving…" : "Save new version"}</button> : isPdf ? <button className="rounded-lg px-2 py-2 text-xs text-[var(--accent)]" disabled={rendering} onClick={() => { setPdfVersion(""); setPreviewRevision(value => value + 1); }}>Refresh PDF</button> : <span className="px-2 text-xs text-[var(--text-muted)]">{selected?.exists ? "Saved Word" : "PDF / Word"}</span>}
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-[var(--border-subtle)] px-4 py-2 text-[11px]">
-          <span className="min-w-0 flex-1 truncate font-medium">{selected?.label || "New resume"}</span>
+          <span className="min-w-0 flex-1 truncate font-medium">{selected?.source_format && !["pdf","docx"].includes(selected.source_format) ? "Older resume copy" : selected?.label || "Upload your resume"}</span>
           {isActive && <span className="text-[var(--accent)]">Active</span>}{editor.dirty && <span className="text-amber-700 dark:text-amber-300">Unsaved</span>}
           {selected?.id && !isActive && <button disabled={busy || editor.dirty} className="font-medium text-[var(--accent)]" onClick={() => void perform(() => api.activateResumeVersion(selected.id!), "This version is now active.")}>Activate this version</button>}
         </div>
-        {editor.tab === "document" && <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-[var(--border-subtle)] px-4 py-2 text-[11px]">
-          <span className="text-[var(--text-muted)]">PDF renderer</span>
-          <div role="group" aria-label="PDF renderer" className="flex gap-1">{([['auto','Auto'],['local','Local LaTeX'],['formatted','Clean PDF']] as const).map(([value,label]) => <button key={value} type="button" aria-pressed={renderMode === value} disabled={rendering || value === 'local' && (!localRenderer || !selected?.content_latex)} title={value === 'local' ? 'Requires LaTeX source, start-masker.bat and Docker running. Modal does not compile LaTeX.' : undefined} onClick={() => setRenderMode(value)} className={`rounded-md px-2 py-1.5 disabled:opacity-40 ${renderMode === value ? 'bg-[var(--accent)] text-[var(--accent-text)]' : 'text-[var(--text-secondary)] hover:bg-[var(--surface-sunken)]'}`}>{label}</button>)}</div>
-          <button type="button" aria-label="Check local LaTeX renderer" disabled={checkingRenderer} className="ml-auto text-[var(--accent)] disabled:opacity-40" onClick={() => void checkRenderer()}>{checkingRenderer ? 'Checking…' : localRenderer ? 'Local ready ↻' : 'Check local ↻'}</button>
-        </div>}
-        {editor.tab === "document" ? <div className="flex min-h-0 flex-1 flex-col bg-[var(--surface-sunken)]">
-          {editor.dirty && <p className="shrink-0 px-4 py-2 text-xs text-amber-700 dark:text-amber-300">Preview shows the saved version. Save your edits to refresh it.</p>}
-          {selected?.exists && <p className="shrink-0 px-4 py-2 text-[11px] text-[var(--text-secondary)]">{renderer === "local_latex" ? "LaTeX compiled locally · original source formatting" : renderer === "original_pdf" ? "Original uploaded PDF" : "Formatted text preview"}{renderWarning && ` · ${renderWarning}`}</p>}
-          {!selected?.exists ? <div className="m-auto max-w-sm p-6 text-center"><Icon name="file" size={32} className="mx-auto mb-3 text-[var(--accent)]" /><h2 className="text-sm font-semibold">Start with your resume</h2><p className="mt-2 text-xs leading-6 text-[var(--text-secondary)]">Upload PDF, DOCX, text or LaTeX, or write in the Text / LaTeX tabs. Maximum upload: 3 MB.</p></div> : pdfError ? <p role="alert" className="p-5 text-sm">{pdfError}</p> : rendering || pdfVersion !== selected.id ? <p role="status" className="p-5 text-xs">Preparing PDF preview…</p> : <iframe title="Resume PDF preview" src={pdf} className="min-h-0 w-full flex-1 border-0" />}
-        </div> : <>
-          {editor.tab === "text" && selected?.content_latex && <p className="shrink-0 border-b border-[var(--border-subtle)] px-4 py-2 text-[11px] leading-5 text-[var(--text-secondary)]">Text edits create a plain-text version. Use LaTeX to keep your source formatting.</p>}
-          {editor.tab === "latex" && !editor.latex.trim() && <div className="shrink-0 border-b border-[var(--border-subtle)] px-4 py-3 text-xs leading-6"><p>Upload .tex, paste source, or ask the assistant to convert your resume.</p>{editor.text.trim() && <button className="mt-1 font-medium text-[var(--accent)]" onClick={() => setEditor((previous) => ({ ...previous, latex: resumeToLatex(previous.text), dirty: true, dirtySource: "latex" }))}>Create a basic LaTeX template from my text</button>}</div>}
-          <textarea aria-label={editor.tab === "latex" ? "LaTeX source" : "Resume text"} spellCheck={editor.tab !== "latex"} maxLength={editor.tab === "latex" ? 100000 : 50000} value={editor.tab === "latex" ? editor.latex : editor.text} onChange={(event) => changeText(event.target.value)} className="min-h-0 w-full flex-1 resize-none bg-transparent p-4 font-mono text-xs leading-6 outline-none" placeholder={editor.tab === "latex" ? "\\documentclass{article}\n\\begin{document}\nYour resume…\n\\end{document}" : "Paste or write your resume here…"} />
-          <div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-[var(--border-subtle)] p-3"><input aria-label="Version label" placeholder="Version name (optional)" maxLength={120} className={input + " min-w-0 max-w-[230px] !py-1.5 !text-xs"} value={editor.label} onChange={(event) => setEditor((previous) => ({ ...previous, label: event.target.value }))} /><span className="text-[10px] text-[var(--text-muted)]">{(editor.tab === "latex" ? editor.latex : editor.text).length.toLocaleString()} characters</span></div>
-        </>}
-        <div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-[var(--border-subtle)] px-3 py-2 text-xs">
-          <span className="mr-1 text-[var(--text-muted)]">Download</span>
-          {selected?.exists && <a className="rounded-lg px-2 py-1.5 hover:bg-[var(--surface-sunken)]" href={api.downloadResumeUrl("pdf", selected.id, renderMode)} target="_blank" rel="noreferrer">{editor.dirty ? "Saved PDF ↗" : "PDF ↗"}</a>}
-          {editor.latex && <button disabled={editor.dirty && editor.dirtySource === "text"} className="rounded-lg px-2 py-1.5 hover:bg-[var(--surface-sunken)] disabled:opacity-40" onClick={() => downloadSource("tex")}>LaTeX .tex</button>}
-          <button disabled={editor.dirty && editor.dirtySource === "latex"} className="rounded-lg px-2 py-1.5 hover:bg-[var(--surface-sunken)] disabled:opacity-40" onClick={() => downloadSource("txt")}>Text .txt</button>
-          {selected?.has_original_pdf && <span className="ml-auto text-[10px] text-[var(--text-muted)]">Original PDF layout kept</span>}
-        </div>
+        {!selected?.exists ? <div className="m-auto max-w-sm p-6 text-center"><Icon name="file" size={32} className="mx-auto mb-3 text-[var(--accent)]" /><h2 className="text-sm font-semibold">Upload your resume</h2><p className="mt-2 text-xs leading-6 text-[var(--text-secondary)]">PDF for viewing, or Word (.docx) for editing. Maximum 3 MB.</p></div> : isPdf ? <div className="flex min-h-0 flex-1 flex-col"><p className="px-4 py-2 text-[11px] text-[var(--text-secondary)]">Original PDF · view only. Upload Word (.docx) to edit.</p>{pdfError ? <p role="alert" className="p-5 text-sm">{pdfError}</p> : rendering || pdfVersion !== selected.id ? <p role="status" className="p-5 text-xs">Opening PDF…</p> : <iframe title="Resume PDF preview" src={pdf} className="min-h-0 w-full flex-1 border-0" />}</div> : editor.tab === "text" ? <><p className="px-4 py-2 text-[11px] leading-5 text-[var(--text-secondary)]">Edit the text below. Blank lines separate paragraphs. Existing Word formatting is retained where possible.</p><textarea aria-label="Edit Word resume" spellCheck maxLength={50000} value={editor.text} onChange={(event) => changeText(event.target.value)} className="min-h-0 w-full flex-1 resize-none bg-transparent px-5 py-3 text-sm leading-7 outline-none" /><div className="border-t border-[var(--border-subtle)] p-3"><input aria-label="Version label" placeholder="Version name (optional)" maxLength={120} className={input + " max-w-[260px] !py-1.5 !text-xs"} value={editor.label} onChange={(event) => setEditor(previous => ({...previous,label:event.target.value}))} /></div></> : <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5"><p className="mb-4 text-[11px] text-[var(--text-muted)]">Text preview · download Word to see the document’s full formatting.</p><article className="mx-auto max-w-prose space-y-4 text-sm leading-7">{editor.text.split(/\n\n/).map((paragraph,index) => <p key={index} className="whitespace-pre-wrap break-words">{paragraph || "\u00a0"}</p>)}</article></div>}
+        {selected?.exists && <div className="flex shrink-0 items-center gap-3 border-t border-[var(--border-subtle)] px-4 py-3 text-xs">{editor.dirty ? <span className="text-[var(--text-muted)]">Save edits to download the updated Word file.</span> : <a href={api.downloadResumeUrl(isPdf ? "pdf" : "docx",selected.id)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 font-medium text-[var(--accent)]"><Icon name="download" size={14} />Download {isPdf ? "PDF" : "Word (.docx)"}</a>}</div>}
       </section>
       <div className="flex min-h-0 min-w-0 flex-col gap-3 overflow-hidden">
         <section aria-label="Resume assistant" className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)]">
@@ -262,13 +220,13 @@ function ResumeWorkspace() {
           </div>
           <form onSubmit={(event) => void send(event)} className="shrink-0 border-t border-[var(--border-subtle)] p-3">
             {editor.dirty && <p className="mb-2 text-[11px] text-amber-700 dark:text-amber-300">Save your editor changes before asking the AI to use them.</p>}
-            <textarea ref={questionRef} aria-label="Resume instructions" className={input + " max-h-32 resize-none !text-xs"} maxLength={4000} rows={2} value={question} onChange={(event) => setQuestion(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void send(); } }} placeholder="Ask for an edit, LaTeX conversion, or tailored draft…" />
+            <textarea ref={questionRef} aria-label="Resume instructions" className={input + " max-h-32 resize-none !text-xs"} maxLength={4000} rows={2} value={question} onChange={(event) => setQuestion(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void send(); } }} placeholder="Ask for a Word edit, feedback, or tailored draft…" />
             <div className="mt-2 flex items-center justify-between gap-2"><span className="text-[10px] text-[var(--text-muted)]">Resume text goes to your selected AI provider.</span>{thinking ? <button type="button" aria-label="Stop response" className={button + " !px-3 !py-2 !text-xs"} disabled={stopping || !requestId} onClick={() => void stop()}><span className="h-3 w-3 rounded-sm bg-current" /><span className="sr-only">{stopping ? "Stopping…" : "Stop"}</span></button> : <button className={button + " !px-3 !py-2 !text-xs"} disabled={busy || editor.dirty || !question.trim()}>Send</button>}</div>
           </form>
         </section>
         <details className="shrink-0 overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)]">
           <summary className="cursor-pointer px-4 py-3 text-sm font-semibold">Versions <span className="ml-1 text-xs font-normal text-[var(--text-muted)]">{versions.length}/30 saved</span></summary>
-          <div className="max-h-52 space-y-2 overflow-y-auto px-3 pb-3">{!versions.length && <p className="p-2 text-xs text-[var(--text-secondary)]">Every save creates a version. Activating another version archives the previous one.</p>}{versions.map((version) => <div key={version.id} className={`rounded-xl border p-3 ${version.id === selected?.id ? "border-[var(--accent)]" : "border-[var(--border-subtle)]"}`}><p className="text-xs font-medium">{version.label}{version.is_active && <span className="ml-2 text-[var(--accent)]">Active</span>}</p><p className="mt-1 text-[10px] text-[var(--text-muted)]">{version.origin === "ai_tailored" ? "AI draft" : "Saved version"} · {version.has_latex ? "LaTeX" : version.source_format.toUpperCase()} · {new Date(version.created_at).toLocaleString()}</p><div className="mt-2 flex items-center gap-3 text-xs"><button disabled={busy} className="text-[var(--accent)]" onClick={() => void openVersion(version.id)}>Open</button>{!version.is_active && <button disabled={busy || editor.dirty} onClick={() => void perform(() => api.activateResumeVersion(version.id), "This version is now active.")}>Activate</button>}<button className="ml-auto text-[var(--text-muted)] disabled:opacity-30" aria-label={`Delete ${version.label}`} disabled={busy || editor.dirty || version.is_active || versions.length < 2} onClick={async () => { if (await confirm({ title: "Delete resume version?", item: version.label, description: "This saved version will be removed. Your active version is kept.", confirmLabel: "Delete version" })) await perform(() => api.deleteResumeVersion(version.id), "Version removed."); }}><Icon name="trash" size={14} /></button></div></div>)}</div>
+          <div className="max-h-52 space-y-2 overflow-y-auto px-3 pb-3">{!versions.length && <p className="p-2 text-xs text-[var(--text-secondary)]">Every save creates a version. Activating another version archives the previous one.</p>}{versions.map((version) => <div key={version.id} className={`rounded-xl border p-3 ${version.id === selected?.id ? "border-[var(--accent)]" : "border-[var(--border-subtle)]"}`}><p className="text-xs font-medium">{["pdf","docx"].includes(version.source_format) ? version.label : "Older resume copy"}{version.is_active && <span className="ml-2 text-[var(--accent)]">Active</span>}</p><p className="mt-1 text-[10px] text-[var(--text-muted)]">{version.origin === "ai_tailored" ? "AI draft" : "Saved version"} · {version.source_format === "pdf" ? "PDF" : "Word"} · {new Date(version.created_at).toLocaleString()}</p><div className="mt-2 flex items-center gap-3 text-xs"><button disabled={busy} className="text-[var(--accent)]" onClick={() => void openVersion(version.id)}>Open</button>{!version.is_active && <button disabled={busy || editor.dirty} onClick={() => void perform(() => api.activateResumeVersion(version.id), "This version is now active.")}>Activate</button>}<button className="ml-auto text-[var(--text-muted)] disabled:opacity-30" aria-label={`Delete ${version.label}`} disabled={busy || editor.dirty || version.is_active || versions.length < 2} onClick={async () => { if (await confirm({ title: "Delete resume version?", item: version.label, description: "This saved version will be removed. Your active version is kept.", confirmLabel: "Delete version" })) await perform(() => api.deleteResumeVersion(version.id), "Version removed."); }}><Icon name="trash" size={14} /></button></div></div>)}</div>
         </details>
       </div>
     </div>

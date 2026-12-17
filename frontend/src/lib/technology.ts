@@ -26,10 +26,10 @@ export const technologies: Technology[] = [
     detail: "Account-scoped metadata caching lasts 60 seconds, with at most 32 entries. Concurrent views share a request; Refresh forces a fetch. Mutations, logout, account and connection/model changes invalidate it. Document contents, tokens and tool results are excluded; the backend checks permissions again.",
   },
   {
-    id: "latex-workspace", name: "LaTeX workspace", group: "ai", badge: "TeX",
-    role: "Source editing and reviewed resume versions", runs: "Browser + FastAPI + SQL",
-    code: "app/resume/page.tsx · services/resume_editor.py · routers/resume.py",
-    detail: "The Resume LLM reads the selected editor version. Exact replacements preserve untouched source and create inactive drafts for review; full conversion allows 6,000 output tokens. Original PDFs preserve layout. Native GPU start-masker.bat also prepares an offline, non-root Tectonic Docker renderer through the authenticated tunnel. The Document view offers Auto, Local LaTeX and Clean PDF. Auto can fall back to a labelled ReportLab preview; explicit Local reports errors. Standard 10/11/12pt and math fonts are cached; the BAT updates older renderer images. Modal performs masking only, not TeX compilation. PDF-to-LaTeX is reconstruction, not exact source recovery. Keep up to 30 versions; export .tex/.txt/PDF.",
+    id: "word-workspace", name: "Word resume editing", group: "ai", badge: "DOCX",
+    role: "PDF viewing, Word edits and reviewed AI drafts", runs: "Browser + FastAPI + SQL",
+    code: "app/resume/page.tsx · services/resume_word.py / resume_editor.py · routers/resume.py",
+    detail: "Upload PDF or Word (.docx). PDFs keep their original preview/download and are view-only. Word supports manual text edits and AI corrections; Python preserves existing styles, tables and links for small edits where possible. AI saves an inactive Word draft for review; manual Save creates an active version. Download edited .docx files and open them in Word for final layout. The browser preview is readable text, not exact Word pagination. Keep up to 30 versions; source text is bounded to 50,000 characters. The selected version is sent to the Resume LLM, with up to 6,000 output tokens. Resume needs no local model, tunnel, Docker or LaTeX renderer. Older stored versions remain available as Word copies.",
   },
   {
     id: "next",
@@ -205,7 +205,7 @@ export const technologies: Technology[] = [
     runs: "FastAPI backend",
     code: "backend/app/core/resume_parser.py",
     detail:
-      "pypdf and python-docx extract supported document text. Text resume exports use ReportLab. Scanned-PDF OCR is outside this release.",
+      "pypdf extracts PDF text; python-docx reads and updates Word resumes while retaining their document package. PDF resumes remain view-only; edited Word files download as .docx. Scanned-PDF OCR is outside this release.",
   },
   {
     id: "rag",

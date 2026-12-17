@@ -11,7 +11,6 @@ httpx==0.29.0
 python-multipart==0.0.34
 pypdf==6.21.4
 python-docx==1.2.0
-reportlab==4.5.1
 tokenizers==0.23.3
 # Required by tokenizers; this lightweight release avoids unused Xet transfer binaries.
 huggingface-hub==0.27.1

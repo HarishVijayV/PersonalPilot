@@ -6,7 +6,7 @@ import threading
 from pathlib import Path
 from datetime import datetime, timezone
 
-from fastapi import FastAPI, Header, HTTPException, Depends, Response
+from fastapi import FastAPI, Header, HTTPException, Depends
 from pydantic import BaseModel, Field
 from masking_runtime import MaskingRuntime
 
@@ -25,26 +25,14 @@ def authenticated(authorization: str = Header(default="")):
 
 @app.get("/health", dependencies=[Depends(authenticated)])
 def health():
-    from latex_runtime import available
     return {
         "device": "local-masker",
         "weights_available": Path(MODEL).is_file(),
         "gpu_layers": int(os.environ.get("MASKER_GPU_LAYERS", "0")),
         "compute": "cpu" if os.environ.get("MASKER_GPU_LAYERS", "0") == "0" else "unverified",
         "busy": lock.locked(),
-        "latex_available": available(),
         **last_compute,
     }
-
-
-class Latex(BaseModel):
-    source: str = Field(min_length=1, max_length=100000)
-
-
-@app.post("/latex/render", dependencies=[Depends(authenticated)])
-def latex_render(payload: Latex):
-    from latex_runtime import compile_pdf
-    return Response(content=compile_pdf(payload.source), media_type="application/pdf")
 
 
 class Mask(BaseModel):

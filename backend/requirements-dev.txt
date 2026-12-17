@@ -1,3 +1,6 @@
 -r requirements.txt
 pytest>=9,<10
 ruff>=0.14
+
+# Synthetic PDF fixtures for tests only.
+reportlab==4.5.1

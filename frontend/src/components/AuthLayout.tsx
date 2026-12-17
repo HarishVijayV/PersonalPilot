@@ -16,7 +16,7 @@ export default function AuthLayout({
 }) {
   return (
     <div className="relative flex min-h-svh flex-col overflow-x-clip bg-[var(--surface-page)]">
-      <header className="relative z-10 mx-auto flex w-full max-w-[1520px] shrink-0 items-center justify-between px-5 py-4 sm:px-8 lg:px-12">
+      <header className="relative z-10 flex w-full shrink-0 items-center justify-between px-5 py-4 sm:px-7 lg:px-8">
         <Link
           href="/"
           className="flex items-center gap-2.5 font-semibold tracking-tight"
@@ -28,7 +28,7 @@ export default function AuthLayout({
         </Link>
         <ThemeToggle compact />
       </header>
-      <main className="relative z-10 mx-auto grid w-full max-w-[1520px] flex-1 items-center gap-10 px-5 py-6 sm:px-8 md:grid-cols-[minmax(0,1.45fr)_minmax(320px,.9fr)] md:gap-12 md:py-4 lg:gap-20 lg:px-12">
+      <main className="relative z-10 mx-auto grid w-full max-w-[1920px] flex-1 items-center gap-10 px-5 py-6 sm:px-7 md:grid-cols-[minmax(0,1.45fr)_minmax(320px,.9fr)] md:gap-12 md:py-4 lg:gap-20 lg:px-8">
         <div className="order-2 md:order-1"><PrivacyHero /></div>
         <div className="order-1 mx-auto w-full max-w-[440px] md:order-2 md:ml-auto md:mr-0 md:border-l md:border-[var(--border-subtle)] md:pl-8 lg:pl-12"><div className="py-3">
           <h1 className="text-xl font-semibold tracking-tight">{title}</h1>

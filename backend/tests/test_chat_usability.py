@@ -5,6 +5,7 @@ import uuid
 from types import SimpleNamespace
 
 from pypdf import PdfReader
+from app.services.resume_word import build_word, word_text
 from app.core.crypto import decrypt
 from app.db import SessionLocal
 from app.models import ResumeVersion
@@ -64,29 +65,27 @@ def test_editing_an_earlier_message_creates_a_branch_and_preserves_saved_origina
     assert len(client.get(f"/api/demos/{saved['id']}").json()["content"]["exchanges"]) == 2
 
 
-def test_resume_small_edit_uses_selected_inactive_source_and_preserves_latex(client, owner, monkeypatch):
-    source = r"\documentclass{article}\begin{document}\textbf{Maya Patel} CGPA: 8.96. Python and SQL.\end{document}"
+def test_resume_small_edit_uses_selected_inactive_word_and_preserves_original(client, owner, monkeypatch):
+    source=build_word('Jack Smith\n\nCGPA: 8.96. Python and SQL.')
     with SessionLocal() as db:
-        active = ResumeVersion(user_id=owner["id"], label="Active", content_text="CGPA: 9.0", is_active=True, source_format="txt")
-        selected = ResumeVersion(user_id=owner["id"], label="Selected draft", content_text="Maya Patel CGPA: 8.96. Python and SQL.", content_latex=source, is_active=False, source_format="tex")
-        db.add_all([active, selected]); db.commit(); selected_id, active_id = selected.id, active.id
-    captured = []
-    async def chat(db, messages, *args):
-        captured.append(messages)
-        if len(captured) == 1:
-            return call("get_resume"), SimpleNamespace(model="fixture")
-        if len(captured) == 2:
-            assert "8.96" in messages[-1]["content"] and "9.0" not in messages[-1]["content"]
-            return call("edit_resume", {"replacements": [{"old": "8.96", "new": "8.95"}], "summary": "Correct CGPA"}), SimpleNamespace(model="fixture")
-        return reply("The CGPA correction is ready to review."), SimpleNamespace(model="fixture")
-    monkeypatch.setattr(llm, "chat", chat)
-    response = client.post("/api/agents/ask", json={"message": "Correct my CGPA to 8.95", "agent": "resume_tailor", "mask_pii": False, "resume_version_id": selected_id})
-    assert response.status_code == 200, response.text
+        active=ResumeVersion(user_id=owner['id'],label='Active',content_text='CGPA: 9.0',is_active=True,source_format='txt')
+        selected=ResumeVersion(user_id=owner['id'],label='Selected Word',content_text=word_text(source),original_file=source,source_format='docx',is_active=False)
+        db.add_all([active,selected]);db.commit();active_id,selected_id=active.id,selected.id
+    calls=[]
+    async def chat(db,messages,*args):
+        calls.append(1)
+        if len(calls)==1:return call('get_resume'),SimpleNamespace(model='fixture')
+        if len(calls)==2:
+            assert '8.96' in messages[-1]['content']
+            return call('edit_resume',{'replacements':[{'old':'8.96','new':'8.95'}]}),SimpleNamespace(model='fixture')
+        return reply('The Word correction is ready to review.'),SimpleNamespace(model='fixture')
+    monkeypatch.setattr(llm,'chat',chat)
+    response=client.post('/api/agents/ask',json={'message':'Correct my CGPA to 8.95','agent':'resume_tailor','mask_pii':False,'resume_version_id':selected_id})
+    assert response.status_code==200,response.text
     with SessionLocal() as db:
-        draft = db.get(ResumeVersion, response.json()["resume_draft_id"])
-        assert draft.content_latex == source.replace("8.96", "8.95") and not draft.is_active
-        assert db.get(ResumeVersion, active_id).is_active
-        assert db.get(ResumeVersion, selected_id).content_latex == source
+        draft=db.get(ResumeVersion,response.json()['resume_draft_id'])
+        assert draft.source_format=='docx' and not draft.is_active and '8.95' in word_text(draft.original_file)
+        assert db.get(ResumeVersion,active_id).is_active and db.get(ResumeVersion,selected_id).original_file==source
 
 
 def test_ambiguous_resume_edit_asks_one_clarification_without_guessing_or_saving(client, owner, monkeypatch):
@@ -106,33 +105,31 @@ def test_ambiguous_resume_edit_asks_one_clarification_without_guessing_or_saving
         assert db.query(ResumeVersion).count() == 1
 
 
-def test_formatted_resume_preview_keeps_readable_unicode_and_headings(client, owner):
-    row = client.post("/api/resume/save", json={"content_text": "Maya Patel\nEducation\nCGPA: 8.95\nProjects\nPython — SQL — FastAPI"}).json()
-    response = client.get(f"/api/resume/download?fmt=pdf&version_id={row['id']}")
-    assert response.status_code == 200 and response.headers["x-resume-renderer"] == "formatted_text"
-    text = "".join(page.extract_text() for page in PdfReader(io.BytesIO(response.content)).pages)
-    assert "8.95" in text and "Maya Patel" in text and "Python — SQL" in text
+def test_word_export_keeps_readable_unicode(client, owner):
+    row=client.post('/api/resume/save',json={'content_text':'Jack Smith\n\nEducation\n\nCGPA: 8.95\n\nPython — SQL — FastAPI'}).json()
+    response=client.get(f"/api/resume/download?fmt=docx&version_id={row['id']}")
+    assert response.status_code==200
+    text=word_text(response.content)
+    assert '8.95' in text and 'Jack Smith' in text and 'Python — SQL' in text
 
 
-def test_latex_fallback_excludes_preamble_and_spacing_parameters(client, owner):
-    source = r"\documentclass[11pt]{article}\titleformat{\section}{\large}{}{0em}{}[\rule{\textwidth}{0.6pt}]\begin{document}{\LARGE\bfseries Maya Patel}\\[4pt]Python\; SQL\vspace{2pt}\section*{Education}CGPA 8.95\end{document}"
-    row = client.post("/api/resume/save", json={"content_text": "old stale parse 0em[0.6pt]", "content_latex": source}).json()
-    result = client.get(f"/api/resume/download?fmt=pdf&renderer=formatted&version_id={row['id']}")
-    assert result.status_code == 200 and result.headers['x-resume-renderer'] == 'formatted_text'
-    text = ''.join(p.extract_text() for p in PdfReader(io.BytesIO(result.content)).pages)
-    assert 'Maya Patel' in text and '8.95' in text
-    assert all(junk not in text for junk in ['0em', '0.6pt', '[4pt]', '2pt', 'old stale parse', '\\;'])
+def test_legacy_source_can_export_word_without_any_compiler(client, owner):
+    source=r'\documentclass{article}\titleformat{\section}{\large}{}{0em}{}[\rule{\textwidth}{0.6pt}]\begin{document}Jack Smith\\[4pt]Python\; SQL\section*{Education}CGPA 8.95\end{document}'
+    with SessionLocal() as db:
+        row=ResumeVersion(user_id=owner['id'],label='Older draft',source_format='tex',content_latex=source,content_text='old stale parse 0em[0.6pt]',is_active=False)
+        db.add(row);db.commit();identifier=row.id
+    response=client.get(f'/api/resume/download?fmt=docx&version_id={identifier}')
+    assert response.status_code==200
+    text=word_text(response.content)
+    assert 'Jack Smith' in text and '8.95' in text and '0em' not in text and '[4pt]' not in text
+    assert client.get('/api/resume/renderers').status_code==404
 
 
-def test_explicit_local_renderer_does_not_silently_return_text_preview(client, owner, monkeypatch):
-    from app.services import resume_pdf
-    async def unavailable(*args): return None, 'Local renderer offline; showing formatted text.'
-    monkeypatch.setattr(resume_pdf, 'local_latex', unavailable)
-    row = client.post('/api/resume/save', json={'content_text':'Maya', 'content_latex':r'\documentclass{article}\begin{document}Maya\end{document}'}).json()
-    response = client.get(f"/api/resume/download?fmt=pdf&renderer=local&version_id={row['id']}")
-    assert response.status_code == 503
-    response = client.get(f"/api/resume/download?fmt=pdf&renderer=auto&version_id={row['id']}")
-    assert response.status_code == 200 and response.headers['x-resume-renderer'] == 'formatted_text'
+def test_resume_upload_accepts_only_pdf_and_word(client, owner):
+    for extension in ('tex','txt','md','doc'):
+        response=client.post('/api/resume/upload',files={'file':('resume.'+extension,b'Not a supported resume','text/plain')})
+        assert response.status_code==400
+    assert client.get('/api/resume/download?fmt=tex').status_code==422
 
 
 def test_ambiguous_followup_stops_after_one_clarification_without_guessing(client, owner, monkeypatch):

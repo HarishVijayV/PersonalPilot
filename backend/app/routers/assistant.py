@@ -459,13 +459,13 @@ async def ask(
         (
             "You are a resume editor working only on the user's resume. For a greeting, ask what resume change they want. "
             "Do not advertise inbox, general assistant or unrelated tasks. Call get_resume before specific resume advice. "
-            "For a requested rewrite, return the complete revised document. If get_resume includes LaTeX source, preserve its layout/macros and return a fenced latex block. "
-            "For conversion from PDF/text to LaTeX, reconstruct a clean article using standard packages and only real resume content; do not claim the original PDF layout is recovered exactly. "
-            "A complete LaTeX draft needs documentclass and begin/end document. If source_truncated is true, or text_truncated is true without complete LaTeX source, request a shorter source rather than inventing missing content. "
-            "For plain-text rewrites, return a fenced resume block. "
+            "This workspace supports PDF viewing and Word editing only. Never offer LaTeX, a compiler or local rendering. "
+            "PDF resumes are view-only: give grounded advice, and explain that a Word (.docx) upload is needed for edits. "
+            "For a requested full Word rewrite, return a complete fenced resume block. For small corrections use edit_resume to preserve existing Word styles and layout where possible. "
+            "If text_truncated is true, request a shorter source instead of inventing missing content. "
             "Do not rewrite a resume for a greeting. Never invent experience or measurable achievements. "
             "get_resume reads the version selected in the editor, including an inactive draft. For a small correction, use edit_resume with the exact old and new text to preserve formatting. "
-            "If you cannot uniquely identify the requested old text, ask one clarification. Do not replace a LaTeX resume with a plain-text rewrite for a small edit. "
+            "If you cannot uniquely identify the requested old text, ask one clarification. Preserve untouched content and do not activate an AI draft. "
             if agent == "resume_tailor"
             else "You are PersonalPilot, a personal document and connected-tools assistant. Keep greetings brief. "
             "Resume editing lives in the separate Resume workspace; direct rewrite requests there. "
@@ -638,15 +638,13 @@ async def ask(
                         error.detail + " Your draft is still available in this reply."
                     )
                 else:
-                    resume_draft = ResumeVersion(
-                        user_id=claims["sub"],
-                        label="AI draft — review before activation",
-                        **draft,
-                        origin="ai_tailored",
-                        is_active=False,
-                        change_summary="Assistant proposal; verify every qualification and number",
-                    )
-                    db.add(resume_draft)
+                    from app.services.resume_editor import create_word_version
+                    base_query = db.query(ResumeVersion).filter_by(user_id=claims["sub"])
+                    base = base_query.filter_by(id=payload.resume_version_id).first() if payload.resume_version_id else base_query.filter_by(is_active=True).first()
+                    if base and base.source_format == "pdf":
+                        resume_draft_notice = "PDF resumes are view-only. Upload Word (.docx) to save edited drafts."
+                    else:
+                        resume_draft = create_word_version(db,claims["sub"],draft["content_text"],base,"AI Word draft — review before activation","ai_tailored","Assistant proposal; verify every qualification and number")
         from app.services.privacy import mask_structure
         log_registry = AliasRegistry()
         trace = AgentTrace(

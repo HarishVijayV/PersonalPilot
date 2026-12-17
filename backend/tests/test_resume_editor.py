@@ -9,6 +9,8 @@ from app.db import SessionLocal
 from app.models import ResumeVersion
 from app.services import llm
 from app.services.resume_editor import extract_draft
+from app.services.resume_word import build_word, word_text
+from docx import Document
 
 LATEX = r"""\documentclass{article}
 \begin{document}
@@ -30,33 +32,43 @@ def test_invalid_or_oversize_drafts_are_not_saved(answer):
     assert extract_draft(answer) is None
 
 
-def test_latex_version_review_exports_and_ownership(client, owner):
+def test_word_version_review_exports_and_ownership(client, owner):
+    original = build_word("Jack Smith\n\nPython and SQL experience.")
     first = client.post(
         "/api/resume/upload",
-        files={"file": ("resume.tex", LATEX.encode(), "text/plain")},
+        files={
+            "file": (
+                "resume.docx",
+                original,
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            )
+        },
     )
     assert first.status_code == 201, first.text
     first_id = first.json()["id"]
     second = client.post(
-        "/api/resume/save", json={"content_text": "Revised resume", "label": "Revised"}
+        "/api/resume/save",
+        json={
+            "content_text": "Jack Smith\n\nPython and FastAPI experience.",
+            "base_version_id": first_id,
+            "label": "Revised",
+        },
     )
     assert second.status_code == 201
-    assert (
-        client.get(f"/api/resume/versions/{first_id}").json()["content_latex"] == LATEX
-    )
     assert client.get("/api/resume/active").json()["id"] == second.json()["id"]
+    download = client.get(f"/api/resume/download?fmt=docx&version_id={first_id}")
+    assert download.content == original
     assert (
-        client.get(f"/api/resume/download?fmt=tex&version_id={first_id}").text == LATEX
+        client.get(f"/api/resume/download?fmt=pdf&version_id={first_id}").status_code
+        == 409
     )
-    pdf = client.get(f"/api/resume/download?fmt=pdf&version_id={first_id}")
-    assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF")
     client.post(
         "/api/auth/signup",
         json={"email": "other-resume@example.com", "password": "testing-password"},
     )
     assert client.get(f"/api/resume/versions/{first_id}").status_code == 404
     assert (
-        client.get(f"/api/resume/download?fmt=tex&version_id={first_id}").status_code
+        client.get(f"/api/resume/download?fmt=docx&version_id={first_id}").status_code
         == 404
     )
     assert client.post(f"/api/resume/versions/{first_id}/activate").status_code == 404
@@ -73,21 +85,36 @@ def test_archived_original_pdf_is_preserved(client, owner):
         files={"file": ("resume.pdf", original, "application/pdf")},
     ).json()
     assert version["source_format"] == "pdf"
-    client.post("/api/resume/save", json={"content_text": "Updated text"})
+    client.post(
+        "/api/resume/upload",
+        files={
+            "file": (
+                "resume.docx",
+                build_word("Updated text"),
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            )
+        },
+    )
     downloaded = client.get(f"/api/resume/download?fmt=pdf&version_id={version['id']}")
     assert downloaded.content == original
 
 
-def test_ai_reads_latex_and_saves_inactive_draft(client, owner, monkeypatch):
+def test_ai_reads_word_and_saves_inactive_draft(client, owner, monkeypatch):
+    original = build_word("Jack Smith\n\nPython and SQL experience.")
     active = client.post(
         "/api/resume/upload",
-        files={"file": ("resume.tex", LATEX.encode(), "text/plain")},
+        files={
+            "file": (
+                "resume.docx",
+                original,
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            )
+        },
     ).json()
     captured = []
 
     async def chat(db, messages, schemas, *args):
         captured.append(json.loads(json.dumps(messages)))
-        assert "get_resume" in {s["function"]["name"] for s in schemas}
         if len(captured) == 1:
             return {
                 "role": "assistant",
@@ -101,28 +128,42 @@ def test_ai_reads_latex_and_saves_inactive_draft(client, owner, monkeypatch):
             }, SimpleNamespace(model="test")
         return {
             "role": "assistant",
-            "content": f"Review this draft:\n```latex\n{LATEX}\n```",
+            "content": "Review this Word draft:\n```resume\nJack Smith\n\nPython, SQL and FastAPI experience.\n```",
         }, SimpleNamespace(model="test")
 
     monkeypatch.setattr(llm, "chat", chat)
     reply = client.post(
         "/api/agents/ask",
         json={
-            "message": "Improve my resume",
+            "message": "Improve my Word resume",
             "agent": "resume_tailor",
             "mask_pii": False,
         },
     )
     assert reply.status_code == 200, reply.text
-    tool_result = next(message for message in captured[1] if message["role"] == "tool")
-    assert json.loads(tool_result["content"])["latex"] == LATEX
+    evidence = json.loads(
+        next(m for m in captured[1] if m["role"] == "tool")["content"]
+    )
+    assert (
+        evidence["format"] == "docx"
+        and evidence["editable"]
+        and "latex" not in evidence
+    )
     draft_id = reply.json()["resume_draft_id"]
     assert draft_id and draft_id != active["id"]
-    draft = client.get(f"/api/resume/versions/{draft_id}").json()
-    assert draft["content_latex"] == LATEX and not draft["is_active"]
+    draft = client.get("/api/resume/versions/" + draft_id).json()
+    assert (
+        draft["source_format"] == "docx"
+        and not draft["is_active"]
+        and "FastAPI" in draft["content_text"]
+    )
     assert client.get("/api/resume/active").json()["id"] == active["id"]
-    assert client.post(f"/api/resume/versions/{draft_id}/activate").status_code == 200
-    assert client.get("/api/resume/active").json()["id"] == draft_id
+    assert "FastAPI" in word_text(
+        client.get("/api/resume/download?fmt=docx&version_id=" + draft_id).content
+    )
+    assert (
+        client.post("/api/resume/versions/" + draft_id + "/activate").status_code == 200
+    )
 
 
 def test_capacity_protects_manual_upload_and_ai_saves(client, owner, monkeypatch):
@@ -146,7 +187,13 @@ def test_capacity_protects_manual_upload_and_ai_saves(client, owner, monkeypatch
     assert (
         client.post(
             "/api/resume/upload",
-            files={"file": ("resume.txt", b"New resume", "text/plain")},
+            files={
+                "file": (
+                    "resume.docx",
+                    build_word("New resume"),
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                )
+            },
         ).status_code
         == 409
     )
@@ -175,19 +222,21 @@ def test_capacity_protects_manual_upload_and_ai_saves(client, owner, monkeypatch
         assert db.query(ResumeVersion).filter_by(user_id=owner["id"]).count() == 30
 
 
-def test_latex_save_derives_matching_text_and_empty_save_rejected(client, owner):
+def test_word_save_rejects_empty_or_retired_source_fields(client, owner):
     assert (
         client.post("/api/resume/save", json={"content_text": "   "}).status_code == 422
     )
-    saved = client.post(
-        "/api/resume/save", json={"content_text": "Stale text", "content_latex": LATEX}
-    )
-    assert saved.status_code == 201
-    active = client.get("/api/resume/active").json()
     assert (
-        "Maya Patel" in active["content_text"]
-        and "Stale text" not in active["content_text"]
+        client.post(
+            "/api/resume/save", json={"content_text": "Text", "content_latex": LATEX}
+        ).status_code
+        == 422
     )
+    saved = client.post(
+        "/api/resume/save", json={"content_text": "Jack Smith\n\nPython and SQL."}
+    )
+    assert saved.status_code == 201 and saved.json()["source_format"] == "docx"
+    assert "Jack Smith" in client.get("/api/resume/active").json()["content_text"]
 
 
 def test_resume_has_a_larger_bounded_output_budget_than_standard_chat(

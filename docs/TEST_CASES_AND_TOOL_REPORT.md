@@ -32,7 +32,7 @@ In the stated page, open its chat sidebar, then expand **Saved** below **Recents
 | P4 · Protected Doc/Sheet edits | `propose_docs_edit`, `propose_sheets_edit` |
 | P5 · Calendar specialist update | `propose_calendar_update` |
 
-**1 Resume demo — R1:** `get_resume` → `edit_resume`: correct synthetic CGPA 8.96 → 8.95, preserve source, save an inactive draft and give factual advice. Your real active resume was unchanged.
+**1 Resume demo — R1:** `get_resume` → `edit_resume`: correct synthetic Word CGPA 8.96 → 8.95, retain other text/formatting, save an inactive draft and give factual advice. Downloaded DOCX readback passed; your real active resume stayed unchanged.
 
 `propose_*` creates an **approval card**. Execution happens after approval. The email demo contains one completed send; replaying it sends nothing. The temporary GitHub PR is closed and its branch removed. Google Doc/Sheet edits and Calendar updates passed provider readback.
 
@@ -42,7 +42,7 @@ In the stated page, open its chat sidebar, then expand **Saved** below **Recents
 
 **Email demonstration:** P1 sent exactly one harmless message to **juliprema00@gmail.com**, subject **PersonalPilot privacy demo**. Gmail acceptance, message ID and sender Sent-folder headers were verified. The recipient Inbox was not accessed; check that account manually. Opening the recording never sends it again. The Lab starter now prepares this email and waits for approval.
 
-**How these were tested:** the live workflow harness used the production database, real provider accounts and the ordinary Python ask/proposal/approval paths, preserving real quotas and user role. These are service-flow tests; deployed API/library checks are reported below separately. Approval rules were never disabled. R1 used a synthetic inactive Maya Patel resume; the exact source edit passed and remained inactive. It did not change the real active resume.
+**How these were tested:** the live workflow harness used the production database, real provider accounts and ordinary Python ask/proposal/approval paths, preserving quotas and user role. These are service-flow tests; deployed API/browser checks are separate below. Approval rules were never disabled. R1 now uses a synthetic inactive Jack Smith Word resume, with native DOCX readback verified. It did not change your real active resume.
 
 ### A simple live Drive demonstration
 
@@ -61,7 +61,7 @@ These distinctive words resolve the existing PersonalPilot interview demo policy
 | 3 | Assistant: attach `/Demo Notes`; ask **“Tell me about retention.”** | `search_documents`, the **45-day** answer and its source. |
 | 4 | Technology Map → **Agentic flow**. Assistant: **“Explain my portfolio repository in three lines using its README.”** | Coordinator → GitHub specialist → file tool → report → reply. Expand the actual handoff details. |
 | 5 | Privacy Lab: use P1 below, review the masks, then submit. | Labels go to every reasoning role; Python restores approved values. Inspect the proposal; send only to yourself if you choose to approve. |
-| 6 | Resume: **“Convert my active resume to complete LaTeX without inventing facts.”** | `get_resume`, inactive draft, review/activate and `.tex` export. |
+| 6 | Resume: open the synthetic Word version, then ask **“Correct my CGPA from 8.96 to 8.95. Keep all other wording and formatting. Save a separate draft; do not activate it.”** | Selected version read → inactive Word edit → review/download `.docx`. |
 | 7 | Technology Map → Explore architecture; Dashboard → More insights. | Frontend → FastAPI → SQL/provider; real activity and bounded analytics. No extra LLM ask needed. |
 
 This uses about **five asks**. Accounts share **50 asks/day across Assistant, Resume and Privacy Lab**, resetting at **00:00 UTC / 05:30 IST**. Cloud masking has a separate **50/day** limit; local masking allows **50/day** (owner: 100). Agentic flow adds model calls inside an ask and can cost more or take longer. Replay viewing makes no inference calls.
@@ -109,7 +109,7 @@ The prompts target the listed tool. A model may add a permitted read to resolve 
 | I5 · `application_summary` | A, P | “Use my tracked applications to show the count at each stage. Do not invent missing records.” | SQL-backed counts, including zero when appropriate. |
 | I6 · `read_memory` | A only | Profile → Saved notes: save “Prefer remote Python roles.” Then ask “What preferences have I explicitly saved?” | The saved note. Raw saved memory is withheld in P. |
 | I7 · `get_resume` | R only | “Read the resume open in my editor and list three factual improvements. Do not rewrite it yet.” | Selected-version evidence; no Google/GitHub tools. |
-| I8 · `edit_resume` | R only | Open a synthetic resume containing CGPA 8.96. “Correct my CGPA from 8.96 to 8.95. Keep the layout and all other wording, and save a separate draft.” | Exact source change, inactive draft, original selected version unchanged. |
+| I8 · `edit_resume` | R only | Open a synthetic Word resume containing CGPA 8.96. “Correct my CGPA from 8.96 to 8.95. Keep all other wording and formatting, and save a separate draft.” | Exact Word correction, inactive draft, original selected version unchanged. |
 
 ### Google tools
 
@@ -146,9 +146,9 @@ Use a small enabled test repository. Existing UTF-8 file edits are bounded and c
 
 | Case | In Resume, paste or do | Check |
 |---|---|---|
-| R1 · complete conversion | “Convert my active resume to complete LaTeX. Keep all facts and return the full document.” | Complete source, inactive AI version, review then Activate. Download `.tex`. |
-| R2 · job tailoring | “Find analyst jobs, read the first matching job and tailor my active resume to it without inventing experience.” | Search/read happen inside Resume; no copying a job reference across pages. AI draft stays inactive. |
-| R3 · version/edit/export | Upload a demo PDF or `.tex`; edit Text/LaTeX; Save; open an older version; Activate the chosen version; download. | Manual Save creates an active version. AI drafts need activation. Original PDF keeps its bytes/layout; Document → Auto / Local LaTeX / Clean PDF selects rendering. Local needs start-masker.bat + Docker; Auto can fall back. Original PDF stays unchanged. |
+| R1 · exact Word edit | Open a synthetic Word resume. “Correct my CGPA from 8.96 to 8.95. Keep all other wording and formatting. Save a separate draft for review; do not activate it.” | Read selected version, inactive Word draft, download `.docx` and check correction/formatting. |
+| R2 · job tailoring | With a Word resume open: “Find analyst jobs, read the first matching job and tailor this resume without inventing experience.” | Jobs/read evidence → inactive Word draft; review facts and download. |
+| R3 · version/edit/export | Upload demo Word; Edit Word → change text → Save → download. Open older version; Activate only the intended version. Upload a demo PDF separately. | Word Save creates an active version; AI drafts require activation. PDF is view/download only. No local renderer or BAT required. |
 
 Resume has **five tools**: I2, I3, I4, I7 and I8. It uses a 6,000-token output ceiling per call; storage capacity is larger than the context sent to the model. Review long outputs for completeness.
 
@@ -202,12 +202,12 @@ These are bounded synthetic cases with real connected providers and ordinary app
 | Gmail | Exactly **one** retained harmless send to juliprema00@gmail.com. Acceptance and sender Sent headers verified. New test draft was rejected. | Recipient Inbox not accessed. Format validation does not verify mailbox existence. |
 | Contacts | Existing saved-contact lookup passed. Latest requested-email search returned zero matches. | **Adding the two requested demo contacts is pending Google Contacts sign-in/import.** Current OAuth scope is read-only; no fake contacts were inserted. |
 | GitHub | Real repository/file/code/build reads and approved separate branch/draft PR passed. Test PR #4 was closed and its branch deleted; default branch unchanged. | Agentic A4 first exhausted its budget, then had invalid arguments; after evidence-reuse improvements it passed in **7 model calls / 50.84 s**. Rename was proposed and rejected, never executed. |
-| Resume | Selected synthetic version read; exact CGPA edit saved inactive with unchanged layout/source. Latest **3 calls / 13.20 s**. Real active resume unchanged. | PDF-to-LaTeX is reconstruction. Earlier JSON escaping failure was fixed by masking structured string values before serialization. |
-| PDF rendering | Real offline Tectonic compile and authenticated public-tunnel PDF succeeded. Native GPU launcher prepares its small Docker image. | Docker/local tunnel must run. Bad source/unsupported packages use a labelled Unicode ReportLab fallback. No TeX distribution deployed to Vercel. |
+| Resume | Selected synthetic Jack Smith Word read; exact CGPA edit saved inactive. Downloaded `.docx` retained other text, bold/italic, table and link. **3 calls / 13.55 s**, DeepSeek V4.1 Flash. Real active PDF unchanged; original Saved ID preserved. | Larger rewrites can alter layout; browser preview is text. PDFs are view-only. |
+| Resume file handling | PDF exact original bytes retained; PDF edit/conversion rejected. Word manual and AI edits export native `.docx`. | LaTeX rendering was removed. Check final Word pagination in Word. |
 | Flow architecture | Single and Agentic tested; same selected model, scoped specialists, bounded handoffs, protected labels in every Lab reasoning role. | Single/Resume 5 model turns; Agentic 8 total; 12 tool/delegation calls. 50/day does not increase these per-request budgets. |
 | Chat UI / cache | Numbered sources; friendly cards/rejection; actual tool details; copy/edit branches; owned Stop; 60-second, 32-entry metadata cache. | Stop cannot undo completed writes. Source code inside fenced blocks remains unchanged. |
-| Automated checks | **252 backend tests**, **28 frontend tests**, 9 launcher checks, model-runtime checks, frontend lint/types/build and Ruff passed. | These checks are not an independent security audit. |
-| Production release · 17 December | Backend/frontend reached **READY**. Real login, three Saved lists, five Resume tools, both flow settings, authenticated local PDF through the proxy (**6,340 bytes**) and Stop-before-start passed. A disposable normal account admitted ask 50 and rejected 51 without inference; the main account's counters were untouched. | Local RTX bridge was reachable. API checks verify wiring; they do not measure general model quality. |
+| Automated checks | **258 backend tests**, **28 frontend tests**, 9 pairing/launcher checks, frontend lint/types/build and critical Ruff checks passed. | These checks are not an independent security audit. |
+| Production release · 17 December | Previous release passed login, Saved lists, flow settings, Stop and the 50/51 ask boundary. Word-only deployment/API/browser checks are being completed for this update. | Real main-account counters are never reset. |
 | Browser presentation | Light/dark login illustration and pause passed; mobile had no horizontal overflow. Saved chat opened with its composer, numbered source/file type, actual Single-flow tools, editable user message/Cancel, document text, cell grids, Calendar card and clear rejection. Source target was a new tab. | Cards used explicitly labelled synthetic UI fixtures; real provider actions were checked separately above. |
 | Continuous login flow | Large messages now travel into/out of service boxes; icon controls pause or step through all eight stages. The masked final reply appears before Python restores it. The landing illustration now uses Jack / jack@example.com. On production, all eight desktop steps kept identical hero/form coordinates; **1366×768 fit without page scrolling**. Mobile **390 px** had no horizontal overflow; light/dark and pause passed. | Fictional animation only, no inference or email. Small screens scroll vertically; paused messages stay full-size. |
 | Allowances | Current quota tests admit slot **50** and reject **51**; prior usage preserved. Most feature buckets are separate; asks are shared across the three chats. | Local owner allowance remains 100. Provider credits, traffic/rate limits and storage are separate. No unlimited free service claim. |
@@ -216,12 +216,13 @@ These are bounded synthetic cases with real connected providers and ordinary app
 
 | Check | Result |
 |---|---|
-| Reported resume failure | Reproduced missing 11pt/small math font files in the offline cache; launcher revision checking and font warmups fixed it. Existing source compiled to 3 pages. |
-| Compact resume | A layout-only inactive review version compiled to 2 pages. Body text matched; both pages visually checked. Active original PDF unchanged. |
-| DOCX comparison | Local PDF conversion retained the original file's normalized word tokens; native Word layout remains unverified. Current DOCX ingestion is text extraction, so prefer original TeX for this editor. |
-| Clarification | A two-turn ambiguous-edit regression stopped after one clarification and saved no guessed draft. Optional defaults never replace required recipients or targets. |
-| Repeated demo Doc text | Verified **3 normal and 3 private review appends** in the same synthetic Google Doc, from repeated approved A6/P4 test captures. They are expected audit evidence, not an autonomous write loop; left intact. |
-| Stop / landing / renderer UI | Stop now aborts the client immediately and ignores late completion. Landing highlights one current node, shows a single direction/route and uses transparent, wider columns. Resume has explicit Auto / Local LaTeX / Clean PDF controls. Production passed: all eight landing stages kept one highlighted node and fixed dimensions; 1366×768 had no page scrolling, mobile had no horizontal overflow. Stop released the composer in 293 ms in one sample. Local and Clean PDF buttons passed. The exact compact source compiled through the deployed proxy to a 34,165-byte, two-page PDF in 5.16 s on a disposable normal account; Auto/Local/Clean modes all passed. Test accounts were removed. |
+| Word workflow | PDF/Word uploads only. Manual Word save and AI inactive drafts; `.docx` downloads. Small corrections preserve existing native styles where possible. |
+| PDF safety | Original view/download unchanged. PDF edits and Word conversion requests return a clear refusal. |
+| Resume simplification | LaTeX controls, compiler endpoint, Docker image/build and BAT preparation removed. Historical stored versions remain accessible as Word copies. |
+| Masker launcher | Actual Stop → Start → authenticated hosted registration passed using the same fixed ngrok address. NVIDIA runtime detected; GPU offload is verified during inference. No LaTeX/Docker preparation ran in RTX masker-only mode. |
+| Clarification | Two-turn ambiguous-edit regression stops after one clarification; missing required recipients/targets are never guessed. |
+| Repeated demo Doc text | Three normal and three private approved review appends came from repeated demo captures, not an autonomous loop; audit evidence left intact. |
+| Landing | Header no longer constrained by a centered maximum width; logo starts at 32 px on desktop. Transparent form and eight-step Jack animation retained. |
 
 Only the intended synthetic collection, Doc/Sheet, no-guest event and Saved runs remain for demos. Disposable retest chats, browser-test account and its settings were removed. Encrypted pre-replacement backups live outside Git. Opening a recording repeats no actions. Approvals remain required for new writes.
 

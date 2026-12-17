@@ -66,7 +66,7 @@ TOOL_SCHEMAS = [
     },
     {
         "name": "edit_resume",
-        "description": "Apply small exact replacements to the selected resume while preserving its LaTeX layout and untouched content. Call get_resume first. Saves an inactive draft for review, never activates it. Prefer this for a grade, date, wording or bullet correction instead of rewriting the whole resume. Ask for clarification if old text is ambiguous.",
+        "description": "Apply small exact replacements to the selected Word resume, preserving unchanged content and Word styles where possible. PDFs are view-only. Call get_resume first. Saves an inactive Word draft for review or download, never activates it. Prefer this for a grade, date, wording or bullet correction. Ask once if old text is ambiguous.",
         "parameters": {"type": "object", "properties": {
             "replacements": {"type": "array", "minItems": 1, "maxItems": 15, "items": {"type": "object", "properties": {
                 "old": {"type": "string", "minLength": 1, "maxLength": 5000}, "new": {"type": "string", "maxLength": 5000}}, "required": ["old", "new"], "additionalProperties": False}},
@@ -184,14 +184,16 @@ def run_tool(
                 min(len(row.content_text), 12000),
                 registry,
             )
-        from app.core.resume_parser import latex_to_text
-        source_text = latex_to_text(row.content_latex) if row and row.content_latex and not mask_pii else row.content_text if row else ""
+        from app.services.resume_word import version_text
+        source_text = version_text(row) if row and not mask_pii else row.content_text if row else ""
         result = (
             {
                 "text": private_resume if mask_pii else source_text[:12000],
                 "label": "Reviewed active resume" if mask_pii else row.label,
                 "is_active": row.is_active,
-                **({"latex": (row.content_latex or "")[:32000], "source_truncated": len(row.content_latex or "") > 32000, "text_truncated": len(source_text) > 12000} if not mask_pii else {}),
+                "format": "pdf" if row.source_format == "pdf" else "docx",
+                "editable": row.source_format != "pdf",
+                "text_truncated": len(source_text) > 12000,
             }
             if row
             else {"text": "", "note": "No resume uploaded"}

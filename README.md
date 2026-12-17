@@ -8,7 +8,7 @@ A privacy-aware personal AI workspace for turning your documents, preferences an
 ## What you can do
 
 - **Ask your collections:** group PDF, DOCX, text or images of printed English text into named collections. Type `/collection` in Assistant, attach collection chips and get cited answers. OCR and embeddings run in Python.
-- **Prepare a resume:** upload PDF/text/LaTeX, edit the selected version, review inactive AI drafts and export PDF/.tex/.txt. Original PDFs keep their layout; native GPU `start-masker.bat` also supports isolated local LaTeX compilation, with a labelled formatted preview when unavailable.
+- **Prepare a resume:** view/download your original PDF, or upload Word (.docx) to edit manually or with AI. Review inactive AI drafts and download edited Word files. Small edits preserve Word formatting where possible; browser previews show text. Resume needs no local renderer or masker BAT.
 - **Find and track jobs:** search public job feeds, filter by location, track application stages and explore SQL-backed analytics and CSV exports.
 - **Connect your accounts:** cards for Drive/Docs/Sheets together, Gmail/Contacts, Calendar and GitHub. Read selected files, review edits, create reminders and prepare small email batches. Separate delegated grants and exact user approval protect outgoing actions; provider setup and consent are required.
 - **Choose a tested AI model:** every signed-in user can browse live Fireworks/OpenAI catalogues, test chat and tool calling, and save one account-wide model choice in SQL. The workspace owner manages provider keys and shared primary/backup defaults.

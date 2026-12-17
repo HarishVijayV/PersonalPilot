@@ -1,22 +1,8 @@
-"""
-Turn an uploaded resume file into plain text (and LaTeX, when that's what was uploaded).
+"""Document text extraction and legacy source reading.
 
-Format-by-format reality:
-
-  .tex   — best case. It's already text, AND it's the thing that compiles to the PDF you
-           actually send, so an AI edit can flow all the way back to a real document.
-           We keep the raw LaTeX *and* a stripped-down text view for the agents.
-
-  .pdf   — extractable, but LOSSY and one-way. PDF stores glyphs and positions, not
-           structure; two-column layouts interleave, and there is no reliable path back
-           to a formatted PDF. Fine for reading and matching, not for round-tripping.
-
-  .docx  — a zip of XML. python-docx pulls paragraphs and tables out cleanly enough.
-
-  .txt/.md — nothing to do.
-
-The honest hierarchy: upload .tex if you have it, because it's the only format where an
-AI edit can produce a document you can actually send.
+Resume uploads use PDF extraction here and Word package handling in resume_word.py.
+PDF extraction cannot reconstruct an editable layout. The generic parser also
+supports collection text/Markdown and historical LaTeX records; it does not compile.
 """
 
 import io
@@ -48,7 +34,7 @@ def extract_from_pdf(data: bytes) -> str:
         # text) is completely different.
         raise ResumeParseError(
             "No text found in this PDF. It may be a scan or image export — "
-            "paste the text directly, or upload the .tex/.docx source instead."
+            "upload a searchable PDF or the Word (.docx) source instead."
         )
     return text
 

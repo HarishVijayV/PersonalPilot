@@ -124,10 +124,9 @@ class ResumeVersion(Base):
       * measurement — Application.resume_version points at one of these rows, so
         "which version got more replies" becomes a real query instead of a guess
 
-    Both `content_text` and `content_latex` are stored. LaTeX is the source of truth when
-    present (it's what compiles to the PDF you send); the plain text is what the agents
-    reason over, because feeding LaTeX markup to an LLM wastes tokens on syntax and
-    invites it to mangle the formatting.
+    Current versions retain PDF or Word bytes plus extracted text. Word edits update
+    the document package; PDFs remain view-only. `content_latex` and legacy formats
+    are retained for historical records and readable Word-copy exports only.
     """
 
     __tablename__ = "resume_versions"
@@ -143,7 +142,7 @@ class ResumeVersion(Base):
     content_text: Mapped[str] = mapped_column(Text, default="")
     content_latex: Mapped[str | None] = mapped_column(Text, nullable=True)
 
-    # tex | pdf | docx | txt — what was originally uploaded
+    # Current uploads: pdf | docx. Historical tex/txt records are preserved.
     source_format: Mapped[str] = mapped_column(String, default="txt")
     # upload | ai_tailored | manual_edit
     origin: Mapped[str] = mapped_column(String, default="upload")

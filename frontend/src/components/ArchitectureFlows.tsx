@@ -66,14 +66,14 @@ const flows = [
   {
     title: "Resume editing and version history", label: "Resume",
     steps: [
-      ["Upload or edit", "PDF / text / LaTeX source"],
+      ["Upload", "PDF for viewing; Word (.docx) for editing"],
       ["Focused assistant", "Selected editor version; up to 6,000 output tokens"],
-      ["Inactive AI draft", "Review text and source before activating"],
+      ["Inactive AI draft", "Review Word changes before activating"],
       ["Active version", "Earlier versions remain available"],
-      ["Preview / download", "Original PDF, local TeX or formatted PDF, .tex / .txt"],
+      ["Preview / download", "Original PDF or edited Word (.docx)"],
     ],
-    notes: ["The assistant reads the version open in the editor; get_resume falls back to active only when no version is selected. Exact edits save a separate inactive draft and preserve untouched source. Manual saves create an active version; AI drafts need explicit activation. Resume has five tools and a 6,000-token output ceiling; ordinary chat uses 1,800.", "PDF → LaTeX reconstructs source; identical original layout is not guaranteed. start-masker.bat in native GPU mode also prepares Tectonic in an offline, non-root Docker job. The same authenticated tunnel returns compiled PDFs. Document view offers Auto, Local LaTeX or Clean PDF. The BAT updates cached standard fonts; Auto can use a labelled ReportLab fallback. Modal is only the masker. Keep up to 30 versions."],
-    code: "app/resume/page.tsx → routers/resume.py / assistant.py → services/resume_editor.py → ResumeVersion + UserProfile",
+    notes: ["The assistant reads the version open in the editor; get_resume falls back to active only when no version is selected. Small Word corrections save a separate inactive draft and preserve existing formatting where possible. Manual saves create an active version; AI drafts need explicit activation. Resume has five tools and a 6,000-token output ceiling; ordinary chat uses 1,800.", "PDF uploads remain view-only, with their original bytes. Upload Word to edit manually or with AI, then download .docx. The browser shows text; use Word to inspect final pagination. Python retains styles, tables and hyperlinks for small edits; larger rewrites can change layout. Keep up to 30 versions. No local renderer, Docker or masker BAT is required for Resume."],
+    code: "app/resume/page.tsx → routers/resume.py / assistant.py → services/resume_word.py / resume_editor.py → ResumeVersion + UserProfile",
   },
   {
     title: "Inbox updates and notifications", label: "Activity",

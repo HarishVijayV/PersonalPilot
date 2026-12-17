@@ -278,7 +278,7 @@ export interface ResumeVersion {
   source_format: string;
   origin: string;
   is_active: boolean;
-  has_latex: boolean;
+  editable: boolean;
   tailored_for_posting_id: string | null;
   change_summary: string | null;
   created_at: string;
@@ -290,7 +290,7 @@ export interface ActiveResume {
   id?: string;
   label?: string;
   content_text: string;
-  content_latex: string | null;
+  editable?: boolean;
   source_format?: string;
   /** true when the active version was uploaded as a PDF and we kept the original bytes,
    *  so the preview can show the REAL document instead of extracted text. */
@@ -417,12 +417,12 @@ export const api = {
   listResumeVersions: () => request<ResumeVersion[]>("/resume/versions"),
   saveResume: (
     content_text: string,
-    content_latex: string | null,
+    base_version_id?: string,
     label?: string,
   ) =>
     request<ResumeVersion>("/resume/save", {
       method: "POST",
-      body: JSON.stringify({ content_text, content_latex, label }),
+      body: JSON.stringify({ content_text, base_version_id, label }),
     }),
   activateResumeVersion: (id: string) =>
     request<ResumeVersion>(`/resume/versions/${id}/activate`, {
@@ -456,13 +456,13 @@ export const api = {
     return res.json();
   },
 
-  downloadResumeUrl: (fmt: "tex" | "txt" | "pdf", versionId?: string, renderer = "auto") =>
-    `${API_BASE_URL}/resume/download?fmt=${fmt}&renderer=${renderer}${versionId ? `&version_id=${encodeURIComponent(versionId)}` : ""}`,
+  downloadResumeUrl: (fmt: "pdf" | "docx", versionId?: string) =>
+    `${API_BASE_URL}/resume/download?fmt=${fmt}${versionId ? `&version_id=${encodeURIComponent(versionId)}` : ""}`,
 
   /** Fetch the PDF through the authenticated proxy and report API errors before
    *  handing its blob URL to the in-page preview. */
-  previewResumePdf: async (versionId?: string, renderer = "auto"): Promise<{ url: string; renderer: string; warning?: string }> => {
-    const res = await rawFetch(`${API_BASE_URL}/resume/download?fmt=pdf&renderer=${renderer}${versionId ? `&version_id=${encodeURIComponent(versionId)}` : ""}`, {
+  previewResumePdf: async (versionId?: string): Promise<{ url: string }> => {
+    const res = await rawFetch(`${API_BASE_URL}/resume/download?fmt=pdf${versionId ? `&version_id=${encodeURIComponent(versionId)}` : ""}`, {
       credentials: "include",
     });
     if (!res.ok) {
@@ -472,7 +472,7 @@ export const api = {
         typeof body.detail === "string" ? body.detail : "Preview failed",
       );
     }
-    return { url: URL.createObjectURL(await res.blob()), renderer: res.headers.get("X-Resume-Renderer") || "formatted_text", warning: res.headers.get("X-Resume-Warning") || undefined };
+    return { url: URL.createObjectURL(await res.blob()) };
   },
 
   // ---- agents ----

@@ -85,7 +85,7 @@ export default function ProfilePage() {
   }
 
   /** Upload, then extract. Uploading through the normal resume endpoint on purpose: it
-   *  already handles PDF/LaTeX text extraction and version history, so the file you drop
+   *  already handles PDF/Word text extraction and version history, so the file you drop
    *  here also becomes a resume version you can tailor and download later — rather than
    *  being read once and thrown away. */
   async function uploadAndExtract(file: File) {
@@ -190,7 +190,7 @@ export default function ProfilePage() {
               {extracting ? "Reading…" : "Upload resume"}
               <input
                 type="file"
-                accept=".pdf,.tex,.txt"
+                accept=".pdf,.docx"
                 className="hidden"
                 onChange={(e) => {
                   const file = e.target.files?.[0];
