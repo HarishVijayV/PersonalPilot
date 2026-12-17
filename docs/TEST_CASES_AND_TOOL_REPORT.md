@@ -2,29 +2,39 @@
 
 Updated **17 December 2026** · [Open app](https://personalpilot-hv.vercel.app) · [How the code works](BUILD_AND_INTERVIEW_GUIDE.md) · [50 interview answers](INTERVIEW_50.md)
 
-Use the short demo first. The full checklist below is for testing over several sessions, not one interview. **A = Assistant, R = Resume, P = Privacy Lab.** They share your selected reasoning model; P adds the fine-tuned Qwen masker.
+Start with the retained recordings below. The remaining manual checklists are optional: skip repeated cases unless you want a fresh live run. **A = Assistant, R = Resume, P = Privacy Lab.** They share your selected reasoning model; P adds the fine-tuned Qwen masker.
 
 ## Retained interview recordings
 
 Open **Demo library** in the stated page; the numbered titles match this order. These are real completed recordings captured on **17 December 2026**, not live re-executions. Assistant 04 and Privacy Lab 05 demonstrate Agentic flow; other cases use Single flow.
 
-| Case | Open | Tools / purpose | Saved evidence |
-|---|---|---|---|
-| A1 | Assistant · 01 | Collection RAG | 63-day policy + restored contact + source citation |
-| A2 | Assistant · 02 | Search/read cached job | Both job tools and real cached job evidence |
-| A3 | Assistant · 03 | Preferences + application funnel | Owned notes and SQL counts; no invented application |
-| A4 | Assistant · 04 | GitHub specialist | List repos, README, scoped code search, build status |
-| A5 | Assistant · 05 | Google file reads | Drive list, Doc text, Sheet tabs and exact range |
-| A6 | Assistant · 06 | Doc + Sheet edits | Approved synthetic edits; provider readback passed |
-| A7 | Assistant · 07 | Contacts + Calendar | Fictional lookup (zero matches); no-guest event approved |
-| A8 | Assistant · 08 | GitHub edit | Approved branch/commit/draft PR; PR closed and branch removed |
-| A9 | Assistant · 09 | GitHub rename proposal | Proposal created then dismissed; **rename not executed** |
-| P1 | Privacy Lab · 01 | Private email | Format check → restored proposal → one approved Gmail send |
-| P2 | Privacy Lab · 02 | Protected collection RAG | Cited 63-day answer + restored Nila Rao contact |
-| P3 | Privacy Lab · 03 | Private jobs + funnel | Search/read cached job + application summary |
-| P4 | Privacy Lab · 04 | Private Doc + Sheet edits | Alias arguments → Python restoration → approved/read back |
-| P5 | Privacy Lab · 05 | Private Calendar specialist | Alias name → restored no-guest update → readback |
-| R1 | Resume · 01 | Focused resume advice | get_resume + factual advice; active version unchanged |
+**9 Assistant demos — normal, unmasked chat**
+
+| Case | Tools called |
+|---|---|
+| A1 · Collection RAG with citations | `search_documents` |
+| A2 · Find and inspect a job | `search_jobs`, `get_job` |
+| A3 · Saved preferences + application funnel | `read_memory`, `application_summary` |
+| A4 · GitHub specialist: inspect repository | `github_repositories`, `github_read_file`, `github_search_code`, `github_build_status` |
+| A5 · Read Google Doc and Sheet | `drive_files`, `google_read_document`, `google_sheet_info`, `google_read_sheet` |
+| A6 · Read, then edit synthetic Doc/Sheet | `google_read_document`, `google_sheet_info`, `propose_docs_edit`, `propose_sheets_edit` |
+| A7 · Contacts + Calendar creation | `contacts_search`, `calendar_events`, `propose_calendar_create` |
+| A8 · GitHub README edit → draft PR | `github_read_file`, `propose_github_edit` |
+| A9 · GitHub rename proposal only | `github_repositories`, `propose_github_rename` — **dismissed; no rename** |
+
+**5 Privacy Lab demos — masking before reasoning, Python restoration afterward**
+
+| Case | Tools called |
+|---|---|
+| P1 · Check email format → prepare/send email | `validate_contact`, `propose_gmail_send` |
+| P2 · Protected collection RAG + restored contact | `search_documents` |
+| P3 · Private job search + application funnel | `search_jobs`, `get_job`, `application_summary` |
+| P4 · Protected Doc/Sheet edits | `propose_docs_edit`, `propose_sheets_edit` |
+| P5 · Calendar specialist update | `propose_calendar_update` |
+
+**1 Resume demo — R1:** `get_resume` → factual improvement suggestions. No resume change or activation.
+
+`propose_*` creates an **approval card**. Execution happens after approval. The email demo contains one completed send; replaying it sends nothing. The temporary GitHub PR is closed and its branch removed. Google Doc/Sheet edits and Calendar updates passed provider readback.
 
 **15 retained runs: 9 Assistant, 5 Privacy Lab, 1 Resume.** All 24 terminal tool names were invoked across these cases; rename execution is deliberately excluded. Their encrypted payloads total **148,632 bytes (about 145 KiB)**. A separate encrypted local backup was saved outside Git. There is no automatic deletion date; preserve the database and encryption key for long-term access. Ordinary history still expires after 30 days.
 
