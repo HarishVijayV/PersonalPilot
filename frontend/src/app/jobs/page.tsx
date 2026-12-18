@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import AppShell from "@/components/AppShell";
 import {
   Notice,
@@ -9,9 +9,10 @@ import {
   secondary,
 } from "@/components/WorkspaceUI";
 import { api, request, Job } from "@/lib/api";
-import { getSessionRevision } from "@/lib/session";
+import { getSessionRevision, getSessionSnapshot, getServerSessionSnapshot, subscribeSession } from "@/lib/session";
 type PublicJob = Job & { description: string; salary_text: string | null };
 export default function JobsPage() {
+  const userId = useSyncExternalStore(subscribeSession, getSessionSnapshot, getServerSessionSnapshot).user?.id;
   const [jobs, setJobs] = useState<PublicJob[]>([]),
     [query, setQuery] = useState(""),
     [location, setLocation] = useState(""),
@@ -47,11 +48,21 @@ export default function JobsPage() {
     [query, location, remote],
   );
   useEffect(() => {
+    if (!userId) return;
+    let active = true;
     const accountRevision = getSessionRevision();
-    void api.listApplications().then((rows) => {
-      if (accountRevision === getSessionRevision())
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      setTracked(new Set());
+      pendingTracking.current.clear(); setTracking(new Set());
+      return api.listApplications();
+    }).then((rows) => {
+      if (rows && active && accountRevision === getSessionRevision())
         setTracked((previous) => new Set([...previous, ...rows.flatMap((row) => row.posting_id ? [row.posting_id] : [])]));
     }).catch(() => {});
+    return () => { active = false; };
+  }, [userId]);
+  useEffect(() => {
     api
       .searchJobs({ limit: 20 })
       .then((r) => {
