@@ -77,7 +77,7 @@ Open the corresponding chat sidebar: **Recents above Saved**, with independent s
 | Drive chooser | Ctrl-select multiple files; import, review and index. Selection grants file access, not the entire Drive. |
 | Documents | Upload printed-English image → inspect/correct OCR → approve → index → attach collection. Empty scope must not broaden. |
 | Profile | Upload 3 files; fourth rejected. Make another Current; verify lookup. Current deletion protected; delete inactive file and replace it. |
-| Job search | Refresh public cache; open source. Profile preferences are not automatic filters. |
+| Job search | Refresh public cache; open source. Track a posting twice/from two tabs → one application, existing stage preserved. Profile preferences are not automatic filters. |
 | Applications | Add an application manually → update its stage → check the funnel and history. |
 | Chat controls | Navigate while thinking, Stop, hover Copy/Edit, save/continue, Unsave and clear rejection/approval status. |
 | Technology / cache | Switch next-request flow; expand diagrams; Refresh model/tool/collection metadata. No inference just to open a diagram. |

@@ -9,14 +9,14 @@ applications by itself is just a spreadsheet.
 
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from pydantic import BaseModel
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.deps import get_current_claims
-from app.models import Application, ApplicationEvent
+from app.models import Application, ApplicationEvent, User
 
 router = APIRouter(prefix="/applications", tags=["applications"])
 
@@ -70,16 +70,26 @@ def list_applications(
 @router.post("", response_model=ApplicationOut, status_code=status.HTTP_201_CREATED)
 def create_application(
     payload: ApplicationCreate,
+    response: Response,
     claims: dict = Depends(get_current_claims),
     db: Session = Depends(get_db),
 ):
-    """Manual entry. The email sync creates these automatically, but you always want a
-    manual path — inbox classification will never catch everything."""
+    """Track a posting once per account; manual entries without a posting stay separate."""
+    posting_id = (payload.posting_id or "").strip() or None
+    if posting_id:
+        # Serialize check + insert across tabs/workers without changing old records.
+        db.query(User.id).filter(User.id == claims["sub"]).with_for_update().one()
+        existing = db.query(Application).filter_by(
+            user_id=claims["sub"], posting_id=posting_id,
+        ).order_by(Application.applied_at.asc(), Application.id).first()
+        if existing:
+            response.status_code = status.HTTP_200_OK
+            return existing
     application = Application(
         user_id=claims["sub"],
         company=payload.company,
         role=payload.role,
-        posting_id=payload.posting_id,
+        posting_id=posting_id,
         status=payload.status,
         resume_version=payload.resume_version,
         source="manual",

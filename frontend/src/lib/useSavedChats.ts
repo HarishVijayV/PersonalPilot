@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { request, type AgentAnswer } from "./api";
-import { getSessionSnapshot, getServerSessionSnapshot, subscribeSession } from "./session";
+import { getSessionRevision, getSessionSnapshot, getServerSessionSnapshot, subscribeSession } from "./session";
 import { useWorkspaceState } from "./useWorkspaceState";
 import { useConfirmDialog } from "@/components/ConfirmDialog";
 import type { WorkflowTrace } from "@/components/PrivacyJourney";
@@ -32,6 +32,7 @@ export function useSavedChats(workspace: SavedWorkspace) {
   const [historyRevision, setHistoryRevision] = useWorkspaceState(mode, "historyRevision", 0);
   const [loading, setLoading] = useState(true), [opening, setOpening] = useState(false), [savingId, setSavingId] = useState("");
   const sequence = useRef(0);
+  const savePending = useRef(false);
   const { confirm, confirmationDialog } = useConfirmDialog();
   useEffect(() => {
     if (!userId) return;
@@ -57,16 +58,19 @@ export function useSavedChats(workspace: SavedWorkspace) {
     setCurrent((value) => value?.id === result.id ? { ...value, ...result } : value);
   }
   async function save(sourceId: string) {
-    if (savingId) return;
-    setSavingId(sourceId); setNotice("");
+    if (savePending.current) return;
+    savePending.current = true;
+    const accountRevision = getSessionRevision();
+    setSavingId(sourceId); setExpanded(true); setNotice("Saving encrypted chat…");
     try {
       const existing = items.find((item) => item.source_id === sourceId);
       const result = await request<SavedChatSummary>("/demos", { method: "POST", body: JSON.stringify({ workspace, source_id: sourceId, title: existing?.title || "" }) });
+      if (accountRevision !== getSessionRevision()) return;
       updated(result);
       setExpanded(true);
       setNotice(workspace === "privacy" ? "Saved until you delete it, including encrypted original values and the masking flow." : "Saved until you delete it.");
-    } catch (error) { setNotice((error as Error).message); }
-    finally { setSavingId(""); }
+    } catch (error) { if (accountRevision === getSessionRevision()) setNotice((error as Error).message); }
+    finally { savePending.current = false; setSavingId(""); }
   }
   async function remove(item: SavedChatSummary) {
     if (!await confirm({ title: "Move chat to Recents?", item: item.title, description: "It will stay in Recents for 30 days, ordered by its last chat activity. Completed actions are not repeated.", confirmLabel: "Move to Recents" })) return;

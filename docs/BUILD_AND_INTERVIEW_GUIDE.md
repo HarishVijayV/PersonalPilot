@@ -95,6 +95,8 @@ Our **own MCP server**, inside FastAPI at `/api/mcp/`, exposes only `search_docu
 
 Applications are entered and updated manually. Approved tool actions and saved follow-up drafts create notifications. The visible app checks notifications about every 60 seconds and on focus. Calendar can deliver its own reminders outside the app; there is no always-on notification worker. Jobs refresh public Arbeitnow/Remotive feeds on demand with an hourly cache.
 
+Job search's **Track application** records a posting once per account, including repeat clicks or requests from another tab. It preserves existing progress and does not submit an application to the employer. Manual entries without a posting remain separate.
+
 ## 4. RAG, OCR and citations
 
 ```mermaid
@@ -198,6 +200,8 @@ SQL credentials stay in FastAPI. Supabase RLS is enabled without per-user public
 | Contact / job caches | Encrypted SQL contact cache 120 seconds; public feed cache about one hour |
 
 Opening Saved continues the normal chat composer; it makes no tool/model call by itself. Recents and Saved scroll separately; Saved entries do not duplicate in Recents. In-app navigation preserves pending browser work; reload can lose unsaved/in-flight UI state. Expiry cleanup is request-driven, not a guaranteed deletion scheduler. Long-term access needs the database **and encryption key**; deleting a chat is not a full account-erasure operation.
+
+**Save chat** copies the completed owned conversation and action receipts into encrypted SQL storage; it makes no model calls. Live Privacy Lab saves use the current completed flow directly. The button confirms Saved only after the server accepts the write; network or server startup can still add delay.
 
 ## 9. Local startup, tunnels and deployment
 

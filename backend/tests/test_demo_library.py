@@ -145,6 +145,37 @@ def test_new_completed_chat_keeps_full_tool_result(client, owner, monkeypatch):
     assert calls == 2, "saving and viewing must not call the model"
 
 
+def test_live_private_save_skips_archive_reads_and_keeps_full_flow(client, owner):
+    from sqlalchemy import event
+    from app.db import engine
+
+    source_id, _, _ = source(owner["id"], workspace="privacy")
+    with SessionLocal() as db:
+        live = db.get(AssistantConversation, source_id)
+        archive = db.get(PrivacyReplay, source_id)
+        trace = json.loads(decrypt(archive.encrypted_payload))
+        context = json.loads(decrypt(live.encrypted_payload))
+        context.update({"private_trace": trace, "values": trace["mapping"]})
+        live.encrypted_payload = encrypt(json.dumps(context))
+        db.delete(archive)
+        db.commit()
+    selects = []
+    def capture(_connection, _cursor, statement, *_args):
+        if statement.lstrip().upper().startswith("SELECT"):
+            selects.append(statement)
+    event.listen(engine, "before_cursor_execute", capture)
+    try:
+        response = keep(client, source_id, "privacy")
+    finally:
+        event.remove(engine, "before_cursor_execute", capture)
+    assert response.status_code == 201, response.text
+    assert len(selects) <= 6
+    assert not any("privacy_replays" in statement for statement in selects)
+    stored = client.get(f"/api/demos/{response.json()['id']}").json()["content"]
+    assert stored["trace"]["mapping"]["[EMAIL_1]"] == "demo@example.com"
+    assert stored["actions"][0]["result"]["message_id"] == "provider-receipt"
+
+
 @pytest.mark.parametrize("workspace", ["assistant", "resume", "privacy"])
 def test_saved_chat_only_appears_in_saved_then_returns_to_recents(client, owner, workspace):
     source_id, _, _ = source(owner["id"], workspace=workspace)

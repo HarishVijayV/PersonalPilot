@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import AppShell from "@/components/AppShell";
 import {
   Notice,
@@ -9,6 +9,7 @@ import {
   secondary,
 } from "@/components/WorkspaceUI";
 import { api, request, Job } from "@/lib/api";
+import { getSessionRevision } from "@/lib/session";
 type PublicJob = Job & { description: string; salary_text: string | null };
 export default function JobsPage() {
   const [jobs, setJobs] = useState<PublicJob[]>([]),
@@ -20,6 +21,9 @@ export default function JobsPage() {
     [message, setMessage] = useState(""),
     [busy, setBusy] = useState(false),
     [selected, setSelected] = useState<PublicJob | null>(null);
+  const [tracked, setTracked] = useState<Set<string>>(new Set());
+  const [tracking, setTracking] = useState<Set<string>>(new Set());
+  const pendingTracking = useRef(new Set<string>());
   const search = useCallback(
     async (start = 0) => {
       setBusy(true);
@@ -43,6 +47,11 @@ export default function JobsPage() {
     [query, location, remote],
   );
   useEffect(() => {
+    const accountRevision = getSessionRevision();
+    void api.listApplications().then((rows) => {
+      if (accountRevision === getSessionRevision())
+        setTracked((previous) => new Set([...previous, ...rows.flatMap((row) => row.posting_id ? [row.posting_id] : [])]));
+    }).catch(() => {});
     api
       .searchJobs({ limit: 20 })
       .then((r) => {
@@ -51,6 +60,23 @@ export default function JobsPage() {
       })
       .catch((e) => setMessage(e.message));
   }, []);
+  async function track(job: PublicJob) {
+    if (tracked.has(job.posting_id) || pendingTracking.current.has(job.posting_id)) return;
+    const accountRevision = getSessionRevision();
+    pendingTracking.current.add(job.posting_id);
+    setTracking(new Set(pendingTracking.current));
+    try {
+      await api.createApplication({ company: job.company_name || "Unknown", role: job.title, posting_id: job.posting_id });
+      if (accountRevision !== getSessionRevision()) return;
+      setTracked((previous) => new Set([...previous, job.posting_id]));
+      setMessage("Job is in your application tracker. Its existing status is kept if already tracked.");
+    } catch (error) {
+      if (accountRevision === getSessionRevision()) setMessage((error as Error).message);
+    } finally {
+      pendingTracking.current.delete(job.posting_id);
+      setTracking(new Set(pendingTracking.current));
+    }
+  }
   async function refresh() {
     setBusy(true);
     try {
@@ -180,24 +206,11 @@ export default function JobsPage() {
                 </a>
               )}
               <button
-                disabled={busy}
+                disabled={busy || tracked.has(job.posting_id) || tracking.has(job.posting_id)}
                 className={secondary}
-                onClick={async () => {
-                  try {
-                    await api.createApplication({
-                      company: job.company_name || "Unknown",
-                      role: job.title,
-                      posting_id: job.posting_id,
-                    });
-                    setMessage(
-                      "Added to application tracker as Applied. Update it if you haven’t applied yet.",
-                    );
-                  } catch (e) {
-                    setMessage((e as Error).message);
-                  }
-                }}
+                onClick={() => void track(job)}
               >
-                Track application
+                {tracked.has(job.posting_id) ? "Tracked" : tracking.has(job.posting_id) ? "Adding…" : "Track application"}
               </button>
             </div>
           </article>

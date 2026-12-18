@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import load_only
 
 from app.core.crypto import decrypt, encrypt
 from app.workspace_models import ActionProposal, AgentTrace, AssistantConversation, KeptDemo, PrivacyReplay
@@ -140,28 +141,32 @@ def snapshot(db, user_id, workspace, source_id):
     from app.routers.assistant import conversation_agent, conversation_payload, own_conversation
 
     if workspace == "privacy":
-        from app.services.privacy_replays import own_replay, replay_payload
+        from app.services.privacy_replays import replay_payload
 
-        replay = db.query(PrivacyReplay).filter_by(id=source_id, user_id=user_id).first()
         live = db.query(AssistantConversation).filter_by(id=source_id, user_id=user_id).first()
         expires = live.expires_at.replace(tzinfo=timezone.utc) if live and live.expires_at.tzinfo is None else live.expires_at if live else None
         context = conversation_payload(live) if live and expires > datetime.now(timezone.utc) else None
         if context and context.get("private_trace"):
             trace = context["private_trace"]
-        elif replay:
-            trace = replay_payload(own_replay(db, user_id, source_id))
-            context = private_context(trace)
         else:
-            # A deliberate bookmark may retain a completed live flow even when
-            # the user opted out of the separate 30-day recent-replay archive.
-            data = conversation_payload(own_conversation(db, user_id, source_id))
-            if not data.get("mask_pii") or conversation_agent(db, user_id, data) != "assistant" or not data.get("private_trace"):
-                raise HTTPException(409, "This chat has no completed private flow to save")
-            trace = data["private_trace"]
-            context = data
+            replay = db.query(PrivacyReplay).filter_by(id=source_id, user_id=user_id).first()
+            if replay:
+                replay_expiry = replay.expires_at.replace(tzinfo=timezone.utc) if replay.expires_at.tzinfo is None else replay.expires_at
+                if replay_expiry <= datetime.now(timezone.utc):
+                    raise HTTPException(410, "This saved replay expired after 30 days")
+                trace = replay_payload(replay)
+                context = private_context(trace)
+            else:
+                # A bookmark may retain a valid completed live flow even when
+                # the separate 30-day archive was not requested.
+                data = context if context is not None else conversation_payload(own_conversation(db, user_id, source_id))
+                if not data.get("mask_pii") or conversation_agent(db, user_id, data) != "assistant" or not data.get("private_trace"):
+                    raise HTTPException(409, "This chat has no completed private flow to save")
+                trace = data["private_trace"]
+                context = data
         if trace.get("stopped_early"):
             raise HTTPException(409, "This run stopped early. Keep a completed run instead.")
-        trace_row = db.query(AgentTrace).filter_by(id=trace.get("trace_id"), user_id=user_id).first()
+        trace_row = db.query(AgentTrace.status, AgentTrace.created_at).filter_by(id=trace.get("trace_id"), user_id=user_id).first()
         if (not trace_row and not trace.get("restored_from_saved")) or (trace_row and trace_row.status != "completed"):
             raise HTTPException(409, "The completed run could not be verified")
         trace = dict(trace)
@@ -177,8 +182,12 @@ def snapshot(db, user_id, workspace, source_id):
     if data.get("mask_pii", True) or conversation_agent(db, user_id, data) != expected:
         raise HTTPException(409, "Open this completed chat in its original workspace")
     exchanges, calls = [], []
+    trace_ids = {item.get("trace_id") for item in data.get("exchanges", [])}
+    traces = {row.id: row for row in db.query(AgentTrace).options(load_only(
+        AgentTrace.id, AgentTrace.status, AgentTrace.tools, AgentTrace.sources,
+    )).filter(AgentTrace.user_id == user_id, AgentTrace.id.in_(trace_ids)).all()}
     for item in data.get("exchanges", []):
-        trace = db.query(AgentTrace).filter_by(id=item.get("trace_id"), user_id=user_id).first()
+        trace = traces.get(item.get("trace_id"))
         if (not trace and not data.get("restored_from_saved")) or (trace and trace.status != "completed") or item.get("stopped_early"):
             raise HTTPException(409, "This chat includes an unfinished run; keep a completed chat instead")
         result = {
@@ -217,8 +226,6 @@ def receipts(db, user_id, groups):
 def keep(db, user_id, workspace, source_id, title):
     from app.models import User
 
-    # Serialize per-account saves so concurrent requests cannot exceed the cap.
-    db.query(User).filter_by(id=user_id).with_for_update().one()
     body, default_title, calls = snapshot(db, user_id, workspace, source_id)
     actions = {item["id"]: item for item in body.pop("archived_actions", [])}
     actions.update({item["id"]: item for item in receipts(db, user_id, calls)})
@@ -227,9 +234,14 @@ def keep(db, user_id, workspace, source_id, title):
     encoded = json.dumps(body, ensure_ascii=False)
     if len(encoded.encode("utf-8")) > MAX_DEMO_BYTES:
         raise HTTPException(413, "This demo is too large to keep. Use a shorter chat.")
-    row = db.query(KeptDemo).filter_by(user_id=user_id, workspace=workspace, source_id=source_id).first()
+    # Keep the account lock only for the bounded capacity check and write.
+    db.query(User.id).filter_by(id=user_id).with_for_update().one()
+    saved = db.query(KeptDemo).options(load_only(
+        KeptDemo.id, KeptDemo.user_id, KeptDemo.workspace, KeptDemo.source_id, KeptDemo.created_at,
+    )).filter_by(user_id=user_id).all()
+    row = next((item for item in saved if item.workspace == workspace and item.source_id == source_id), None)
     if not row:
-        if db.query(KeptDemo).filter_by(user_id=user_id).count() >= MAX_DEMOS:
+        if len(saved) >= MAX_DEMOS:
             raise HTTPException(409, "Keep up to 30 demos. Remove an old demo to save another.")
         row = KeptDemo(user_id=user_id, workspace=workspace, source_id=source_id)
         db.add(row)

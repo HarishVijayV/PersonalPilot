@@ -8,10 +8,10 @@ import { unsavedRecents } from "@/lib/historyOrder";
 export interface RecentChat { id: string; title: string; updated_at: string }
 export function SaveChatButton({ chats, sourceId, disabled = false }: { chats: SavedChats; sourceId?: string; disabled?: boolean }) {
   const kept = chats.items.some((item) => item.source_id === sourceId);
-  return <button type="button" disabled={disabled || !sourceId || !!chats.savingId} onClick={() => sourceId && void chats.save(sourceId)}
+  return <button type="button" aria-busy={chats.savingId === sourceId && !!sourceId} disabled={disabled || !sourceId || !!chats.savingId} onClick={() => sourceId && void chats.save(sourceId)}
     title={kept ? "Update the saved copy with the latest messages and approval receipts" : "Keep this completed chat encrypted until you delete it; Privacy Lab includes original values"}
     className="inline-flex items-center gap-1.5 rounded-lg px-2 py-2 text-xs text-[var(--text-secondary)] hover:bg-[var(--surface-sunken)] disabled:opacity-35">
-    {chats.savingId === sourceId && sourceId ? <Spinner /> : <Icon name="bookmark" size={15} className={kept ? "fill-current text-[var(--accent)]" : ""} />}{kept ? "Saved" : "Save chat"}
+    {chats.savingId === sourceId && sourceId ? <Spinner /> : <Icon name="bookmark" size={15} className={kept ? "fill-current text-[var(--accent)]" : ""} />}{chats.savingId === sourceId && sourceId ? "Saving…" : kept ? "Saved" : "Save chat"}
   </button>;
 }
 
