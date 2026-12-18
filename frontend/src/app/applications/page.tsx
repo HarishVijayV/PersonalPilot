@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useState } from "react";
 import AppShell from "@/components/AppShell";
 import FollowupDrafts from "@/components/FollowupDrafts";
+import { useConfirmDialog } from "@/components/ConfirmDialog";
+import Icon from "@/components/Icon";
 import { applicationStages } from "@/lib/applicationStages";
 import { button } from "@/components/WorkspaceUI";
 import { BarChart, ChartFrame, StatTile } from "@/components/Charts";
@@ -32,6 +34,9 @@ export default function ApplicationsPage() {
   const [funnel, setFunnel] = useState<FunnelResponse | null>(null);
   const [performance, setPerformance] = useState<ResumePerformance[]>([]);
   const [message, setMessage] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState("");
+  const [draftsRevision, setDraftsRevision] = useState(0);
+  const { confirm, confirmationDialog } = useConfirmDialog();
 
   // Applications are entered and updated manually.
   const [adding, setAdding] = useState(false);
@@ -96,8 +101,28 @@ export default function ApplicationsPage() {
     }
   }
 
+  async function removeApplication(application: Application) {
+    if (deletingId || !await confirm({
+      title: "Delete tracked application?",
+      item: `${application.company}${application.role ? ` · ${application.role}` : ""}`,
+      description: "This removes the tracker entry, its status history and saved follow-up drafts.",
+      confirmLabel: "Delete application",
+    })) return;
+    setDeletingId(application.id); setMessage(null);
+    try {
+      await api.deleteApplication(application.id);
+      setApplications((rows) => rows.filter((row) => row.id !== application.id));
+      setDraftsRevision((value) => value + 1);
+      setMessage("Application deleted.");
+      load();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Could not delete application");
+    } finally { setDeletingId(""); }
+  }
+
   return (
     <AppShell>
+      {confirmationDialog}
       <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold">Applications</h1>
@@ -123,7 +148,7 @@ export default function ApplicationsPage() {
         </div>
       )}
 
-      <FollowupDrafts />
+      <FollowupDrafts key={draftsRevision} />
 
       {adding && (
         <form
@@ -274,6 +299,7 @@ export default function ApplicationsPage() {
               <th className="px-4 py-2.5 font-medium">Resume</th>
               <th className="px-4 py-2.5 font-medium">Source</th>
               <th className="px-4 py-2.5 font-medium">Updated</th>
+              <th className="px-4 py-2.5 font-medium">Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -293,6 +319,7 @@ export default function ApplicationsPage() {
                   {/* Editable inline: moving an application forward is the single most
                       common action on this page, so it shouldn't need a detail view. */}
                   <select
+                    disabled={deletingId === app.id}
                     value={app.status}
                     onChange={(e) => changeStatus(app.id, e.target.value)}
                     className={`cursor-pointer rounded border-0 px-2 py-0.5 text-xs ${STATUS_STYLE[app.status] ?? ""}`}
@@ -313,12 +340,17 @@ export default function ApplicationsPage() {
                 <td className="px-4 py-2.5 text-[var(--text-muted)]">
                   {new Date(app.updated_at).toLocaleDateString()}
                 </td>
+                <td className="px-4 py-2.5">
+                  <button type="button" aria-label={`Delete ${app.company}${app.role ? ` · ${app.role}` : ""}`} disabled={!!deletingId} onClick={() => void removeApplication(app)} className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs text-red-700 transition hover:bg-red-500/10 disabled:opacity-40 dark:text-red-300">
+                    <Icon name="trash" size={14} />{deletingId === app.id ? "Deleting…" : "Delete"}
+                  </button>
+                </td>
               </tr>
             ))}
             {!applications.length && (
               <tr>
                 <td
-                  colSpan={6}
+                  colSpan={7}
                   className="px-4 py-10 text-center text-sm text-[var(--text-muted)]"
                 >
                   No applications yet. Use Add application to start your tracker.

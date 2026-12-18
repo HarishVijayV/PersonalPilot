@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.deps import get_current_claims
 from app.models import Application, ApplicationEvent, User
-from app.workspace_models import JobPosting
+from app.workspace_models import FollowupProposal, JobPosting
 
 router = APIRouter(prefix="/applications", tags=["applications"])
 
@@ -151,6 +151,27 @@ def update_application(
     db.commit()
     db.refresh(application)
     return application
+
+
+@router.delete("/{application_id}")
+def delete_application(
+    application_id: str,
+    claims: dict = Depends(get_current_claims),
+    db: Session = Depends(get_db),
+):
+    db.query(User.id).filter(User.id == claims["sub"]).with_for_update().one()
+    application = db.query(Application).filter_by(
+        id=application_id, user_id=claims["sub"],
+    ).with_for_update().first()
+    if not application:
+        raise HTTPException(404, "Application not found")
+    db.query(FollowupProposal).filter_by(
+        application_id=application.id, user_id=claims["sub"],
+    ).delete(synchronize_session=False)
+    # The owned application's status events are removed by its ORM cascade.
+    db.delete(application)
+    db.commit()
+    return {"deleted": True}
 
 
 @router.get("/funnel")

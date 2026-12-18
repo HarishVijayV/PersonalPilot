@@ -15,7 +15,7 @@
 | Documents | Collections, uploads, OCR review, masking approval and indexing | `routers/documents.py`, `services/rag.py` |
 | Profile | Personal preferences, **3 PDF/Word files**, Current selection, download/delete and reviewed field extraction | `routers/profile.py`, `routers/resume.py` |
 | Job search | Public cached jobs; refresh on demand | Job routers and feed adapters |
-| Applications | Owned manual tracker and stage history | Application routers |
+| Applications | Owned tracker, stage history, original job links and confirmed deletion | Application routers |
 | Integrations | Service consent, selected files/repos and tested reasoning models | `routers/connectors.py`, `drive.py`, `settings.py` |
 | Technology | Runtime, tool routing and expandable architecture diagrams | `lib/technology.ts`, `ArchitectureFlows.tsx` |
 | Notifications / Activity | App reminders, traces and feedback | Notification/log routers |
@@ -98,6 +98,8 @@ Applications are entered and updated manually. Approved tool actions and saved f
 Job search's **Track application** records a posting once per account, including repeat clicks or requests from another tab. It preserves existing progress and does not submit an application to the employer. Manual entries without a posting remain separate.
 
 Tracked postings show **Open job** in Applications, opening the original source in a new tab. Refresh updates at most 1,000 returned jobs per feed, retains older cached rows and reuses results within one hour; the page displays 20 results at a time. Search uses entered filters rather than automatically applying Profile preferences.
+
+**Delete** on an application asks for confirmation, then removes that owned tracker entry, its stage history and saved follow-up drafts. Counts refresh afterward; the cached job and resume files remain, and the posting can be tracked again.
 
 ## 4. RAG, OCR and citations
 

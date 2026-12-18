@@ -391,6 +391,7 @@ export const api = {
       body: JSON.stringify(patch),
     }),
   funnel: () => request<FunnelResponse>("/applications/funnel"),
+  deleteApplication: (id: string) => request<{ deleted: boolean }>(`/applications/${id}`, { method: "DELETE" }),
   resumePerformance: () =>
     request<ResumePerformance[]>("/applications/resume-performance"),
   syncInbox: () =>
