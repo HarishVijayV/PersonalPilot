@@ -97,6 +97,8 @@ Applications are entered and updated manually. Approved tool actions and saved f
 
 Job search's **Track application** records a posting once per account, including repeat clicks or requests from another tab. It preserves existing progress and does not submit an application to the employer. Manual entries without a posting remain separate.
 
+Tracked postings show **Open job** in Applications, opening the original source in a new tab. Refresh updates at most 1,000 returned jobs per feed, retains older cached rows and reuses results within one hour; the page displays 20 results at a time. Search uses entered filters rather than automatically applying Profile preferences.
+
 ## 4. RAG, OCR and citations
 
 ```mermaid

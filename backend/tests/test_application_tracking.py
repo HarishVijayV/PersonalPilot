@@ -1,5 +1,6 @@
 from app.db import SessionLocal
 from app.models import Application, ApplicationEvent
+from app.workspace_models import JobPosting
 
 
 def test_repeated_tracking_returns_one_record_and_preserves_progress(client, owner):
@@ -32,3 +33,20 @@ def test_manual_entries_and_distinct_postings_remain_separate(client, owner):
     for posting in (None, None, "posting-a", "posting-b"):
         assert client.post("/api/applications", json={"company": "Same company", "role": "Analyst", "posting_id": posting}).status_code == 201
     assert len(client.get("/api/applications").json()) == 4
+
+
+def test_tracker_includes_original_job_link_and_handles_missing_or_unsafe_sources(client, owner):
+    with SessionLocal() as db:
+        db.add_all([
+            JobPosting(posting_id="linked-job", title="Analyst", company_name="Example", source="Fixture", url="https://example.com/jobs/analyst", description="Synthetic"),
+            JobPosting(posting_id="unsafe-job", title="Analyst", company_name="Example", source="Fixture", url="javascript:alert(1)", description="Synthetic"),
+        ])
+        db.commit()
+    for posting in ("linked-job", "unsafe-job", "missing-job", None):
+        assert client.post("/api/applications", json={"company": "Example", "posting_id": posting}).status_code == 201
+    rows = {item["posting_id"]: item for item in client.get("/api/applications").json()}
+    assert rows["linked-job"]["job_url"] == "https://example.com/jobs/analyst"
+    assert all(rows[key]["job_url"] is None for key in ("unsafe-job", "missing-job", None))
+    assert client.patch("/api/applications/" + rows["linked-job"]["id"], json={"status": "assessment"}).status_code == 200
+    linked = next(item for item in client.get("/api/applications").json() if item["posting_id"] == "linked-job")
+    assert linked["job_url"] == "https://example.com/jobs/analyst"

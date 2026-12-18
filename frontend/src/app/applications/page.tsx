@@ -287,6 +287,7 @@ export default function ApplicationsPage() {
                 </td>
                 <td className="px-4 py-2.5 text-[var(--text-secondary)]">
                   {app.role ?? "—"}
+                  {app.job_url && <a href={app.job_url} target="_blank" rel="noopener noreferrer" className="mt-1 block w-fit text-xs text-[var(--accent)] underline underline-offset-2">Open job ↗</a>}
                 </td>
                 <td className="px-4 py-2">
                   {/* Editable inline: moving an application forward is the single most

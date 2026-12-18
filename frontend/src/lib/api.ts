@@ -242,6 +242,7 @@ export interface Application {
   company: string;
   role: string | null;
   posting_id: string | null;
+  job_url?: string | null;
   status: string;
   resume_version: string | null;
   source: string;

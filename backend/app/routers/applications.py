@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.deps import get_current_claims
 from app.models import Application, ApplicationEvent, User
+from app.workspace_models import JobPosting
 
 router = APIRouter(prefix="/applications", tags=["applications"])
 
@@ -45,6 +46,7 @@ class ApplicationOut(BaseModel):
     company: str
     role: str | None
     posting_id: str | None
+    job_url: str | None = None
     status: str
     resume_version: str | None
     source: str
@@ -61,10 +63,16 @@ def list_applications(
     claims: dict = Depends(get_current_claims),
     db: Session = Depends(get_db),
 ):
-    query = db.query(Application).filter(Application.user_id == claims["sub"])
+    query = db.query(Application, JobPosting.url).outerjoin(
+        JobPosting, JobPosting.posting_id == Application.posting_id,
+    ).filter(Application.user_id == claims["sub"])
     if status_filter:
         query = query.filter(Application.status == status_filter)
-    return query.order_by(Application.updated_at.desc()).all()
+    return [
+        {**ApplicationOut.model_validate(application).model_dump(),
+         "job_url": url if url and url.startswith("https://") else None}
+        for application, url in query.order_by(Application.updated_at.desc()).all()
+    ]
 
 
 @router.post("", response_model=ApplicationOut, status_code=status.HTTP_201_CREATED)
