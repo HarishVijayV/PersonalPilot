@@ -51,6 +51,48 @@ Two Vercel projects serve the website and modular Python API; the masker is a th
 | Fernet, bcrypt, PyJWT | Recoverable-secret encryption, password hashes and signed sessions | Separate server-only keys; details in section 7 |
 | Docker, ngrok, Cloudflare Tunnel | Local app and authenticated model reachability | Local processes, narrow authenticated bridge and signed pairing |
 
+### Backend essentials
+
+Use this table to connect interview terms to the application. **A concept being explained here does not mean we deployed that technology.**
+
+```mermaid
+flowchart LR
+  B[Browser request] --> N[Next.js API proxy]
+  N --> M[Origin checks and middleware]
+  M --> V[Authentication and input validation]
+  V --> A[Owned router and Python service]
+  A --> D[(SQL transaction)]
+  A --> P[Permitted provider API]
+  D --> R[JSON response and HTTP status]
+  P --> R
+```
+
+| Topic | Plain meaning | How PersonalPilot uses it |
+|---|---|---|
+| HTTP and HTTPS | Request/response protocol; HTTPS adds TLS encryption during transport | Hosted website/API and provider calls use HTTPS. Local development uses HTTP. Transport protection is separate from stored-data encryption. |
+| REST APIs | Resource-oriented HTTP endpoints | FastAPI exposes JSON routes such as `/api/applications`; action routes also exist for review, index and approval. |
+| HTTP methods | GET reads; POST creates/requests an action; PUT sets configuration; PATCH updates fields; DELETE removes | Track with POST, change an application stage with PATCH, delete it with DELETE. A GET must not execute a provider write. |
+| Success status codes | Codes tell the client what happened | 200: success/existing tracked job; 201: new record. Repeating Track returns the existing application without resetting its stage. |
+| Error status codes | Different failures need different handling | 401: sign-in needed; 403: forbidden; 404: missing/hidden foreign record; 409: conflict; 410: expired/unavailable; 413: too large; 422: invalid input; 429: quota; 500: unexpected error; 502: upstream failure. |
+| Authentication vs authorization | Who are you, then what may you access? | JWT plus active-user lookup identifies the account. Ownership, roles, OAuth scopes and selected-file/repo checks restrict each operation. Another user's application cannot be deleted. |
+| JWT, OAuth 2.0 and sessions | Signed access proof; delegated service permission; continuing login state | App access JWT + rotating refresh cookie maintain the session. OAuth grants provider access; Google identity verification is separate. Details and lifetimes are in section 7. |
+| Middleware | Code wrapping requests/responses | `main.py` applies CORS/origin checks and no-store/security headers. FastAPI dependencies perform authentication. CORS settings do not grant access to owned data. |
+| Validation and error handling | Reject malformed input and report understandable failures | Pydantic validates API bodies; JSON Schema validates tool arguments. Expected errors use `HTTPException`; unexpected errors return a 500 reference. Expired sessions get one shared refresh/retry. |
+| Database integration / connection pool | ORM sessions execute SQL; a pool reuses connections | SQLAlchemy connects to Supabase PostgreSQL or local SQLite. `get_db()` scopes the session. Provider connection limits can be exhausted even when storage has free space. |
+| SQL and joins | Query/filter/aggregate rows; combine related tables | Applications join public job rows for source links. Events join owned applications for funnel counts. User filters remain part of the SQL query. |
+| Indexes and constraints | Indexes speed matching lookups; constraints enforce data rules | Primary keys, user-ID indexes and selected unique constraints are declared in the models. Saved chats have a unique account/workspace/source key. There is no vector index for the current bounded RAG corpus. |
+| Transactions and concurrency | Related database changes commit together or roll back | Application deletion removes its history/drafts in one transaction. PostgreSQL account-row locks serialize duplicate tracking and Saved capacity checks. A database rollback cannot undo an already completed external send. |
+| Redis and caching | Redis is a separate in-memory store; caching reuses recent results | **Redis is not used.** Browser metadata uses a 60-second cache; encrypted SQL contacts use 120 seconds; job feeds use an hourly SQL cache. Refresh/logout invalidate relevant browser entries. |
+| Pagination | Fetch a manageable slice rather than every result | Job search uses SQL `limit`/`offset`, 20 rows per UI page. The API allows up to 100 per request and returns the matching total. |
+| Rate limiting | Bound requests over a time window | SQL counters enforce feature budgets across serverless instances. Conditional increments prevent concurrent callers taking the same final slot; rejection is 429. Login uses its own 15-minute window. |
+| WebSockets, polling and long polling | Persistent two-way channel; repeated short requests; request held until a change | **The bell uses short polling every 60 seconds while visible and on focus.** Chat uses a normal HTTP request. Chat WebSockets and long polling are not implemented. |
+| Background jobs and queues | A durable queue hands work to a separate worker | **No durable queue/worker is deployed.** Agent, OCR/index and feed work run within requests. Pending browser work can survive internal navigation; it is not a restart-proof background job. |
+| Logging and monitoring | Record events/errors and inspect service health | SQL agent traces/feedback power Activity. Unexpected-error logs include a reference, method, path and error type. Hosting logs support diagnosis. `/api/health` reports app status/version/dialect; it is not an end-to-end provider test or an automated alerting system. |
+| Testing APIs | Verify responses, side effects and permission boundaries | pytest/FastAPI TestClient exercise ownership, validation, quotas, transactions, privacy and duplicate guards. HTTPX mocks provider responses; separate bounded live cases verify actual integrations. See the test report. |
+| Security basics | Protect identity, data, execution and browser boundaries | HTTPS, secure cookies, origin checks, parameterized SQL, encryption, upload limits, narrow scopes, safe rendering and exact write approvals. Full boundaries and limitations are in section 7. |
+
+**Idempotency:** repeating a request should not accidentally repeat its effect. Tracking reuses an existing posting per account; proposal state/revision checks protect approved writes, and uncertain Gmail sends are not blindly retried. Database transactions and provider actions have different failure boundaries.
+
 ## 3. Agents and tools
 
 **Single flow:** one planner chooses allowed tools. **Agentic flow:** a coordinator delegates only relevant work to GitHub, Google files, Gmail/Contacts or Calendar roles, then combines their reports. Both use the selected model and the same Python permission checks. Technology saves the choice per account for the next request.
