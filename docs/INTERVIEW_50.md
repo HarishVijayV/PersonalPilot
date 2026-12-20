@@ -2,7 +2,7 @@
 
 Use these short answers with the [application guide](BUILD_AND_INTERVIEW_GUIDE.md) and [demo cases](TEST_CASES_AND_TOOL_REPORT.md).
 
-For HTTP, REST, middleware, SQL, caching, pagination, quotas and workers, revise the guide's [Backend essentials](BUILD_AND_INTERVIEW_GUIDE.md#backend-essentials) table. It also identifies technologies this app does not use.
+Revise in order: [HLD](BUILD_AND_INTERVIEW_GUIDE.md#hld) → [LLD](BUILD_AND_INTERVIEW_GUIDE.md#lld) → [OOP and patterns](BUILD_AND_INTERVIEW_GUIDE.md#oop-and-design-patterns) → [Backend essentials](BUILD_AND_INTERVIEW_GUIDE.md#backend-essentials). These map concepts to existing code and identify technologies this app does not use.
 
 1. **What problem does PersonalPilot solve?**
    It brings document evidence, connected tools and career context into one workspace, with a reviewed privacy boundary for sensitive tasks.

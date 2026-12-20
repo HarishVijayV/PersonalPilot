@@ -4,6 +4,8 @@
 
 **PersonalPilot combines document search, connected tools and career context.** Assistant uses ordinary context; Privacy Lab adds reviewed masking before reasoning. Profile stores up to **3 resumes**, with one **Current** file. Read this guide beside the app; use the question file to practise and the case file to demonstrate.
 
+**Study order:** screens → HLD → LLD → OOP → backend essentials → agent/RAG/privacy pipelines → authentication, data and operations → questions and demo cases.
+
 ## 1. Start with the screens
 
 | Screen | What happens | Main backend code |
@@ -24,6 +26,10 @@ Profile is the resume-management screen. Uploading selects the new file as Curre
 
 ## 2. What runs where
 
+### HLD
+
+High-level design explains system boundaries and data movement. Describe the diagram first, then explain why each boundary exists.
+
 ```mermaid
 flowchart LR
   B[Browser: React pages] --> N[Next.js: Vercel /api proxy]
@@ -36,6 +42,8 @@ flowchart LR
 ```
 
 Two Vercel projects serve the website and modular Python API; the masker is a third compute component. Routes are Python modules, not separately hosted services. GitHub stores source. Public model artifacts are packaged at build time; Supabase stores application records. Local mode uses SQLite and Docker for the website/API; RTX masking runs natively on Windows.
+
+The backend is a **modular monolith**: one FastAPI application with feature routers and shared services. Persistent SQL state supports separate serverless instances. Hosting duration, provider availability and model/tool budgets bound each request.
 
 | Technology | Where / how used | Permission or boundary |
 |---|---|---|
@@ -50,6 +58,32 @@ Two Vercel projects serve the website and modular Python API; the masker is a th
 | MCP SDK / Python adapters | Protocol client/server plus deterministic provider requests | Revocable keys or delegated OAuth; transport never grants authority by itself |
 | Fernet, bcrypt, PyJWT | Recoverable-secret encryption, password hashes and signed sessions | Separate server-only keys; details in section 7 |
 | Docker, ngrok, Cloudflare Tunnel | Local app and authenticated model reachability | Local processes, narrow authenticated bridge and signed pairing |
+
+### LLD
+
+Low-level design explains a feature's contracts, objects, state changes and failure rules.
+
+| Design detail | Existing project example |
+|---|---|
+| Request/response contracts | `ApplicationCreate`, `ApplicationUpdate`, `ApplicationOut` define API data; `Depends` supplies identity and the SQL session. |
+| Data relationships | A User owns Applications; each Application has status events and linked follow-up proposals. The source job is looked up through `posting_id`. |
+| Use-case rules | Tracking reuses an owned posting; deletion checks ownership and removes related records in one transaction. |
+| Module boundaries | React page → `api.ts` → router → shared service / SQL models. Some routers query SQL directly; there is no separate repository layer. |
+
+**Explain Track application:** click → POST → identity/input checks → account-row lock → owned-posting lookup → existing record (200) or new Application + event (201) → commit → Tracked button. Use this example for validation, idempotency, concurrency and transactions.
+
+### OOP and design patterns
+
+| Concept | Actual example you can explain |
+|---|---|
+| Class, object, constructor | `AliasRegistry()` creates an instance; `__init__` initializes its own maps and counters for the request. |
+| Encapsulation | The registry groups state with `alias`, `restore` and `resolve`. Its attributes are public Python attributes; server ownership rules enforce data access. |
+| Abstraction | API schemas and tool contracts hide SQL/provider details from callers. |
+| Inheritance | ORM entities inherit `Base`; `CalendarUpdate` extends `CalendarEvent`; `Settings` inherits `BaseSettings`. |
+| Polymorphism / substitution | The planner accepts interchangeable `generate`/`execute` callables. This is mainly function-based substitution, not a custom virtual-method hierarchy. |
+| Composition | Application history has an owned lifecycle through `Application.events`; React pages compose `AppShell`, panels and controls. |
+
+**Patterns present:** dependency injection through FastAPI `Depends` and planner callbacks; adapter-style provider modules such as `llm.send` and connector adapters. Focused modules illustrate single responsibility; injected callbacks illustrate dependency inversion. These are concrete examples, not a claim of complete SOLID compliance or a class-based Factory/Strategy implementation.
 
 ### Backend essentials
 
