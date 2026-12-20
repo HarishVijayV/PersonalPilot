@@ -1,8 +1,44 @@
-# PersonalPilot — 50 interview questions
+# PersonalPilot — interview questions and short answers
 
 Use these short answers with the [application guide](BUILD_AND_INTERVIEW_GUIDE.md) and [demo cases](TEST_CASES_AND_TOOL_REPORT.md).
 
 Revise in order: [HLD](BUILD_AND_INTERVIEW_GUIDE.md#hld) → [LLD](BUILD_AND_INTERVIEW_GUIDE.md#lld) → [OOP and patterns](BUILD_AND_INTERVIEW_GUIDE.md#oop-and-design-patterns) → [Backend essentials](BUILD_AND_INTERVIEW_GUIDE.md#backend-essentials). These map concepts to existing code and identify technologies this app does not use.
+
+## HLD, LLD and OOP practice
+
+| Interview question | Short answer using this project |
+|---|---|
+| What is your HLD? | Next.js website → modular FastAPI → SQL, reasoning provider, masker and scoped service adapters. Explain data and trust boundaries. |
+| Why this architecture? | One modular backend keeps a small deployment manageable; SQL persists state across instances. Hosting duration and provider budgets bound requests. |
+| Walk through an LLD example. | Track job: validate/authenticate → account lock → owned-posting lookup → reuse 200 or create application/event 201 → commit. |
+| Which objects and relationships matter? | User owns applications; application owns status events and has linked drafts. Profile owns resume uploads; one is Current. |
+| Show a class, instance and constructor. | `AliasRegistry()` creates an object; `__init__` initializes its maps and counters for that request. |
+| Where is encapsulation? | Registry state and alias/restore/resolve operations live together. Attributes are public; ownership rules enforce access to stored private data. |
+| Show abstraction and inheritance. | API/tool contracts hide implementation details. `CalendarUpdate` inherits `CalendarEvent`; ORM entities inherit `Base`. |
+| Do you use polymorphism and composition? | Injected planner callables are interchangeable. Applications own event objects; React pages compose AppShell and controls. No custom virtual-method hierarchy is claimed. |
+| Which patterns/SOLID examples really exist? | FastAPI/callback dependency injection, adapter-style provider modules and focused responsibilities. No custom repository layer or class-based Factory/Strategy implementation. |
+
+## Backend quick checks
+
+| Interview question | Short answer using this project |
+|---|---|
+| HTTP vs HTTPS? | HTTPS adds TLS transport encryption. Hosted requests use HTTPS; local development uses HTTP. Stored-data encryption is separate. |
+| What are REST APIs and HTTP methods here? | Resource-oriented JSON routes: GET reads, POST creates/actions, PUT sets configuration, PATCH updates fields, DELETE removes an owned record. |
+| Which status codes should you explain? | 200/201 success; 401 login; 403 forbidden; 404 missing; 409 conflict; 410 expired; 413 size; 422 validation; 429 quota; 500 internal; 502 upstream. |
+| Authentication vs authorization? | Identify the active user, then check ownership/role/grants. A valid login cannot delete another account's application. |
+| JWT, OAuth and sessions: same thing? | JWT proves app access; OAuth delegates provider permissions; access/rotating refresh cookies maintain the app session. |
+| Middleware, validation and errors? | Middleware checks origins/headers; dependencies authenticate; Pydantic validates bodies; tool schemas validate calls. Unexpected errors return a reference instead of a raw exception. |
+| How do SQL, joins and indexes appear? | SQLAlchemy queries owned records; joins attach job links/events. Primary/user-ID indexes support lookups; constraints enforce selected uniqueness rules. |
+| What do transactions and locks solve? | Delete history/drafts with the application atomically; serialize duplicate tracking and Saved capacity checks. Provider sends cannot be rolled back with SQL. |
+| Redis or another cache? | No Redis. Browser metadata: 60 seconds; encrypted SQL contacts: 120 seconds; SQL job-feed cache: about one hour. |
+| How does pagination work? | SQL limit/offset; 20 jobs per UI page, matching total returned, API maximum 100 per request. |
+| How is rate limiting shared across workers? | Persistent SQL buckets and conditional increments; exhausted budgets return 429. Login has a separate 15-minute window. |
+| WebSockets, polling or long polling? | Bell: short polling every 60 seconds while visible/on focus. Chat: ordinary HTTP. No chat WebSocket or long-poll service. |
+| What runs as a background job? | No durable queue/worker. Agent/OCR/index/feed work runs in requests; browser navigation persistence is not a restart-proof job queue. |
+| What do logging and monitoring provide? | SQL activity traces/feedback, sanitized error references, hosting logs and a shallow health endpoint. No end-to-end automated provider alerting is claimed. |
+| How do you test APIs and security? | Verify status/body, owned side effects, foreign-account rejection, limits, duplicate guards and rollback behavior; use provider mocks plus bounded live checks. |
+
+## 50 application questions
 
 1. **What problem does PersonalPilot solve?**
    It brings document evidence, connected tools and career context into one workspace, with a reviewed privacy boundary for sensitive tasks.

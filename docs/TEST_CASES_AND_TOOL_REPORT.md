@@ -1,6 +1,6 @@
 # PersonalPilot — demo cases and tool test report
 
-[Guide](BUILD_AND_INTERVIEW_GUIDE.md) · [50 questions](INTERVIEW_50.md)
+[Guide](BUILD_AND_INTERVIEW_GUIDE.md) · [Interview questions](INTERVIEW_50.md)
 
 Use **Single flow** and a currently tool-tested model for the simplest live demo. DeepSeek V4.1 Flash has passed bounded tool cases; provider availability/credit can change. Prompts below use names, not copied IDs. An ambiguous name should trigger one clarification.
 

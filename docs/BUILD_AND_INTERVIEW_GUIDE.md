@@ -1,6 +1,6 @@
 # PersonalPilot — build and interview guide
 
-[50 questions](INTERVIEW_50.md) · [Demo cases](TEST_CASES_AND_TOOL_REPORT.md)
+[Interview questions](INTERVIEW_50.md) · [Demo cases](TEST_CASES_AND_TOOL_REPORT.md)
 
 **PersonalPilot combines document search, connected tools and career context.** Assistant uses ordinary context; Privacy Lab adds reviewed masking before reasoning. Profile stores up to **3 resumes**, with one **Current** file. Read this guide beside the app; use the question file to practise and the case file to demonstrate.
 
